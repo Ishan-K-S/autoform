@@ -29,9 +29,9 @@ REPO = "mbhatt1/autoform"
 BLOB = f"https://github.com/{REPO}/blob/main/"
 GROUPS = [
     ("start", "Start here"),
-    ("understand", "How it works"),
+    ("understand", "Learn, in order"),
     ("trust", "Trust and evidence"),
-    ("reference", "Implementation"),
+    ("reference", "Look things up"),
     ("project", "Project"),
 ]
 errors: list[str] = []
@@ -252,6 +252,63 @@ def gen_stats() -> str:
     return '<div class="stats">' + "".join(f'<div class="stat"><b>{a}</b><span>{b}</span></div>' for a, b in items) + "</div>"
 
 
+GLOSS = json.loads((SITE / "glossary.json").read_text())
+_GIDS = {g["term"]: re.sub(r"[^a-z0-9]+", "-", g["term"].lower()).strip("-") for g in GLOSS}
+
+
+def term_html(name: str, shown: str | None = None) -> str:
+    g = next((g for g in GLOSS if g["term"].lower() == name.lower()), None)
+    if g is None:
+        errors.append(f"unknown glossary term {name}")
+        return name
+    return f'<a class="term" href="glossary.html#{_GIDS[g["term"]]}" data-def="{esc(g["def"])}">{esc(shown or name)}</a>'
+
+
+def gen_glossary() -> str:
+    rows = [
+        [f'<span id="{_GIDS[g["term"]]}"><code>{esc(g["term"])}</code></span>', esc(g["def"])]
+        for g in sorted(GLOSS, key=lambda g: g["term"].lower())
+    ]
+    return table(["term", "meaning"], rows, filt=True)
+
+
+_SKIP = {"a", "code", "pre", "h1", "h2", "h3", "h4", "button", "script", "style", "template", "figcaption", "th", "summary"}
+
+
+def autolink(html_text: str) -> str:
+    """Link the first plain-text mention of each glossary term on a page to its definition."""
+    pats = [(g, re.compile(rf"\b({g['auto']})\b", re.I)) for g in GLOSS if g["auto"]]
+    done: set[str] = set()
+    out, depth = [], 0
+    for part in re.split(r"(<[^>]+>)", html_text):
+        if part.startswith("<"):
+            m = re.match(r"<(/?)([a-zA-Z0-9]+)", part)
+            if m and m[2].lower() in _SKIP and not part.endswith("/>"):
+                depth += -1 if m[1] else 1
+                depth = max(depth, 0)
+            out.append(part)
+            continue
+        if depth == 0 and part.strip():
+            hits = []
+            for g, pat in pats:
+                if g["term"] in done:
+                    continue
+                m = pat.search(part)
+                if m:
+                    hits.append((m.start(), m.end(), g["term"], m.group(1)))
+            hits.sort()
+            pieces, pos = [], 0
+            for a, b, t, shown in hits:
+                if a < pos:  # overlaps an earlier hit in this text run
+                    continue
+                done.add(t)
+                pieces += [part[pos:a], term_html(t, shown)]
+                pos = b
+            part = "".join(pieces) + part[pos:]
+        out.append(part)
+    return "".join(out)
+
+
 FIG = json.loads((SITE / "figures.json").read_text())
 FIGS = {f[0]: f for f in FIG}
 
@@ -303,6 +360,7 @@ SHORT = {
     "docs_index": gen_docs_index,
     "stats": gen_stats,
     "gallery": gen_gallery,
+    "glossary": gen_glossary,
     "env": lambda: gen_cli_table("Environment variables"),
     "subcommands": lambda: gen_cli_table("Subcommands", filt=False),
     "artifacts": lambda: gen_cli_table("What a run leaves behind"),
@@ -312,6 +370,7 @@ SHORT = {
 def expand(text: str) -> str:
     text = re.sub(r"\{\{fig (\d+)\}\}", lambda m: f"\n\n{fig_html(int(m[1]))}\n\n", text)
     text = re.sub(r"\{\{file ([^}\s]+)(?: ([^}]+))?\}\}", lambda m: gh(m[1], m[2]), text)
+    text = re.sub(r"\{\{term ([^}|]+)(?:\|([^}]+))?\}\}", lambda m: term_html(m[1].strip(), m[2]), text)
     text = re.sub(r"\{\{doc ([^}\s]+)(?: ([^}]+))?\}\}", lambda m: f'<a href="{BLOB}docs/{need("docs/" + m[1])[5:]}">{esc(m[2] or m[1])}</a>', text)
 
     def gen(m):
@@ -340,6 +399,8 @@ def load_pages():
 def render(page, md):
     body = expand(page["body"])
     html_body = md.convert(body)
+    if page["slug"] != "glossary":
+        html_body = autolink(html_body)
     toc = md.toc_tokens
     md.reset()
     return html_body, toc
@@ -397,9 +458,9 @@ def main():
         items = [p for p, _, _ in rendered if p["group"] == g]
         if not items:
             continue
-        nav.append(f'<div class="navgroup"><h4>{esc(gname)}</h4>')
+        nav.append(f'<div class="navgroup" data-g="{g}"><h4>{esc(gname)}</h4>')
         for p in items:
-            nav.append(f'<a data-slug="{p["slug"]}" href="{p["slug"]}.html"><span>{esc(p["title"])}</span><small>{esc(p.get("summary", ""))}</small></a>')
+            nav.append(f'<a data-slug="{p["slug"]}" href="{p["slug"]}.html" title="{esc(p.get("summary", ""))}">{esc(p["title"])}</a>')
         nav.append("</div>")
     index = []
     for i, (p, h, toc) in enumerate(rendered):

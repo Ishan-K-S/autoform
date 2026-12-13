@@ -2,38 +2,72 @@
 title: autoform
 group: start
 order: 1
-summary: Executable Lean 4 models of real code, checked against the real runtime, with every gap named.
+summary: Check a faithful Lean 4 model of your code against the real runtime, with every gap named.
 ---
-Autoform does not formalize *programs*; it formalizes the *language*. A program becomes data
-(`Autoform.Core.Program`) and every property is a theorem about `eval` applied to that data. A construct the
-translation cannot model faithfully becomes a **named hole**, never a guess, and the hole counts are the
-coverage metric. There is no `sorry`, no `native_decide` and no added axiom in the trusted path; a gate checks
-that on every build.
+<div class="hero" markdown="1">
 
-{{gen stats}}
+**Autoform builds a mathematical model of your code and checks it against the real thing.**
+Point it at a repository. It translates the source into a {{term Lean}} model, runs your own tests on both the real
+runtime and the model, compares the results, proves what it observed, then attacks its own proofs to see whether they
+mean anything. It writes an evidence folder where every claim is tied to files you can inspect.
 
-<div class="callout warn"><b>Alpha.</b> The package does not warrant the correctness of arbitrary software, and
-its reports say so. It is not on PyPI yet: install from a checkout (see <a href="quickstart.html">Quickstart</a>).</div>
+Where it cannot model something faithfully, it says so with a named gap (a {{term hole}}). It never guesses.
 
-## Pick your path
-
-<div class="paths">
-<a class="path" href="quickstart.html"><b>Run it</b><span>Install, check your toolchain, run the whole workflow on a repository in one command.</span></a>
-<a class="path" href="pipeline.html"><b>Understand the pipeline</b><span>Each stage, what it reads, what it writes, and what the stage explorer shows.</span></a>
-<a class="path" href="trust.html"><b>Decide what to trust</b><span>The four oracles, the five statuses, the trusted base, and what is never claimed.</span></a>
-<a class="path" href="autoformalize.html"><b>Autoformalize</b><span>AI-written Lean models, validated against real runs, then English properties and proofs.</span></a>
-<a class="path" href="cli.html"><b>Look something up</b><span>Commands, environment variables, artifacts, exit codes.</span></a>
-<a class="path" href="modules.html"><b>Read the code</b><span>Every source file, its size and what it says it is. Filterable.</span></a>
+<div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="trust.html">Can I trust it?</a></div>
 </div>
+
+<div class="callout warn"><b>Alpha.</b> Autoform does not warrant the correctness of arbitrary software, and its reports
+say so. Read an exit code of <code>1</code> as "finished, with named gaps", which is the usual outcome on a real repository.</div>
+
+## What goes in, what comes out
+
+<div class="io">
+<div><h4>You give it</h4>A source directory or Git URL, a module name, and optionally a ref.
+<pre><code>autoform https://github.com/tkem/cachetools.git Cachetools \
+  --ref v7.1.7 --subdir src</code></pre></div>
+<div class="arr">→</div>
+<div><h4>You get</h4>An evidence folder, for example:<br>
+<code>conformance.json</code> model vs real runtime<br>
+<code>ledger-*.json</code> holes, by cause<br>
+<code>mutation.json</code> do the proofs mean anything<br>
+<code>audit.json</code> axioms, fresh kernel replay<br>
+<code>guarantee.json</code> the claims established, hash-bound</div>
+</div>
+
+## Start with what you want to do
+
+<div class="three">
+<div><b>Try it</b><p>Install, check your toolchain with <code>autoform doctor</code>, run one command. <a href="quickstart.html">Quickstart →</a></p></div>
+<div><b>Judge whether to trust it</b><p>The four independent checks, what the five statuses mean, and what is never claimed. <a href="trust.html">Trust model →</a></p></div>
+<div><b>Understand or contribute</b><p>The pipeline stage by stage, the Core language, and a filterable map of every source file. <a href="pipeline.html">Pipeline →</a> · <a href="modules.html">Source map →</a></p></div>
+</div>
+
+## How to read this site
+
+The sidebar's **Learn, in order** section is numbered. Each page stands alone, but they build on each other:
+
+<ol class="steps">
+<li><b><a href="pipeline.html">The pipeline</a></b> — what happens between “source code” and “evidence folder”.</li>
+<li><b><a href="core-language.html">The Core language</a></b> — the small interpreter everything is translated into.</li>
+<li><b><a href="evidence.html">Evidence and conformance</a></b> — how a function earns a level, from <code>none</code> to <code>proved</code>.</li>
+<li><b><a href="assurance.html">Assurance</a></b> — the gates that try to show the evidence is hollow.</li>
+<li><b><a href="autoformalize.html">Autoformalize</a></b> — the AI-assisted path: model, English properties, proofs.</li>
+<li><b><a href="change-review.html">Regress, PR and machine code</a></b> — compare two commits, review a change, lift binaries.</li>
+</ol>
+
+Unfamiliar word? Terms with a dotted underline show their meaning on hover, and every one is in the <a href="glossary.html">glossary</a>.
+Press <kbd>/</kbd> anywhere to search.
 
 ## The whole thing in one picture
 
 {{fig 2}}
 
-Read it left to right: a source tree is parsed into a code property graph, exported as a language-neutral AST,
-rendered as Lean, built, and then four independent checks look at the result. The next pages take each box in turn.
+Read it left to right. The top row builds the model; the bottom row never trusts it, and replays the project's own tests
+against it. Click the figure to enlarge it.
 
-## What the project is made of
+## At a glance
+
+{{gen stats}}
 
 | layer | language | role |
 |---|---|---|
