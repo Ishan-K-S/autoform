@@ -2,7 +2,18 @@
 
 Measured 2026-12-13 on macOS arm64 (Darwin 25.2.0). Nothing was written outside
 `/private/tmp/claude-501`, except the worktree's gitignored `.lake/` (`.gitignore:1`).
-No shell profile was modified.
+No shell profile was modified. Outcome: elan 4.5.0 plus Lean 4.30.0-rc1 installed in an
+isolated scratch directory; both spec modules build.
+
+```mermaid
+flowchart LR
+  E["elan-init (elan 4.5.0)"] --> T["first lean call reads<br/>lean-toolchain: 7m41s fetch"]
+  T --> B1["Syntax: 1m13s"]
+  B1 --> B2["CharLiteralSpec: 37.7s"]
+  B2 --> B3["VariadicSpec: 1.7s"]
+```
+
+Timings are from the Builds table below.
 
 Pins: `lean-toolchain:1` = `leanprover/lean4:v4.30.0-rc1`; `lakefile.toml` requires
 `specimen` (rev `main`) and `aesop` (rev `v4.30.0-rc1`); `lake-manifest.json` pins
@@ -28,11 +39,10 @@ export PATH=$S/elan/bin:$PATH
   `lean --version` downloaded `lean-4.30.0-rc1-darwin_aarch64.tar.zst` from
   releases.lean-lang.org, 7m41s wall (network-bound). Result: Lean 4.30.0-rc1
   (commit 714601ba, Release), Lake 5.0.0-src+714601b.
-
-Installed path (left in place): `/private/tmp/claude-501/s/429288688136/scratchpad/elan`
-(2.5 GB, all of it the toolchain at `elan/toolchains/leanprover--lean4---v4.30.0-rc1`).
-To reuse: set `ELAN_HOME` and `PATH` as above. `HOME` pointed at `$S/home` to keep elan
-from touching the real home.
+- Installed path (left in place): `/private/tmp/claude-501/s/429288688136/scratchpad/elan`
+  (2.5 GB, all of it the toolchain at `elan/toolchains/leanprover--lean4---v4.30.0-rc1`).
+  To reuse: set `ELAN_HOME` and `PATH` as above. `HOME` pointed at `$S/home` to keep elan
+  from touching the real home.
 
 ## Builds (run from the worktree root)
 
@@ -50,10 +60,10 @@ file contains `sorry`.
 ## Spec modules
 
 Both specs have a single import, `Autoform.Lang.Core.Semantics`
-(`Autoform/Specs/CharLiteralSpec.lean:1`, `VariadicSpec.lean:1`). Its closure
-(Syntax, Numeric, TypedNumeric, Stdlib, Iteration, ExternalMethods, Float,
-ClassHierarchy, ExternalBases; `Semantics.lean:1-6`) is entirely tracked in
-`Autoform/Lang/Core/`; no generated/untracked module is needed.
+(`Autoform/Specs/CharLiteralSpec.lean:1`, `VariadicSpec.lean:1`). Its closure (Syntax,
+Numeric, TypedNumeric, Stdlib, Iteration, ExternalMethods, Float, ClassHierarchy,
+ExternalBases; `Semantics.lean:1-6`) is entirely tracked in `Autoform/Lang/Core/`; no
+generated/untracked module is needed.
 
 - Autoform.Specs.CharLiteralSpec: builds.
 - Autoform.Specs.VariadicSpec: builds.

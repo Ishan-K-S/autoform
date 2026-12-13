@@ -543,11 +543,13 @@ def api_client():
                 raise LLMError(
                     "AUTOFORM_CLAUDE_AUTH=bedrock but neither AWS_REGION nor AWS_DEFAULT_REGION is set"
                 )
+            # A profile the AWS config does not define is refused first, so the message is the
+            # same whether or not the SDK is installed.
+            profile = check_bedrock_profile()
             try:
                 import anthropic
 
                 kwargs = dict(aws_region=region)
-                profile = check_bedrock_profile()
                 if profile:
                     kwargs["aws_profile"] = profile
                 _API_CLIENT = anthropic.AnthropicBedrock(**kwargs)

@@ -770,6 +770,16 @@ def test_explicit_profile_beats_aws_profile_and_reaches_the_client(bedrock_env, 
     assert built[-1] == {"aws_region": "us-east-1"}  # no profile: the default chain, as before
 
 
+def test_an_undefined_profile_is_refused_even_without_the_sdk(bedrock_env, monkeypatch):
+    """The profile check runs before the SDK import, so a runner without `anthropic` still
+    names the undefined profile instead of asking for the extra."""
+    _aws_files(bedrock_env)
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "staging")
+    monkeypatch.setitem(sys.modules, "anthropic", None)  # `import anthropic` raises ImportError
+    with pytest.raises(llm.LLMError, match=r"'staging'.*AUTOFORM_AWS_PROFILE"):
+        llm.api_client()
+
+
 def test_an_undefined_profile_is_refused_before_any_call(bedrock_env, monkeypatch):
     _aws_files(bedrock_env)
     monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "staging")
