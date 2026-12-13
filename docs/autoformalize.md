@@ -467,6 +467,12 @@ cached on disk by prompt hash, so rerunning one costs nothing whichever backend 
 | `api` | the Anthropic Messages API through the `anthropic` Python SDK (optional; `pip install "anthropic>=1,<2"` or the `[llm]` extra) | `ANTHROPIC_API_KEY` | the response usage (input, output, cache-write and cache-read tokens) times the price table `llm.PRICES`, kept in one place with its date `llm.PRICES_DATE`; a model without a row is refused before the call |
 | `bedrock` | Claude on Amazon Bedrock through the `anthropic` SDK's `AnthropicBedrock` client (`pip install -e '.[bedrock]'`, which adds `boto3`) | your AWS account, through the standard credential chain (environment, shared profile, role) and `AWS_REGION` or `AWS_DEFAULT_REGION` | the response usage times Anthropic's list prices, matched by the Claude model name inside the Bedrock id: an estimate, not an AWS bill |
 
+Pick the AWS profile with `AUTOFORM_AWS_PROFILE` (else the standard `AWS_PROFILE`, else the
+default credential chain). A profile that neither the credentials nor the config file defines
+is refused before any call, and the proving agents' `claude` child is handed the same profile.
+An expired SSO login or missing credentials surfaces as a model error that names the fix
+(`aws sso login --profile <name>`); it is never retried.
+
 The `bedrock` backend has no default model, because Bedrock model ids differ by region and
 account: set `AUTOFORM_LLM_MODEL` to a model id or inference profile you have access to.
 A model whose id contains no name from `llm.PRICES` is refused before any call, so spend

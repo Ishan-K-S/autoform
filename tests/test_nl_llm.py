@@ -428,6 +428,11 @@ def bedrock_env(monkeypatch, tmp_path):
     monkeypatch.setenv("AWS_REGION", "us-east-1")
     monkeypatch.setenv("AUTOFORM_LLM_MODEL", BEDROCK_MODEL)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # Hermetic: ignore the developer's own AWS setup.
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AUTOFORM_AWS_PROFILE", raising=False)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "aws-config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "aws-credentials"))
     monkeypatch.setattr(llm, "CACHE", tmp_path / "llm-cache")
     monkeypatch.setattr(llm, "_API_CLIENT", None)
     return tmp_path
@@ -720,3 +725,111 @@ def test_run_records_hold_no_secret_environment_values(api_env, monkeypatch):
         data = path.read_bytes()
         for name, value in planted.items():
             assert value.encode() not in data, f"{name} written to {path.relative_to(out)}"
+
+
+# --- AWS profiles for bedrock ---------------------------------------------------------------
+
+
+def _aws_files(tmp_path):
+    (tmp_path / "aws-config").write_text(
+        "[default]\nregion = us-east-1\n\n[profile dev]\nsso_session = s\n\n[sso-session s]\n"
+    )
+    (tmp_path / "aws-credentials").write_text("[prod]\naws_access_key_id = AKIAFAKE\n")
+
+
+def test_profile_lookup_reads_section_names_from_both_files(bedrock_env):
+    _aws_files(bedrock_env)
+    assert llm.aws_profile_exists("dev")  # `[profile dev]` in the config file
+    assert llm.aws_profile_exists("prod")  # `[prod]` in the credentials file
+    assert llm.aws_profile_exists("default") and llm.aws_profile_exists("")
+    assert not llm.aws_profile_exists("s")  # an sso-session is not a profile
+    assert not llm.aws_profile_exists("staging")
+
+
+def test_explicit_profile_beats_aws_profile_and_reaches_the_client(bedrock_env, monkeypatch):
+    _aws_files(bedrock_env)
+    built = []
+
+    class Recorder:
+        def __init__(self, **kw):
+            built.append(kw)
+
+    anthropic = pytest.importorskip("anthropic")
+    monkeypatch.setattr(anthropic, "AnthropicBedrock", Recorder)
+    monkeypatch.setenv("AWS_PROFILE", "prod")
+    llm.api_client()
+    assert built[-1] == {"aws_region": "us-east-1", "aws_profile": "prod"}  # AWS_PROFILE alone
+    monkeypatch.setattr(llm, "_API_CLIENT", None)
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "dev")
+    llm.api_client()
+    assert built[-1] == {"aws_region": "us-east-1", "aws_profile": "dev"}  # the explicit one wins
+    monkeypatch.setattr(llm, "_API_CLIENT", None)
+    monkeypatch.delenv("AUTOFORM_AWS_PROFILE")
+    monkeypatch.delenv("AWS_PROFILE")
+    llm.api_client()
+    assert built[-1] == {"aws_region": "us-east-1"}  # no profile: the default chain, as before
+
+
+def test_an_undefined_profile_is_refused_before_any_call(bedrock_env, monkeypatch):
+    _aws_files(bedrock_env)
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "staging")
+    with pytest.raises(llm.LLMError, match=r"'staging'.*AUTOFORM_AWS_PROFILE"):
+        llm.api_client()
+    monkeypatch.delenv("AUTOFORM_AWS_PROFILE")
+    monkeypatch.setenv("AWS_PROFILE", "nope")
+    with pytest.raises(llm.LLMError, match=r"'nope'.*AWS_PROFILE"):
+        llm.api_client()
+
+
+def test_the_claude_child_gets_the_explicit_profile_only_on_bedrock(bedrock_env, monkeypatch):
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "dev")
+    assert llm.claude_env()["AWS_PROFILE"] == "dev"  # bedrock mode
+    monkeypatch.setenv("AUTOFORM_CLAUDE_AUTH", "login")
+    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")  # a child forced onto bedrock from outside
+    assert llm.claude_env()["AWS_PROFILE"] == "dev"
+    monkeypatch.delenv("CLAUDE_CODE_USE_BEDROCK")
+    assert "AWS_PROFILE" not in llm.claude_env()  # login backend: nothing to route
+    monkeypatch.setenv("AUTOFORM_CLAUDE_AUTH", "api-key")
+    assert "AWS_PROFILE" not in llm.claude_env()
+
+
+@pytest.mark.parametrize(
+    "build,expect",
+    [
+        (lambda e: e.SSOTokenLoadError(error_msg="expired"), "aws sso login --profile dev"),
+        (lambda e: e.NoCredentialsError(), "profile 'dev'"),
+        (lambda e: e.ProfileNotFound(profile="dev"), "aws configure list-profiles"),
+    ],
+)
+def test_credential_failures_say_what_to_do(bedrock_env, monkeypatch, build, expect):
+    exceptions = pytest.importorskip("botocore.exceptions")
+    _aws_files(bedrock_env)
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "dev")
+    failure = build(exceptions)
+
+    class Client:
+        def with_options(self, **kw):
+            return self
+
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise failure
+
+    monkeypatch.setattr(llm, "_API_CLIENT", Client())
+    with pytest.raises(llm.LLMError, match="model error") as caught:
+        llm.ask("hello", bedrock_env)
+    assert expect in str(caught.value)
+    assert not isinstance(caught.value, llm.TransientLLMError)  # never retried
+
+
+def test_preflight_reports_an_undefined_profile(bedrock_env, monkeypatch):
+    _aws_files(bedrock_env)
+    monkeypatch.setattr(pipeline.shutil, "which", lambda name: "/usr/bin/claude")
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "staging")
+    errors, warnings = pipeline.preflight(None)
+    assert any("'staging'" in e for e in errors)
+    monkeypatch.setenv("AUTOFORM_AWS_PROFILE", "dev")
+    errors, warnings = pipeline.preflight(None)
+    assert not any("profile" in e for e in errors)
+    assert any("profile 'dev'" in w for w in warnings)

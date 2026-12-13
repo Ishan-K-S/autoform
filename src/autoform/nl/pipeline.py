@@ -703,9 +703,15 @@ def preflight(
                     "AUTOFORM_CLAUDE_AUTH=bedrock but AUTOFORM_LLM_MODEL (a Bedrock model id or "
                     "inference profile) is not set"
                 )
+            try:
+                profile = _llm.check_bedrock_profile()
+            except _llm.LLMError as exc:
+                errors.append(str(exc))
+                profile = ""
             warnings.append(
-                "bedrock: AWS credentials come from the standard chain and are checked at the "
-                "first call, not here"
+                "bedrock: AWS credentials come from "
+                + (f"profile {profile!r}" if profile else "the standard chain")
+                + " and are checked at the first call, not here"
             )
             if not shutil.which("claude"):
                 warnings.append(
