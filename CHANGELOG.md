@@ -12,7 +12,7 @@ the section heading of the release being cut, and the release tag is `v<version>
 `## [Unreleased]`; cutting a release renames that heading to the version, which is what
 `scripts/release_check.sh` requires of the first heading.
 
-## [Unreleased]
+## [0.1.1]
 
 Changes since `v0.0.1` (`fde1166`), summarised coarsely; `git log v0.0.1..HEAD` is the
 record. Figures (agreement counts, hole counts, mutation scores) live in the bound docs
@@ -79,6 +79,19 @@ and the evidence files, not here.
 ## [0.0.1] - 2026-10-11
 
 Tagged `v0.0.1` at `fde1166`. Changes since `v0.0.0` (`8aabb2e`):
+
+### Autoformalize and tooling since the first cut
+- LLM calls share an adaptive concurrency gate, retry transient failures with backoff
+  (credential errors are never retried), coalesce identical in-flight calls, and write
+  the cache atomically; `describe` runs as a sliding window (`593ef2e`, PR #19).
+- Bedrock backend: `AUTOFORM_AWS_PROFILE` (falling back to `AWS_PROFILE`) selects the
+  profile, validated against the AWS config before any call (`a6bcaf7`, PR #20); an
+  undefined profile is refused before the SDK is imported (`f6ee1eb`).
+- `scripts/tidy.py` and the `tidy` workflow format `src/`, `tests/`, `scripts/` and
+  `cartographer/`, skipping files named in a `provenance/` record (PRs #16, #17).
+- Documentation: diagrams embedded in the README and 24 standalone SVGs in
+  `docs/diagrams/`; diagrams and tables across 32 documents (PRs #18, #22); a GitHub
+  Pages site built by `site/build.py` (PR #21).
 
 ### Documentation
 - The GitHub Action's first real run on a pull request: PR #14 changes `unit_price` to return 0
