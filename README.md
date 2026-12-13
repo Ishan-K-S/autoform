@@ -31,9 +31,10 @@ python -m pip install '.[machine]'      # omit [machine] for source code only
 autoform doctor
 ```
 
-autoform is not on PyPI yet: install from a checkout as above. Once the first release is
-published, `pip install autoform-lean` will install the same package
-([releasing](docs/releasing.md)).
+autoform is not on PyPI yet: install from a checkout as above. `v0.0.1` is tagged and has
+a GitHub release, but the package has not been published, so `pip install autoform-lean`
+does not work yet. What stands between this tree and a cut is in
+[docs/release-readiness.md](docs/release-readiness.md) and [docs/releasing.md](docs/releasing.md).
 
 The distribution is `autoform-lean`; the command and import name are `autoform`. Pip
 installs the Python package with a bundled runtime (the Lean library, the Joern exporter,
@@ -130,12 +131,15 @@ records where the pipeline breaks next and in what order.
 ## Fidelity, measured
 
 The reference corpus is `cachetools` v7.1.7, re-landed on the current exporter on
-2026-10-09. The figures below are read from the artifacts by `scripts/check_docs.py`,
-which fails the build when a document and an artifact disagree.
+2026-10-09. Where a row says so, its figure is read from a run artifact by
+`scripts/check_docs.py`, which fails when a document and an artifact disagree. Those
+artifacts (`conformance.json`, `ledger-<M>.json`) are gitignored build products, so on a
+fresh clone `check_docs.py` reports them missing until a pipeline run has produced them.
+Rows that no check binds are marked unbound.
 
 | link | oracle | status |
 |---|---|---|
-| semantics matches the real runtime | differential testing vs CPython / `cc` | `conformance.json`: **94 agree, 0 divergences, 133 INCONCLUSIVE** on 227 cases of `cachetools` v7.1.7 re-landed 2026-10-09 (the September artifact compared 245: it carried no class metadata and so could not refuse the test suite's own `TTLCache` subclasses; see `docs/integrity.md`). Coverage, not agreement, is the limit — re-measure with `scripts/differential.py ast-Cachetools.json <src> Cachetools --tests <tests>` |
+| semantics matches the real runtime | differential testing vs CPython / `cc` | `conformance.json`: **94 agree, 0 divergences, 133 INCONCLUSIVE** on 227 cases of `cachetools` v7.1.7 re-landed 2026-10-09 (the September artifact compared 245: it carried no class metadata and so could not refuse the test suite's own `TTLCache` subclasses; see `docs/integrity.md`). **This figure is unbound and not reproducible from the tree:** `conformance.json` is gitignored and no `check_docs.py` row binds the counts. Coverage, not agreement, is the limit; `docs/conformance-coverage.md` ranks the causes of inconclusive cases from the closest checked-in run, and `scripts/conformance_coverage.py` reports the shares and can gate on them. Re-measure with `scripts/differential.py ast-Cachetools.json <src> Cachetools --tests <tests>` |
 | the model translates the corpus | ledger | **204 of 209** functions hole-free, **150** in the verifiable core (`ledger-Cachetools.json`; `scripts/ledger.lean.tmpl`) |
 | specifications constrain behaviour | source-level mutation gate | **104 of 109 (95.4%)** theorem-mutant kills on `Autoform/Generated/Cachetools.lean` (60 mutants, 0 invalid, 0 inconclusive; seed 20260819; re-run 2026-10-11 after the batched Core change -- Java strings, boxed `dict()`, C `for (;;)`, `MutableMapping.popitem` -- with the same figure as the 2026-10-10 run). **This figure is unbound and not reproducible from the tree:** the run product it was read from was a scratch file that no longer exists, no `check_docs.py` row binds it, and the tracked `mutation-SpecsGenCachetools.json` is not that run -- it records `status: BASELINE_FAILED` (the module under test did not build before any mutation was applied, so it carries no verdict at all). Re-measure with `scripts/mutate.py Autoform/Generated/Cachetools.lean Autoform.Generated.Cachetools --spec-file Autoform/Specs/CachetoolsSpec.lean --spec-module Autoform.Specs.CachetoolsSpec` before quoting it. The unlink theorems `TTLLink_unlink_mrefines` and `TTLLink_unlink_ring` are stated on `applyFunc` of the generated function and score 14 of 14 each, as does the pin `TTLLink_unlink_body`; before that restatement they scored 0 of 14 because they reached the body only through the pin. The 5 surviving mutants (docstring deletions, one equivalent return) and 2 untested theorems are analysed in `Autoform/Specs/CachetoolsSpec.lean` §4 (that section still quotes the earlier run); **24/27** on `Autoform/Lang/Imp/*` with per-theorem attribution (`mutation-Imp.json`) |
 | proofs depend on no unsound axiom | axiom sweep over every declaration | clean — `propext`, `Quot.sound`, `Classical.choice` only (`scripts/audit_all.py --strict`) |
@@ -275,7 +279,11 @@ On 2026-10-09 that is 5 holes across 5 of 209 functions; on 2026-09-21 it was 3 
 checkout entry points (`./autoform.sh`, `./assure.sh`, `scripts/reland_corpus.sh`) and
 troubleshooting; [integrity.md](docs/integrity.md) explains the checks that keep the
 program measured equal to the program intended, each named after the incident that
-motivated it. [CONTRIBUTING.md](CONTRIBUTING.md) has the working rules.
+motivated it. [tools.md](docs/tools.md) indexes the helper scripts, including the manual
+ones; [trusted-base.md](docs/trusted-base.md) names what the results rest on and what
+checks each part. `scripts/check_wiring.py` fails CI when a Lean module or script is
+referenced by nothing, and `scripts/tidy.py` (with the Tidy workflow) applies
+behaviour-preserving cleanup. [CONTRIBUTING.md](CONTRIBUTING.md) has the working rules.
 
 ## Dependencies
 
