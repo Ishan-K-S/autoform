@@ -32,9 +32,25 @@ The record every artifact carries:
      "enforced": bool, "network": "denied" | "unrestricted",
      "filesystem": {...} | "unrestricted", "reason": <why not enforced>}
 
+Resource limits are opt-in and unset by default (no behaviour change when unset):
+
+    AUTOFORM_SANDBOX_MEM_MB    RLIMIT_AS, address space in MiB
+    AUTOFORM_SANDBOX_FSIZE_MB  RLIMIT_FSIZE, largest file the subject may write, in MiB
+    AUTOFORM_SANDBOX_NPROC     RLIMIT_NPROC, processes/threads (counted per real user id, so
+                               it also counts the user's other processes)
+
+Each must be a positive integer (anything else raises ValueError); an empty value counts as
+unset. They are applied by a small Python wrapper that runs INSIDE the sandbox mechanism,
+calls `setrlimit` (soft and hard) and then `exec`s the command, so the limits cover the
+subject and its children on every mechanism. Set limits are recorded under `limits` in the
+record. WARNING: the JVM and Node reserve very large virtual address ranges at start-up, so
+RLIMIT_AS can make them fail to start; that is why no default is set. macOS does not enforce
+RLIMIT_AS reliably, and a limit the host refuses makes the launch fail with exit 126 rather
+than run unlimited.
+
 What it is not: not a container, not a syscall filter, not a defence against a kernel or
-sandbox-exec bug, and not a limit on CPU, memory or file descriptors (the callers' deadlines
-and the native worker's core limit do that). It stops the two things the trust model
+sandbox-exec bug, and not a default limit on CPU, memory or file descriptors (the callers'
+deadlines and the native worker's core limit do that). It stops the two things the trust model
 promises the code under test cannot do: talk to the network and write outside its work
 directory.
 """
@@ -52,6 +68,25 @@ ACTIVE = 'AUTOFORM_SANDBOX_ACTIVE'        # JSON record in the environment of a 
 MECHANISMS = ('seatbelt', 'bwrap', 'unshare')
 CONFINING = ('seatbelt', 'bwrap')         # the mechanisms that also deny writes outside the work tree
 PROBE_TIMEOUT = 30
+LIMIT_ENVS = (('mem_mb', 'AUTOFORM_SANDBOX_MEM_MB', 'RLIMIT_AS'),
+              ('fsize_mb', 'AUTOFORM_SANDBOX_FSIZE_MB', 'RLIMIT_FSIZE'),
+              ('nproc', 'AUTOFORM_SANDBOX_NPROC', 'RLIMIT_NPROC'))
+_LIMIT_CODE = (
+    'import os, resource, sys\n'
+    'spec = sys.argv[1]\n'
+    'for item in spec.split(","):\n'
+    '    name, value = item.split("=")\n'
+    '    try:\n'
+    '        resource.setrlimit(getattr(resource, name), (int(value), int(value)))\n'
+    '    except (ValueError, OSError, AttributeError) as exc:\n'
+    '        sys.stderr.write("autoform sandbox: cannot apply %s=%s: %s\\n" % (name, value, exc))\n'
+    '        os._exit(126)\n'
+    'cmd = sys.argv[2:]\n'
+    'try:\n'
+    '    os.execvp(cmd[0], cmd)\n'
+    'except OSError as exc:\n'
+    '    sys.stderr.write("autoform sandbox: cannot exec %s: %s\\n" % (cmd[0], exc))\n'
+    '    os._exit(127 if isinstance(exc, FileNotFoundError) else 126)\n')
 
 INSTALL = {
     'darwin': '`/usr/bin/sandbox-exec` ships with macOS; it is missing or refused to run',
@@ -88,6 +123,35 @@ def policy(environ=None) -> str:
     if value in ('on', 'off', 'strict') or value in MECHANISMS:
         return value
     raise ValueError('%s=%r: expected on, strict, off or one of %s' % (ENV, value, ', '.join(MECHANISMS)))
+
+
+def limits(environ=None) -> dict:
+    """The opt-in resource limits in force: {mem_mb, fsize_mb, nproc} for those set, else {}."""
+    environ = environ if environ is not None else os.environ
+    out = {}
+    for key, var, _ in LIMIT_ENVS:
+        raw = (environ.get(var) or '').strip()
+        if not raw:
+            continue
+        try:
+            value = int(raw)
+            if value <= 0 or not raw.isdigit():
+                raise ValueError
+        except ValueError:
+            raise ValueError('%s=%r: expected a positive integer' % (var, raw)) from None
+        out[key] = value
+    return out
+
+
+def _limit_prefix(lim):
+    """argv prefix that applies `lim` and then execs the rest of the command ([] if none)."""
+    if not lim:
+        return []
+    spec = []
+    for key, _, rlimit in LIMIT_ENVS:
+        if key in lim:
+            spec.append('%s=%d' % (rlimit, lim[key] * (1 if key == 'nproc' else 1024 * 1024)))
+    return [sys.executable, '-c', _LIMIT_CODE, ','.join(spec)]
 
 
 def active(environ=None):
@@ -180,16 +244,18 @@ def detect(environ=None):
 def report(environ=None) -> dict:
     """The record a process should write into its artifacts: the sandbox it runs inside,
     the opt-out, the mechanism its launches use, or the reason none is enforced."""
+    lim = limits(environ)
+    extra = dict(limits=lim) if lim else {}
     inherited = active(environ)
     if inherited:
-        return dict(inherited, inherited=True)
+        return dict(inherited, inherited=True, **extra)
     if policy(environ) == 'off':
-        return off_record()
+        return dict(off_record(), **extra)
     mechanism, detail = detect(environ)
     if mechanism is None:
-        return none_record(detail)
+        return dict(none_record(detail), **extra)
     return dict(mechanism=mechanism, enforced=True, network='denied',
-                filesystem=_filesystem_claim(mechanism, ['<work of each launch>'], []))
+                filesystem=_filesystem_claim(mechanism, ['<work of each launch>'], []), **extra)
 
 
 def _filesystem_claim(mechanism, writable, read_only):
@@ -223,14 +289,17 @@ def sandboxed(cmd, *, cwd=None, env=None, work, writable=(), read_only=()) -> La
     `off`."""
     argv = [str(a) for a in cmd]
     base = dict(os.environ if env is None else env)
+    lim = limits(base)
+    extra = dict(limits=lim) if lim else {}
+    argv = _limit_prefix(lim) + argv
     work = os.path.realpath(str(work))
     os.makedirs(work, exist_ok=True)
     inherited = active(base)
     if inherited:
         _strict_inherited(inherited, base)
-        return Launch(argv, cwd, base, dict(inherited, inherited=True))
+        return Launch(argv, cwd, base, dict(inherited, inherited=True, **extra))
     if policy(base) == 'off':
-        return Launch(argv, cwd, base, off_record())
+        return Launch(argv, cwd, base, dict(off_record(), **extra))
     mechanism, detail = detect(base)
     if mechanism is None:
         raise SandboxUnavailable(detail)
@@ -249,7 +318,7 @@ def sandboxed(cmd, *, cwd=None, env=None, work, writable=(), read_only=()) -> La
     child.setdefault('HYPOTHESIS_STORAGE_DIRECTORY', os.path.join(work, '.hypothesis'))
     record = dict(mechanism=mechanism, enforced=True, network='denied',
                   filesystem=_filesystem_claim(mechanism, writable_paths, read_only_paths),
-                  tmpdir=tmp)
+                  tmpdir=tmp, **extra)
     if mechanism == 'seatbelt':
         wrapped = [wrapper, '-p', seatbelt_profile(writable_paths), *argv]
     elif mechanism == 'bwrap':
