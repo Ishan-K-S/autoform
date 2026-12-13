@@ -53,7 +53,7 @@ CHECKS = [
      "ledger-Cachetools.json", "holeFree", int),
     ("docs/contracts.md", r"On `cachetools`, \d+ of (\d+) functions are",
      "ledger-Cachetools.json", "functions", int),
-    ("docs/languages.md", r"the ledger's population \((\d+) for", 
+    ("docs/languages.md", r"the ledger's population \((\d+) for",
      "ledger-Cachetools.json", "functions", int),
     # The Java corpus row (commons-lang3, 2026-10-10): the matrix row quotes the ledger,
     # the oracle figures come from the tracked run snapshot evidence-CommonsLang3.json

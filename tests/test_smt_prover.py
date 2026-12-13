@@ -6,6 +6,7 @@ that line verbatim on the open obligation, so the report said nothing had been t
 something had been tried and found hard. `try_binary` also ignored the resolved path it was
 handed and re-ran the bare name, so the name/path pair could disagree silently.
 """
+
 import os
 import stat
 import subprocess
@@ -73,7 +74,7 @@ def test_clean_exit_without_a_verdict_line_is_not_a_solver(tmp_path, smt):
 def test_unexecutable_solver_reports_the_os_error(tmp_path, smt):
     path = tmp_path / "bin" / "cvc5"
     path.parent.mkdir()
-    path.write_text("not a program")          # no execute bit
+    path.write_text("not a program")  # no execute bit
     verdict = smt.try_binary("cvc5", str(path), PROBLEM, timeout=5)
     assert verdict.startswith("error: could not run cvc5"), verdict
 
@@ -82,12 +83,20 @@ def test_driver_prints_timed_out_when_every_binary_times_out(tmp_path):
     bin_dir = tmp_path / "bin"
     fake_solver(bin_dir, "cvc5", "exec sleep 30")
     fake_solver(bin_dir, "z3", "exec sleep 30")
-    env = dict(os.environ,
-               PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
-               PYTHONPATH=str(no_z3_module(tmp_path)),
-               AUTOFORM_SMT_TIMEOUT="0.5")
-    run = subprocess.run([sys.executable, str(SMT)], input=PROBLEM, env=env,
-                         capture_output=True, text=True, timeout=60)
+    env = dict(
+        os.environ,
+        PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+        PYTHONPATH=str(no_z3_module(tmp_path)),
+        AUTOFORM_SMT_TIMEOUT="0.5",
+    )
+    run = subprocess.run(
+        [sys.executable, str(SMT)],
+        input=PROBLEM,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     # Exit 0: Portfolio.lean's runDriver discards stdout on a non-zero exit, and the
     # whole point is that the timeout text reaches the obligation record.
     assert run.returncode == 0, run.stderr
@@ -99,11 +108,19 @@ def test_driver_prints_timed_out_when_every_binary_times_out(tmp_path):
 def test_driver_reports_unavailable_only_when_nothing_could_be_tried(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
-    env = dict(os.environ,
-               PATH=str(empty) + os.pathsep + "/bin" + os.pathsep + "/usr/bin",
-               PYTHONPATH=str(no_z3_module(tmp_path)))
-    run = subprocess.run([sys.executable, str(SMT)], input=PROBLEM, env=env,
-                         capture_output=True, text=True, timeout=60)
+    env = dict(
+        os.environ,
+        PATH=str(empty) + os.pathsep + "/bin" + os.pathsep + "/usr/bin",
+        PYTHONPATH=str(no_z3_module(tmp_path)),
+    )
+    run = subprocess.run(
+        [sys.executable, str(SMT)],
+        input=PROBLEM,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert run.returncode == 0, run.stderr
     assert run.stdout.strip().startswith("unavailable:"), run.stdout
 
@@ -112,10 +129,18 @@ def test_driver_prefers_a_verdict_from_the_first_working_binary(tmp_path):
     bin_dir = tmp_path / "bin"
     fake_solver(bin_dir, "cvc5", "exec sleep 30")
     fake_solver(bin_dir, "z3", "echo sat")
-    env = dict(os.environ,
-               PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
-               PYTHONPATH=str(no_z3_module(tmp_path)),
-               AUTOFORM_SMT_TIMEOUT="0.5")
-    run = subprocess.run([sys.executable, str(SMT)], input=PROBLEM, env=env,
-                         capture_output=True, text=True, timeout=60)
+    env = dict(
+        os.environ,
+        PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+        PYTHONPATH=str(no_z3_module(tmp_path)),
+        AUTOFORM_SMT_TIMEOUT="0.5",
+    )
+    run = subprocess.run(
+        [sys.executable, str(SMT)],
+        input=PROBLEM,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert run.stdout.strip() == "sat (z3)", run.stdout

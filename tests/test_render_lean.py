@@ -4,6 +4,7 @@ If this file is wrong, every proof in the repo is a proof about a program nobody
 Its three load-bearing invariants: total parenthesisation, determinism, and linear
 output size.
 """
+
 from __future__ import annotations
 
 import json
@@ -23,6 +24,7 @@ RENDER = os.path.join(CARTO, "render_lean.py")
 # literals
 # ---------------------------------------------------------------------------
 
+
 class TestLeanLiterals:
     def test_negative_ints_are_parenthesised(self, render_lean):
         assert render_lean.lean_int(-7) == "(-7)"
@@ -33,9 +35,9 @@ class TestLeanLiterals:
         """The exporter emits anything past 2^53 as a *string*, because a JSON number
         is a double and 0xFFFFFFFFFFFFFFFF would round. The renderer must accept it and
         must not lose a digit."""
-        big = str(2 ** 64 - 1)
+        big = str(2**64 - 1)
         assert render_lean.lean_int(big) == big
-        assert render_lean.lean_int(str(-(2 ** 64))) == "(-%d)" % (2 ** 64)
+        assert render_lean.lean_int(str(-(2**64))) == "(-%d)" % (2**64)
 
     def test_a_big_int_survives_the_whole_pipeline(self, tmp_path, render_lean):
         big = 0xFFFFFFFFFFFFFFFF
@@ -49,27 +51,30 @@ class TestLeanLiterals:
         # a double round-trip would have produced 18446744073709551616
         assert "18446744073709551616" not in text
 
-    @pytest.mark.parametrize("raw,want", [
-        ("plain", '"plain"'),
-        ('say "hi"', '"say \\"hi\\""'),
-        ("back\\slash", '"back\\\\slash"'),
-        ("line\nfeed", '"line\\nfeed"'),
-        ("tab\there", '"tab\\there"'),
-        ("\r", '"\\r"'),
-        ("\x00", '"\\x00"'),
-        ("\x7f", '"\\x7f"'),
-        ("\x85", '"\\u0085"'),        # C1 control
-        ("﻿", '"\\ufeff"'),      # BOM
-        (" ", '"\\u2028"'),      # line separator
-        ("é", '"é"'),                 # printable non-ASCII passes through
-    ])
+    @pytest.mark.parametrize(
+        "raw,want",
+        [
+            ("plain", '"plain"'),
+            ('say "hi"', '"say \\"hi\\""'),
+            ("back\\slash", '"back\\\\slash"'),
+            ("line\nfeed", '"line\\nfeed"'),
+            ("tab\there", '"tab\\there"'),
+            ("\r", '"\\r"'),
+            ("\x00", '"\\x00"'),
+            ("\x7f", '"\\x7f"'),
+            ("\x85", '"\\u0085"'),  # C1 control
+            ("﻿", '"\\ufeff"'),  # BOM
+            (" ", '"\\u2028"'),  # line separator
+            ("é", '"é"'),  # printable non-ASCII passes through
+        ],
+    )
     def test_string_escaping(self, render_lean, raw, want):
         assert render_lean.lean_str(raw) == want
 
     def test_lone_surrogates_are_escaped_not_written_raw(self, render_lean):
         got = render_lean.lean_str("a\ud800b")
         assert got == '"a\\ud800b"'
-        got.encode("utf-8")           # must not raise: the file has to be writable
+        got.encode("utf-8")  # must not raise: the file has to be writable
 
     def test_bools(self, render_lean):
         assert render_lean.lean_bool(True) == "true"
@@ -79,6 +84,7 @@ class TestLeanLiterals:
 # ---------------------------------------------------------------------------
 # parenthesisation
 # ---------------------------------------------------------------------------
+
 
 class TestParenthesisation:
     def test_non_nullary_nodes_are_always_wrapped(self, render_lean):
@@ -93,27 +99,39 @@ class TestParenthesisation:
 
     def test_value_callee_renders_the_callee_as_an_expression(self, render_lean):
         """`f(x)(y)`: the callee is an expression child, not a string atom like `call`'s."""
-        node = {"k": "callV", "f": {"k": "call", "f": "mk", "args": [{"k": "int", "v": "10"}]},
-                "args": [{"k": "int", "v": "2"}]}
-        assert render_lean.expr(node) == '(.callValue (.call "mk" [(.lit (.int 10))]) [(.lit (.int 2))])'
+        node = {
+            "k": "callV",
+            "f": {"k": "call", "f": "mk", "args": [{"k": "int", "v": "10"}]},
+            "args": [{"k": "int", "v": "2"}],
+        }
+        assert (
+            render_lean.expr(node)
+            == '(.callValue (.call "mk" [(.lit (.int 10))]) [(.lit (.int 2))])'
+        )
         head, kids = render_lean.expr_shape(node)
         assert head == ".callValue" and [k for k, _ in kids] == ["e", "es"]
 
     def test_every_wrapped_output_balances(self, render_lean):
-        node = {"k": "ifte", "c": {"k": "binop", "op": "<",
-                                   "a": {"k": "name", "v": "i"},
-                                   "b": {"k": "int", "v": -3}},
-                "t": {"k": "ret", "e": {"k": "call", "f": "g",
-                                        "args": [{"k": "name", "v": "i"}]}},
-                "e": {"k": "skip"}}
+        node = {
+            "k": "ifte",
+            "c": {
+                "k": "binop",
+                "op": "<",
+                "a": {"k": "name", "v": "i"},
+                "b": {"k": "int", "v": -3},
+            },
+            "t": {"k": "ret", "e": {"k": "call", "f": "g", "args": [{"k": "name", "v": "i"}]}},
+            "e": {"k": "skip"},
+        }
         for text in (render_lean.stmt(node), render_lean.render(node, "s", 0)):
             assert text.count("(") == text.count(")")
             assert text.count("[") == text.count("]")
 
     def test_wrapped_and_flat_forms_agree_modulo_whitespace(self, render_lean):
         """Layout is cosmetic: the wrapped render must denote the same term."""
-        node = seq_chain(60, lambda i: {"k": "assign", "x": "variable_%d" % i,
-                                        "e": {"k": "str", "v": "x" * 20}})
+        node = seq_chain(
+            60, lambda i: {"k": "assign", "x": "variable_%d" % i, "e": {"k": "str", "v": "x" * 20}}
+        )
         flat = re.sub(r"\s+", " ", render_lean.stmt(node))
         wrapped = re.sub(r"\s+", " ", render_lean.render(node, "s", 0))
         assert flat == wrapped
@@ -123,37 +141,48 @@ class TestParenthesisation:
 # error surface — an unknown node must never render as something plausible
 # ---------------------------------------------------------------------------
 
+
 class TestRendererRefuses:
-    @pytest.mark.parametrize("signature", [
-        None, {}, {"positionalOnly": [], "keywordOnly": [], "required": [], "extra": []},
-        {"positionalOnly": ["a"], "keywordOnly": ["a"], "required": ["a"]},
-        {"positionalOnly": [], "keywordOnly": [], "required": ["missing"]},
-        {"positionalOnly": [], "keywordOnly": [], "required": ["rest"]},
-        {"positionalOnly": [], "keywordOnly": [], "required": ["a", "a"]},
-        {"positionalOnly": [], "keywordOnly": [], "required": "a"},
-        {"positionalOnly": [], "keywordOnly": [], "required": [None]},
-        {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": 1},
-        {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": "false"},
-        {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": None},
-    ])
+    @pytest.mark.parametrize(
+        "signature",
+        [
+            None,
+            {},
+            {"positionalOnly": [], "keywordOnly": [], "required": [], "extra": []},
+            {"positionalOnly": ["a"], "keywordOnly": ["a"], "required": ["a"]},
+            {"positionalOnly": [], "keywordOnly": [], "required": ["missing"]},
+            {"positionalOnly": [], "keywordOnly": [], "required": ["rest"]},
+            {"positionalOnly": [], "keywordOnly": [], "required": ["a", "a"]},
+            {"positionalOnly": [], "keywordOnly": [], "required": "a"},
+            {"positionalOnly": [], "keywordOnly": [], "required": [None]},
+            {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": 1},
+            {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": "false"},
+            {"positionalOnly": [], "keywordOnly": [], "required": [], "isMethod": None},
+        ],
+    )
     def test_invalid_python_signature_is_refused(self, render_lean, signature):
         with pytest.raises(ValueError, match="Python"):
-            render_lean.render_func(fn(params=["a", "rest"], vararg="rest",
-                                      pythonSignature=signature), "f")
+            render_lean.render_func(
+                fn(params=["a", "rest"], vararg="rest", pythonSignature=signature), "f"
+            )
 
     def test_python_signature_is_deterministic(self, render_lean):
         signature = dict(positionalOnly=["a"], keywordOnly=["b"], required=["a", "b"])
         first = render_lean.render_func(fn(params=["a", "b"], pythonSignature=signature), "f")
-        second = render_lean.render_func(fn(params=["a", "b"], pythonSignature=dict(
-            reversed(list(signature.items())))), "f")
+        second = render_lean.render_func(
+            fn(params=["a", "b"], pythonSignature=dict(reversed(list(signature.items())))), "f"
+        )
         assert first == second
-        assert 'pythonSignature := some { positionalOnly := ["a"], keywordOnly := ["b"], required := ["a", "b"] }' in '\n'.join(first)
+        assert (
+            'pythonSignature := some { positionalOnly := ["a"], keywordOnly := ["b"], required := ["a", "b"] }'
+            in "\n".join(first)
+        )
 
-    @pytest.mark.parametrize('method', [False, True])
+    @pytest.mark.parametrize("method", [False, True])
     def test_explicit_python_method_classification(self, render_lean, method):
-        signature = dict(positionalOnly=[], keywordOnly=[], required=['a'], isMethod=method)
-        output = render_lean.render_func(fn(params=['a'], pythonSignature=signature), 'f')
-        assert 'isMethod := some ' + str(method).lower() in '\n'.join(output)
+        signature = dict(positionalOnly=[], keywordOnly=[], required=["a"], isMethod=method)
+        output = render_lean.render_func(fn(params=["a"], pythonSignature=signature), "f")
+        assert "isMethod := some " + str(method).lower() in "\n".join(output)
 
     def test_unknown_expr_kind(self, render_lean):
         with pytest.raises(ValueError, match="unknown expr node kind"):
@@ -181,11 +210,20 @@ class TestRendererRefuses:
         assert "cannot infer dialect" in log
         assert ".unknown" in log
 
-    @pytest.mark.parametrize("ext,dialect", [
-        (".py", ".python"), (".c", ".cLike"), (".cpp", ".cLike"),
-        (".java", ".java"), (".kt", ".java"), (".ts", ".javascript"), (".go", ".go"),
-        (".tsx", ".javascript"), (".jsx", ".javascript"),
-    ])
+    @pytest.mark.parametrize(
+        "ext,dialect",
+        [
+            (".py", ".python"),
+            (".c", ".cLike"),
+            (".cpp", ".cLike"),
+            (".java", ".java"),
+            (".kt", ".java"),
+            (".ts", ".javascript"),
+            (".go", ".go"),
+            (".tsx", ".javascript"),
+            (".jsx", ".javascript"),
+        ],
+    )
     def test_dialect_inference(self, render_lean, ext, dialect):
         assert render_lean.infer_dialect([fn(file="a" + ext)]) == dialect
 
@@ -207,9 +245,13 @@ class TestRendererRefuses:
 
     def test_conflicting_class_bases_are_dropped_not_guessed(self, tmp_path):
         ast = str(tmp_path / "ast-C.json")
-        write_ast(ast, [fn(name="a.py:<module>", classBases={"C": "tuple"}),
-                        fn(name="b.py:<module>", file="b.py",
-                           classBases={"C": "list"})])
+        write_ast(
+            ast,
+            [
+                fn(name="a.py:<module>", classBases={"C": "tuple"}),
+                fn(name="b.py:<module>", file="b.py", classBases={"C": "list"}),
+            ],
+        )
         out = str(tmp_path / "C.lean")
         rc, log = run_script(RENDER, ast, out, "C")
         assert rc == 0, log
@@ -220,10 +262,10 @@ class TestRendererRefuses:
 # identifiers
 # ---------------------------------------------------------------------------
 
+
 class TestIdent:
     def test_sanitises_and_prefixes(self, render_lean):
-        assert render_lean.ident("pkg/mod.py:<module>.C.f") == \
-            "f_pkg_mod_py__module__C_f"
+        assert render_lean.ident("pkg/mod.py:<module>.C.f") == "f_pkg_mod_py__module__C_f"
 
     def test_bounded_length(self, render_lean):
         assert len(render_lean.ident("x" * 500)) == 120
@@ -243,10 +285,13 @@ class TestIdent:
 # determinism and linearity
 # ---------------------------------------------------------------------------
 
+
 def _ast(tmp_path, n_funcs=20, depth=40):
     p = str(tmp_path / "ast-M.json")
-    write_ast(p, [fn(name="a.py:f%d" % i, params=["p", "q"],
-                     body=seq_chain(depth)) for i in range(n_funcs)])
+    write_ast(
+        p,
+        [fn(name="a.py:f%d" % i, params=["p", "q"], body=seq_chain(depth)) for i in range(n_funcs)],
+    )
     return p
 
 
@@ -265,8 +310,13 @@ class TestDeterminism:
         for seed in ("0", "1", "12345"):
             env = dict(os.environ, PYTHONHASHSEED=seed)
             dst = str(tmp_path / ("H%s.lean" % seed))
-            r = subprocess.run([sys.executable, RENDER, ast, dst, "M"],
-                               capture_output=True, text=True, env=env, timeout=600)
+            r = subprocess.run(
+                [sys.executable, RENDER, ast, dst, "M"],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=600,
+            )
             assert r.returncode == 0, r.stderr
             outs.append(open(dst).read())
         assert outs[0] == outs[1] == outs[2]
@@ -311,7 +361,10 @@ class TestLinearity:
         """`flat()` used to be recomputed over the whole subtree at every level:
         250 statements took 0.33 s, 2000 took 42 s, 5000 never finished."""
         import time
-        t0 = time.time(); self._size(tmp_path, 4000, "t"); dt = time.time() - t0
+
+        t0 = time.time()
+        self._size(tmp_path, 4000, "t")
+        dt = time.time() - t0
         assert dt < 60, "4000 statements took %.1fs" % dt
 
 
@@ -349,16 +402,24 @@ class TestIterativePrinter:
     def test_mixed_list_pair_layout_matches_the_existing_spelling(self, render_lean):
         a = {"k": "name", "v": "a" * 25}
         b = {"k": "name", "v": "b" * 25}
-        node = {"k": "call", "f": "factory", "args": [
-            {"k": "dictE", "pairs": [[a, b], [{"k": "int", "v": 1},
-                                                  {"k": "listE", "items": [a, b]}]]},
-            {"k": "name", "v": "end"}]}
+        node = {
+            "k": "call",
+            "f": "factory",
+            "args": [
+                {
+                    "k": "dictE",
+                    "pairs": [[a, b], [{"k": "int", "v": 1}, {"k": "listE", "items": [a, b]}]],
+                },
+                {"k": "name", "v": "end"},
+            ],
+        }
         assert render_lean.render(node, "e", 0) == (
             '(.call\n  "factory"\n  [ (.dictE\n'
             '      [ ((.name "aaaaaaaaaaaaaaaaaaaaaaaaa"), (.name "bbbbbbbbbbbbbbbbbbbbbbbbb"))\n'
-            '      , ((.lit (.int 1)),\n'
+            "      , ((.lit (.int 1)),\n"
             '          (.listE [(.name "aaaaaaaaaaaaaaaaaaaaaaaaa"), (.name "bbbbbbbbbbbbbbbbbbbbbbbbb")])) ])\n'
-            '  , (.name "end") ])')
+            '  , (.name "end") ])'
+        )
 
     def test_width_boundary_and_nullary_overflow(self, render_lean):
         node = {"k": "name", "v": "x" * 50}
@@ -367,11 +428,11 @@ class TestIterativePrinter:
         assert "\n" in render_lean.render(node, "e", 101 - len(flat))
         assert render_lean.render({"k": "skip"}, "s", 110) == ".skip"
 
-    @pytest.mark.parametrize("pair", [[], [{"k": "unit"}], [{"k": "unit"}] * 3,
-                                      ({"k": "unit"}, {"k": "unit"})])
+    @pytest.mark.parametrize(
+        "pair", [[], [{"k": "unit"}], [{"k": "unit"}] * 3, ({"k": "unit"}, {"k": "unit"})]
+    )
     def test_malformed_pair_after_wide_prefix_is_refused(self, render_lean, pair):
-        node = {"k": "dictE", "pairs": [
-            [{"k": "str", "v": "x" * 200}, {"k": "unit"}], pair]}
+        node = {"k": "dictE", "pairs": [[{"k": "str", "v": "x" * 200}, {"k": "unit"}], pair]}
         with pytest.raises(ValueError, match="2-element array"):
             render_lean.render(node, "e", 0)
 
@@ -379,6 +440,7 @@ class TestIterativePrinter:
 # ---------------------------------------------------------------------------
 # module scaffolding
 # ---------------------------------------------------------------------------
+
 
 class TestModuleShape:
     def test_maxrecdepth_scales_with_function_count(self, tmp_path):
@@ -393,8 +455,14 @@ class TestModuleShape:
 
     def test_module_initializers_are_collected(self, tmp_path):
         ast = str(tmp_path / "ast-I.json")
-        write_ast(ast, [fn(name="a.py:<module>"), fn(name="a.py:<module>.g"),
-                        fn(name="b.py:<global>", file="b.py")])
+        write_ast(
+            ast,
+            [
+                fn(name="a.py:<module>"),
+                fn(name="a.py:<module>.g"),
+                fn(name="b.py:<global>", file="b.py"),
+            ],
+        )
         dst = str(tmp_path / "I.lean")
         assert run_script(RENDER, ast, dst, "I")[0] == 0
         line = [l for l in open(dst) if l.startswith("def moduleInits")][0]
@@ -402,8 +470,9 @@ class TestModuleShape:
 
     def test_varargs_appear_only_when_recorded(self, tmp_path):
         ast = str(tmp_path / "ast-V.json")
-        write_ast(ast, [fn(name="a.py:f", params=["a"], vararg="args"),
-                        fn(name="a.py:g", params=["a"])])
+        write_ast(
+            ast, [fn(name="a.py:f", params=["a"], vararg="args"), fn(name="a.py:g", params=["a"])]
+        )
         dst = str(tmp_path / "V.lean")
         assert run_script(RENDER, ast, dst, "V")[0] == 0
         text = open(dst).read()
@@ -415,6 +484,7 @@ class TestModuleShape:
 # ---------------------------------------------------------------------------
 # slices
 # ---------------------------------------------------------------------------
+
 
 class TestSlices:
     """`xs[lo:hi:st]`, `xs[lo:hi:st] = v`, `del xs[lo:hi:st]`.
@@ -428,22 +498,57 @@ class TestSlices:
     U = {"k": "unit"}
 
     def test_slice_read_has_four_children_in_cpython_order(self, render_lean):
-        node = {"k": "slice", "a": self.XS, "lo": {"k": "int", "v": "1"}, "hi": self.U, "st": self.U}
-        assert render_lean.expr(node) == '(.slice (.name "xs") (.lit (.int 1)) (.lit .unit) (.lit .unit))'
+        node = {
+            "k": "slice",
+            "a": self.XS,
+            "lo": {"k": "int", "v": "1"},
+            "hi": self.U,
+            "st": self.U,
+        }
+        assert (
+            render_lean.expr(node)
+            == '(.slice (.name "xs") (.lit (.int 1)) (.lit .unit) (.lit .unit))'
+        )
 
     def test_a_negative_step_renders_parenthesised(self, render_lean):
-        node = {"k": "slice", "a": self.XS, "lo": self.U, "hi": self.U, "st": {"k": "int", "v": "-1"}}
-        assert render_lean.expr(node) == '(.slice (.name "xs") (.lit .unit) (.lit .unit) (.lit (.int (-1))))'
+        node = {
+            "k": "slice",
+            "a": self.XS,
+            "lo": self.U,
+            "hi": self.U,
+            "st": {"k": "int", "v": "-1"},
+        }
+        assert (
+            render_lean.expr(node)
+            == '(.slice (.name "xs") (.lit .unit) (.lit .unit) (.lit (.int (-1))))'
+        )
 
     def test_slice_assignment_puts_the_value_last(self, render_lean):
-        node = {"k": "setSlice", "r": self.XS, "lo": {"k": "int", "v": "0"}, "hi": {"k": "int", "v": "1"},
-                "st": self.U, "v": {"k": "int", "v": "9"}}
-        assert render_lean.stmt(node) == \
-            '(.setSlice (.name "xs") (.lit (.int 0)) (.lit (.int 1)) (.lit .unit) (.lit (.int 9)))'
+        node = {
+            "k": "setSlice",
+            "r": self.XS,
+            "lo": {"k": "int", "v": "0"},
+            "hi": {"k": "int", "v": "1"},
+            "st": self.U,
+            "v": {"k": "int", "v": "9"},
+        }
+        assert (
+            render_lean.stmt(node)
+            == '(.setSlice (.name "xs") (.lit (.int 0)) (.lit (.int 1)) (.lit .unit) (.lit (.int 9)))'
+        )
 
     def test_slice_deletion(self, render_lean):
-        node = {"k": "delSlice", "r": self.XS, "lo": self.U, "hi": self.U, "st": {"k": "int", "v": "2"}}
-        assert render_lean.stmt(node) == '(.delSlice (.name "xs") (.lit .unit) (.lit .unit) (.lit (.int 2)))'
+        node = {
+            "k": "delSlice",
+            "r": self.XS,
+            "lo": self.U,
+            "hi": self.U,
+            "st": {"k": "int", "v": "2"},
+        }
+        assert (
+            render_lean.stmt(node)
+            == '(.delSlice (.name "xs") (.lit .unit) (.lit .unit) (.lit (.int 2)))'
+        )
 
     def test_index_deletion_renders_too(self, render_lean):
         """`delIndex` existed in Core before the renderer knew it; a `del xs[i]` the

@@ -6,6 +6,7 @@ counts is exactly the functions this script explains. Its resolvability rule mus
 suffix for method calls, modelled Python builtins resolvable -- or the table it prints
 would recommend contracting callees the ledger already counts as closed (or miss ones it
 does not)."""
+
 import importlib.util
 import json
 from pathlib import Path
@@ -18,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="module")
 def mod():
     spec = importlib.util.spec_from_file_location(
-        "external_callees", ROOT / "scripts" / "external_callees.py")
+        "external_callees", ROOT / "scripts" / "external_callees.py"
+    )
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -60,20 +62,34 @@ def test_resolver_mirrors_the_ledgers_three_arms(mod):
 
 def test_python_builtins_are_read_from_stdlib_not_hardcoded(mod):
     names = mod.python_free_names()
-    assert {"len", "abs", "isinstance", "KeyError", "ValueError",
-            "iter", "next", "<python-iter>", "<python-next>"} <= names
+    assert {
+        "len",
+        "abs",
+        "isinstance",
+        "KeyError",
+        "ValueError",
+        "iter",
+        "next",
+        "<python-iter>",
+        "<python-next>",
+    } <= names
 
 
 def test_external_callees_are_keyed_by_receiver_and_counted(mod, tmp_path):
     ast = [
         _fn("m.py:<module>.a", _ret(_call("strlen", {"k": "name", "v": "s"})), file="m.c"),
         _fn("m.py:<module>.b", _ret(_mcall({"k": "name", "v": "Math"}, "max")), file="m.c"),
-        _fn("m.py:<module>.c", _ret(_mcall({"k": "call", "f": "g", "args": []}, "pop")), file="m.c"),
+        _fn(
+            "m.py:<module>.c", _ret(_mcall({"k": "call", "f": "g", "args": []}, "pop")), file="m.c"
+        ),
         # in-program callee: closed, contributes nothing
         _fn("m.py:<module>.d", _ret(_call("a")), file="m.c"),
         # a hole-y function is not "hole-free but open", but its sites still count
-        _fn("m.py:<module>.e", {"k": "seq", "a": {"k": "holeS", "label": "x"},
-                                "b": _ret(_call("strlen"))}, file="m.c"),
+        _fn(
+            "m.py:<module>.e",
+            {"k": "seq", "a": {"k": "holeS", "label": "x"}, "b": _ret(_call("strlen"))},
+            file="m.c",
+        ),
     ]
     p = tmp_path / "ast-T.json"
     p.write_text(json.dumps(ast))
@@ -92,9 +108,16 @@ def test_external_callees_are_keyed_by_receiver_and_counted(mod, tmp_path):
 
 
 def test_ranking_prefers_what_unlocks_functions(mod):
-    reports = [{"artifact": "ast-X.json", "dialect": "cLike",
-                "external_callees": {"noisy": {"sites": 50, "blocks": 0},
-                                     "useful": {"sites": 3, "blocks": 3}}}]
+    reports = [
+        {
+            "artifact": "ast-X.json",
+            "dialect": "cLike",
+            "external_callees": {
+                "noisy": {"sites": 50, "blocks": 0},
+                "useful": {"sites": 3, "blocks": 3},
+            },
+        }
+    ]
     ranking = mod.aggregate(reports)
     assert [r["callee"] for r in ranking] == ["useful", "noisy"]
     assert ranking[0]["corpora"] == ["X(cLike)"]
@@ -112,12 +135,25 @@ def test_cli_writes_json(mod, tmp_path, capsys):
 
 def test_generator_analysis_keeps_source_calls_and_resolves_helpers(mod, tmp_path):
     from generator_lowering import name, node
+
     generator = _fn("m.py:<module>.stream", node("yieldS", e=_call("remote")))
     generator["generator"] = {"locals": [], "captures": [], "parameters": []}
-    expression = _fn("m.py:<module>.expression", _ret(node("genExpr", sink="tmp",
-        generator={"locals": ["x"], "captures": []}, body=node("forIn", x="x",
-            e=node("listE", items=[]), body=node("exprS", e=_mcall(
-                name("tmp"), "append", _call("remote")))))))
+    expression = _fn(
+        "m.py:<module>.expression",
+        _ret(
+            node(
+                "genExpr",
+                sink="tmp",
+                generator={"locals": ["x"], "captures": []},
+                body=node(
+                    "forIn",
+                    x="x",
+                    e=node("listE", items=[]),
+                    body=node("exprS", e=_mcall(name("tmp"), "append", _call("remote"))),
+                ),
+            )
+        ),
+    )
     path = tmp_path / "ast-generators.json"
     path.write_text(json.dumps([generator, expression]))
     report = mod.analyse(str(path))
@@ -128,15 +164,22 @@ def test_generator_analysis_keeps_source_calls_and_resolves_helpers(mod, tmp_pat
 
 def test_analysis_uses_source_bodies_and_excludes_auxiliary_holes(mod, tmp_path, monkeypatch):
     from conftest import load
+
     monkeypatch.setenv("AUTOFORM_NO_REEXEC", "1")
     oracle = load(str(ROOT / "scripts" / "core_oracle.py"), "af_core_analysis")
     source = _fn("source", _ret(_call("execution_only")))
-    source["analysisBody"] = {"k": "seq", "a": {"k": "holeS", "label": "source:gap"},
-                              "b": _ret(_call("remote"))}
+    source["analysisBody"] = {
+        "k": "seq",
+        "a": {"k": "holeS", "label": "source:gap"},
+        "b": _ret(_call("remote")),
+    }
     source["generatorHelpers"] = [_fn("frame", {"k": "holeS", "label": "helper:gap"})]
     # Auxiliary frame functions resolve calls but do not join the source population.
-    functions = [source, _fn("caller", _ret(_call("frame"))),
-                 _fn("missing", {"k": "yieldS", "e": {"k": "int", "v": "1"}})]
+    functions = [
+        source,
+        _fn("caller", _ret(_call("frame"))),
+        _fn("missing", {"k": "yieldS", "e": {"k": "int", "v": "1"}}),
+    ]
     path = tmp_path / "ast-analysis.json"
     path.write_text(json.dumps(functions))
     report = mod.analyse(str(path))
@@ -145,16 +188,21 @@ def test_analysis_uses_source_bodies_and_excludes_auxiliary_holes(mod, tmp_path,
     assert report["external_callees"] == {"remote": {"sites": 1, "blocks": 0}}
     assert oracle.count_ast_holes(functions) == 2
     # The oracle's hole fingerprint does not need a renderable source dialect.
-    assert oracle.count_ast_holes([{key: value for key, value in f.items() if key != "file"}
-                                   for f in functions]) == 2
+    assert (
+        oracle.count_ast_holes(
+            [{key: value for key, value in f.items() if key != "file"} for f in functions]
+        )
+        == 2
+    )
 
 
 def test_deep_source_does_not_exhaust_the_python_stack(mod, tmp_path):
     depth = 2500
-    body = ('{"k":"seq","a":{"k":"skip"},"b":' * depth
-            + '{"k":"ret","e":{"k":"call","f":"remote","args":[]}}'
-            + '}' * depth)
+    body = (
+        '{"k":"seq","a":{"k":"skip"},"b":' * depth
+        + '{"k":"ret","e":{"k":"call","f":"remote","args":[]}}'
+        + "}" * depth
+    )
     path = tmp_path / "ast-deep.json"
-    path.write_text('[{"name":"deep","file":"m.c","params":[],"body":' + body + '}]')
-    assert mod.analyse(str(path))["external_callees"] == {
-        "remote": {"sites": 1, "blocks": 1}}
+    path.write_text('[{"name":"deep","file":"m.c","params":[],"body":' + body + "}]")
+    assert mod.analyse(str(path))["external_callees"] == {"remote": {"sites": 1, "blocks": 1}}

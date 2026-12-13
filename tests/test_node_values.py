@@ -10,6 +10,7 @@ compared and must agree; the shapes Core's literals cannot reproduce are refused
 
 Needs Joern, Node and Lean: set `AUTOFORM_TEST_JOERN=1` (or `AUTOFORM_TEST_ORACLES=1`).
 """
+
 import json
 import os
 import shutil
@@ -22,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED = ROOT / "Autoform" / "Generated"
 
-SOURCE = '''export const PROD_ARN = "arn:prod:*";
+SOURCE = """export const PROD_ARN = "arn:prod:*";
 export const DOGFOOD_ARN = "arn:dogfood:*";
 const STAGES = ["alpha", "beta"];
 const TAG = { key: "team", value: "core" };
@@ -50,7 +51,7 @@ export function grown(stage: string): string[] {
 export function sizes(stage: string): number[] {
   return [STAGES.length, 3];
 }
-'''
+"""
 FUNCTIONS = ("arns", "tag", "nested", "stages", "tagged", "grown", "sizes")
 
 
@@ -62,16 +63,19 @@ def _env():
 
 
 def _run(args, cwd, env, timeout=900):
-    p = subprocess.run(list(map(str, args)), cwd=cwd, env=env, text=True,
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run(
+        list(map(str, args)), cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout
+    )
     assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
     return p
 
 
 @pytest.fixture
 def node_export(tmp_path):
-    if not (os.environ.get("AUTOFORM_TEST_JOERN") == "1"
-            or os.environ.get("AUTOFORM_TEST_ORACLES") == "1"):
+    if not (
+        os.environ.get("AUTOFORM_TEST_JOERN") == "1"
+        or os.environ.get("AUTOFORM_TEST_ORACLES") == "1"
+    ):
         pytest.skip("set AUTOFORM_TEST_JOERN=1 to run the Node value oracle end to end")
     env = _env()
     for tool in ("node", "lake"):
@@ -85,15 +89,36 @@ def node_export(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     (source / "values.ts").write_text(SOURCE)
-    _run([joern / "joern-parse", source, "--language", "JSSRC", "--output", "cpg.bin"],
-         tmp_path, env)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=cpg.bin", "--param", "out=ast.json"], tmp_path, env)
+    _run(
+        [joern / "joern-parse", source, "--language", "JSSRC", "--output", "cpg.bin"], tmp_path, env
+    )
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=cpg.bin",
+            "--param",
+            "out=ast.json",
+        ],
+        tmp_path,
+        env,
+    )
     module = "NodeValuesFixture"
     target = GENERATED / (module + ".lean")
     try:
-        _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp_path / "ast.json",
-              target, module], ROOT, env)
+        _run(
+            [
+                sys.executable,
+                ROOT / "cartographer/render_lean.py",
+                tmp_path / "ast.json",
+                target,
+                module,
+            ],
+            ROOT,
+            env,
+        )
         yield tmp_path, source, module, env
     finally:
         target.unlink(missing_ok=True)
@@ -117,16 +142,33 @@ def test_arrays_objects_and_module_constants_agree_with_node(node_export):
     _run(["lake", "build", "Autoform.Runtime", "Autoform.Generated." + module], ROOT, env, 1800)
     run = work / "run"
     run.mkdir()
-    p = subprocess.run([sys.executable, str(ROOT / "scripts/differential.py"), str(work / "ast.json"),
-                        str(source), module, "4", "--language", "ts"],
-                       capture_output=True, text=True, cwd=run, env=env, timeout=1800)
+    p = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/differential.py"),
+            str(work / "ast.json"),
+            str(source),
+            module,
+            "4",
+            "--language",
+            "ts",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=run,
+        env=env,
+        timeout=1800,
+    )
     report = json.loads((run / "conformance.json").read_text())
     assert p.returncode == 0, (p.stdout[-3000:], report.get("divergence_detail"))
     assert report["measurement_basis"] == "node-numeric-pool-v2"
     assert report["divergences"] == 0, report["divergence_detail"]
     compared = {c["name"].split(":")[-1] for c in report["runtime_cases"]}
-    assert compared >= set(FUNCTIONS), (compared, report["backend_skipped"],
-                                        report["inconclusive_detail"])
+    assert compared >= set(FUNCTIONS), (
+        compared,
+        report["backend_skipped"],
+        report["inconclusive_detail"],
+    )
     assert all(c["comparison"] == "agree" for c in report["runtime_cases"])
     # Module constants were handed to Core, not read as `undefined`.
     assert report["agree"] >= 4 * len(FUNCTIONS)

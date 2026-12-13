@@ -7,6 +7,7 @@ exports every elision pattern, checks none holes, and compares the Lean model wi
 natively compiled program on each input. Needs Joern (`AUTOFORM_TEST_JOERN=1`), `cc` and
 `lake`; each missing piece is a named SKIP.
 """
+
 import json
 import os
 import shutil
@@ -29,8 +30,17 @@ int cond_only(int n) { int i = 0, s = 0; for (; i < n;) { i++; s += i; } return 
 int init_only(int n) { int i; for (i = 0;;) { if (i > n) break; i += 2; } return i; }
 int returns(int n) { for (;;) { if (n <= 0) return 7; n -= 3; } }
 """
-FUNCS = ["all_elided", "no_cond", "no_step", "two_decls", "step_only", "comma", "cond_only",
-         "init_only", "returns"]
+FUNCS = [
+    "all_elided",
+    "no_cond",
+    "no_step",
+    "two_decls",
+    "step_only",
+    "comma",
+    "cond_only",
+    "init_only",
+    "returns",
+]
 INPUTS = [-1, 0, 1, 2, 5, 10]
 
 
@@ -40,8 +50,9 @@ def _joern():
 
 
 def _run(args, cwd, timeout=600):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout)
+    r = subprocess.run(
+        [str(a) for a in args], cwd=str(cwd), capture_output=True, text=True, timeout=timeout
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -57,9 +68,20 @@ def exported(tmp_path):
     src.mkdir()
     (src / "loops.c").write_text(SOURCE)
     _run([joern / "joern-parse", src, "--output", tmp_path / "cpg.bin"], tmp_path)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp_path / "cpg.bin"), "--param", "out=%s" % (tmp_path / "ast.json"),
-          "--param", "dataModel=lp64"], tmp_path)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp_path / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp_path / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+    )
     return tmp_path, json.loads((tmp_path / "ast.json").read_text())
 
 
@@ -88,12 +110,17 @@ def test_model_agrees_with_cc(exported):
     _run([cc, "-O0", "-o", tmp / "native", tmp / "native.c"], tmp)
     native = _run([tmp / "native"], tmp).split()
     model = tmp / "Loops.lean"
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", model, "Loops"], ROOT)
+    _run(
+        [sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", model, "Loops"],
+        ROOT,
+    )
     driver = model.read_text() + "\nopen Autoform.Core Autoform.Generated.Loops\n"
     for f in FUNCS:
         for n in INPUTS:
-            driver += ('#eval IO.println (match runFunc program 4000 "%s" [.int (%d)] with '
-                       '| .val (.int v) => toString v | r => "unexpected " ++ reprStr r)\n' % (f, n))
+            driver += (
+                '#eval IO.println (match runFunc program 4000 "%s" [.int (%d)] with '
+                '| .val (.int v) => toString v | r => "unexpected " ++ reprStr r)\n' % (f, n)
+            )
     (tmp / "Drive.lean").write_text(driver)
     lean = _run([lake, "env", "lean", tmp / "Drive.lean"], ROOT, timeout=1200).split("\n")
     lean = [l for l in lean if l.strip()]

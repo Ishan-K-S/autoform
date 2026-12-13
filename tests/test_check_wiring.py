@@ -1,4 +1,5 @@
 """check_wiring must fail, with a list, when a module or script is orphaned."""
+
 import subprocess
 import sys
 from pathlib import Path
@@ -27,8 +28,9 @@ def tree(root):
 
 
 def run(root):
-    return subprocess.run([sys.executable, str(SCRIPT), "--root", str(root)],
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(root)], capture_output=True, text=True
+    )
 
 
 def test_clean_tree_passes(tmp_path):
@@ -48,8 +50,11 @@ def test_orphan_lean_module_fails(tmp_path):
 def test_import_in_comment_does_not_count(tmp_path):
     tree(tmp_path)
     write(tmp_path, "Autoform/Specs/Orphan.lean", "")
-    write(tmp_path, "Autoform/B.lean",
-          "-- import Autoform.Specs.Orphan\n/- import Autoform.Specs.Orphan -/\n")
+    write(
+        tmp_path,
+        "Autoform/B.lean",
+        "-- import Autoform.Specs.Orphan\n/- import Autoform.Specs.Orphan -/\n",
+    )
     r = run(tmp_path)
     assert r.returncode != 0 and "Autoform.Specs.Orphan" in r.stdout
 
@@ -82,9 +87,17 @@ def test_orphan_script_fails(tmp_path):
 
 def test_script_wired_by_each_source(tmp_path):
     tree(tmp_path)
-    for i, where in enumerate(["src/x.py", "cartographer/x.txt", "autoform.sh",
-                               "assure.sh", "action.yml", ".github/workflows/w.yml",
-                               "tests/test_x.py"]):
+    for i, where in enumerate(
+        [
+            "src/x.py",
+            "cartographer/x.txt",
+            "autoform.sh",
+            "assure.sh",
+            "action.yml",
+            ".github/workflows/w.yml",
+            "tests/test_x.py",
+        ]
+    ):
         write(tmp_path, f"scripts/s{i}.py", "")
         write(tmp_path, where, "".join(f"s{j}.py\n" for j in range(7)))
     assert run(tmp_path).returncode == 0
@@ -124,8 +137,11 @@ def test_allowlist(tmp_path):
     tree(tmp_path)
     write(tmp_path, "scripts/lonely.py", "")
     write(tmp_path, "Autoform/Specs/Orphan.lean", "")
-    write(tmp_path, "scripts/wiring_allowlist.txt",
-          "# comment\nscripts/lonely.py  # intentional\nAutoform.Specs.Orphan # root\n")
+    write(
+        tmp_path,
+        "scripts/wiring_allowlist.txt",
+        "# comment\nscripts/lonely.py  # intentional\nAutoform.Specs.Orphan # root\n",
+    )
     assert run(tmp_path).returncode == 0
 
 

@@ -1,4 +1,5 @@
 """Unsupported and unreadable repository content must remain visible."""
+
 import hashlib
 import json
 import os
@@ -25,47 +26,103 @@ def populate(root, files):
 
 
 def test_mixed_repository_is_complete_without_claiming_scala_support(tmp_path, inventory):
-    populate(tmp_path, {"core/A.scala": "object A {}", "java/B.java": "class B {}",
-                        "python/a.py": "def f(): return 1", "README.md": "docs",
-                        "module.surprise": "opaque", "vendor/a.py": "third party"})
+    populate(
+        tmp_path,
+        {
+            "core/A.scala": "object A {}",
+            "java/B.java": "class B {}",
+            "python/a.py": "def f(): return 1",
+            "README.md": "docs",
+            "module.surprise": "opaque",
+            "vendor/a.py": "third party",
+        },
+    )
     report = inventory.discover(tmp_path)
     assert report["scan_complete"] and report["errors"] == []
     assert report["source"] == str(tmp_path)
     assert report["languages"]["scala"] == {
-        "supported": False, "frontend": None, "files": ["core/A.scala"],
-        "supported_files": [], "unsupported_files": ["core/A.scala"], "extensions": [".scala"]}
+        "supported": False,
+        "frontend": None,
+        "files": ["core/A.scala"],
+        "supported_files": [],
+        "unsupported_files": ["core/A.scala"],
+        "extensions": [".scala"],
+    }
     assert report["languages"]["python"]["supported_files"] == ["python/a.py", "vendor/a.py"]
     assert report["languages"]["java"]["frontend"] == "JAVASRC"
     assert report["counts"]["source_files"] == 4
     assert report["counts"]["supported_source_files"] == 3
     assert report["counts"]["unclassified_files"] == 1
     assert report["counts"]["hashed_files"] == 6
-    assert all(record["sha256"] == hashlib.sha256((tmp_path / record["path"]).read_bytes()).hexdigest()
-               for record in report["files"])
+    assert all(
+        record["sha256"] == hashlib.sha256((tmp_path / record["path"]).read_bytes()).hexdigest()
+        for record in report["files"]
+    )
     assert [f["path"] for f in report["files"]] == sorted(f["path"] for f in report["files"])
 
 
 def test_unsupported_only_repository_retains_every_source(tmp_path, inventory):
-    populate(tmp_path, {"a.scala": "", "b.R": "", "c.rs": "", "d.cs": "", "e.swift": "",
-                        "f.rb": "", "g.php": "", "h.sh": "", "i.sql": "", "j.ipynb": "{}"})
+    populate(
+        tmp_path,
+        {
+            "a.scala": "",
+            "b.R": "",
+            "c.rs": "",
+            "d.cs": "",
+            "e.swift": "",
+            "f.rb": "",
+            "g.php": "",
+            "h.sh": "",
+            "i.sql": "",
+            "j.ipynb": "{}",
+        },
+    )
     report = inventory.discover(tmp_path)
     assert report["scan_complete"]
     assert report["counts"]["unsupported_source_files"] == 10
     assert report["counts"]["supported_source_files"] == 0
     assert all(not language["supported"] for language in report["languages"].values())
-    assert set(report["languages"]) == {"scala", "r", "rust", "csharp", "swift", "ruby", "php", "shell", "sql", "notebook"}
+    assert set(report["languages"]) == {
+        "scala",
+        "r",
+        "rust",
+        "csharp",
+        "swift",
+        "ruby",
+        "php",
+        "shell",
+        "sql",
+        "notebook",
+    }
 
 
-def test_adapter_registry_is_exact_renderer_native_intersection(inventory, render_lean, differential):
-    actual = {ext: lang for lang, adapter in inventory.ADAPTERS.items() for ext in adapter["extensions"]}
-    expected = {ext: lang for ext, lang in differential.LANG_BY_EXT.items() if ext in render_lean.DIALECT}
+def test_adapter_registry_is_exact_renderer_native_intersection(
+    inventory, render_lean, differential
+):
+    actual = {
+        ext: lang for lang, adapter in inventory.ADAPTERS.items() for ext in adapter["extensions"]
+    }
+    expected = {
+        ext: lang for ext, lang in differential.LANG_BY_EXT.items() if ext in render_lean.DIALECT
+    }
     assert actual == expected
     assert set(inventory.ADAPTERS) == {"python", "c", "java", "go", "js", "ts", "kotlin"}
 
 
 def test_partial_language_coverage_and_extension_case_are_explicit(tmp_path, inventory):
-    populate(tmp_path, {"a.py": "", "b.pyi": "", "c.PY": "", "d.kts": "", "e.mts": "",
-                        "f.C": "", "g.c": "", "h.unknown": ""})
+    populate(
+        tmp_path,
+        {
+            "a.py": "",
+            "b.pyi": "",
+            "c.PY": "",
+            "d.kts": "",
+            "e.mts": "",
+            "f.C": "",
+            "g.c": "",
+            "h.unknown": "",
+        },
+    )
     report = inventory.discover(tmp_path)
     python = report["languages"]["python"]
     assert python["supported_files"] == ["a.py"]
@@ -78,13 +135,26 @@ def test_partial_language_coverage_and_extension_case_are_explicit(tmp_path, inv
 
 
 def test_only_vcs_metadata_and_explicit_subtrees_are_excluded(tmp_path, inventory):
-    populate(tmp_path, {".git/config": "secret", "pkg/.hg/data": "secret", ".svn/a": "secret",
-                        "build/a.py": "x", "vendor/b.py": "x", "skip/c.py": "x", ".hidden": "x"})
+    populate(
+        tmp_path,
+        {
+            ".git/config": "secret",
+            "pkg/.hg/data": "secret",
+            ".svn/a": "secret",
+            "build/a.py": "x",
+            "vendor/b.py": "x",
+            "skip/c.py": "x",
+            ".hidden": "x",
+        },
+    )
     report = inventory.discover(tmp_path, exclude=[tmp_path / "skip"])
     assert [f["path"] for f in report["files"]] == [".hidden", "build/a.py", "vendor/b.py"]
     assert report["excluded"] == [
-        {"path": ".git", "reason": "vcs_metadata"}, {"path": ".svn", "reason": "vcs_metadata"},
-        {"path": "pkg/.hg", "reason": "vcs_metadata"}, {"path": "skip", "reason": "caller_excluded"}]
+        {"path": ".git", "reason": "vcs_metadata"},
+        {"path": ".svn", "reason": "vcs_metadata"},
+        {"path": "pkg/.hg", "reason": "vcs_metadata"},
+        {"path": "skip", "reason": "caller_excluded"},
+    ]
     assert report["scan_complete"]
 
 
@@ -108,8 +178,12 @@ def test_symlinks_and_fifo_are_recorded_without_following_or_blocking(tmp_path, 
     (source / "broken.py").symlink_to(outside / "absent")
     os.mkfifo(source / "pipe.py")
     # The subprocess timeout also catches accidental FIFO reads or symlink traversal loops.
-    proc = subprocess.run([sys.executable, str(Path(SCRIPTS) / "repository_inventory.py"), str(source)],
-                          capture_output=True, text=True, timeout=10)
+    proc = subprocess.run(
+        [sys.executable, str(Path(SCRIPTS) / "repository_inventory.py"), str(source)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     assert proc.returncode == 0, proc.stderr
     report = json.loads(proc.stdout)
     assert report["scan_complete"] and report["counts"]["files"] == 4
@@ -147,7 +221,9 @@ def test_failed_file_read_remains_visible(tmp_path, inventory, monkeypatch):
     assert not report["scan_complete"]
     assert report["files"][0]["sha256"] is None
     assert report["files"][0]["supported"] is False
-    assert report["errors"] == [{"path": "unreadable.py", "reason": "cannot hash file: Permission denied"}]
+    assert report["errors"] == [
+        {"path": "unreadable.py", "reason": "cannot hash file: Permission denied"}
+    ]
 
 
 def test_failed_directory_traversal_is_explicit(tmp_path, inventory, monkeypatch):
@@ -163,7 +239,9 @@ def test_failed_directory_traversal_is_explicit(tmp_path, inventory, monkeypatch
     monkeypatch.setattr(inventory.os, "listdir", fail_closed)
     report = inventory.discover(tmp_path)
     assert not report["scan_complete"]
-    assert report["errors"] == [{"path": "closed", "reason": "cannot list directory: Permission denied"}]
+    assert report["errors"] == [
+        {"path": "closed", "reason": "cannot list directory: Permission denied"}
+    ]
     assert report["files"][0]["path"] == "open/b.py"
 
 
@@ -280,9 +358,12 @@ def test_changes_include_added_deleted_content_mode_and_symlink_targets(tmp_path
     (tmp_path / "link").symlink_to("after")
     after = inventory.discover(tmp_path)
     assert inventory.changed(before, after) == [
-        {"path": "added.py", "reason": "added"}, {"path": "change.py", "reason": "changed"},
-        {"path": "delete.py", "reason": "deleted"}, {"path": "link", "reason": "changed"},
-        {"path": "mode.py", "reason": "changed"}]
+        {"path": "added.py", "reason": "added"},
+        {"path": "change.py", "reason": "changed"},
+        {"path": "delete.py", "reason": "deleted"},
+        {"path": "link", "reason": "changed"},
+        {"path": "mode.py", "reason": "changed"},
+    ]
     assert before["fingerprint"] != after["fingerprint"]
 
 
@@ -303,17 +384,29 @@ def test_changed_includes_exclusions_and_errors_even_without_file_changes(tmp_pa
     before = inventory.discover(tmp_path)
     (tmp_path / ".git").rmdir()
     after = inventory.discover(tmp_path)
-    assert inventory.changed(before, after) == [{"path": ".git", "reason": "excluded removed: vcs_metadata"}]
+    assert inventory.changed(before, after) == [
+        {"path": ".git", "reason": "excluded removed: vcs_metadata"}
+    ]
     failed = dict(after, scan_complete=False, errors=[{"path": "lost", "reason": "permission"}])
     assert inventory.changed(after, failed) == [
         {"path": ".", "reason": "scan completeness changed"},
-        {"path": "lost", "reason": "errors added: permission"}]
+        {"path": "lost", "reason": "errors added: permission"},
+    ]
 
 
 def test_cli_writes_report_and_failure_exit_code(tmp_path):
     output = tmp_path / "reports" / "inventory.json"
-    proc = subprocess.run([sys.executable, str(Path(SCRIPTS) / "repository_inventory.py"),
-                           str(tmp_path / "absent"), "--output", str(output)],
-                          capture_output=True, text=True, timeout=10)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(Path(SCRIPTS) / "repository_inventory.py"),
+            str(tmp_path / "absent"),
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     assert proc.returncode == 2
     assert json.loads(output.read_text())["scan_complete"] is False

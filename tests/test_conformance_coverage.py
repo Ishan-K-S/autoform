@@ -1,5 +1,6 @@
 """Tests for scripts/conformance_coverage.py (schema: scripts/differential.py:5593 writes
 agree/total/divergences/inconclusive; :5431 builds inconclusive_detail keys "fn: label")."""
+
 import json
 import os
 import subprocess
@@ -14,15 +15,19 @@ SCRIPT = os.path.join(ROOT, "scripts", "conformance_coverage.py")
 def run(tmp_path, data, *args, raw=None):
     p = tmp_path / "conformance.json"
     p.write_text(raw if raw is not None else json.dumps(data))
-    r = subprocess.run([sys.executable, SCRIPT, str(p), *args],
-                       capture_output=True, text=True)
+    r = subprocess.run([sys.executable, SCRIPT, str(p), *args], capture_output=True, text=True)
     return r
 
 
 def sample(**kw):
-    d = {"agree": 70, "total": 80, "divergences": 10, "inconclusive": 20,
-         "inconclusive_detail": {"f: hole:x": 5, "g: hole:y": 5, "h: outOfFuel": 10},
-         "by_origin": {"random": {"agree": 70, "diverge": 10, "incon": 20}}}
+    d = {
+        "agree": 70,
+        "total": 80,
+        "divergences": 10,
+        "inconclusive": 20,
+        "inconclusive_detail": {"f: hole:x": 5, "g: hole:y": 5, "h: outOfFuel": 10},
+        "by_origin": {"random": {"agree": 70, "diverge": 10, "incon": 20}},
+    }
     d.update(kw)
     return d
 
@@ -102,14 +107,21 @@ def test_malformed_or_empty(tmp_path, raw):
 
 
 def test_missing_file(tmp_path):
-    r = subprocess.run([sys.executable, SCRIPT, str(tmp_path / "nope.json")],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, SCRIPT, str(tmp_path / "nope.json")], capture_output=True, text=True
+    )
     assert r.returncode == 2
 
 
 def test_refused_run(tmp_path):
-    d = {"status": "REFUSED: no sandbox", "agree": 0, "total": 0, "divergences": 0,
-         "inconclusive": 0, "rate": "n/a"}
+    d = {
+        "status": "REFUSED: no sandbox",
+        "agree": 0,
+        "total": 0,
+        "divergences": 0,
+        "inconclusive": 0,
+        "rate": "n/a",
+    }
     r = run(tmp_path, d)
     assert r.returncode == 2 and "REFUSED" in r.stderr
 

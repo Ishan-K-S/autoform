@@ -16,6 +16,7 @@ Two kinds of check:
    model must answer exactly the named hole -- never a different string. Nothing else
    passes.
 """
+
 from __future__ import annotations
 
 import json
@@ -34,44 +35,57 @@ SEMANTICS = ROOT / "Autoform" / "Lang" / "Core" / "Semantics.lean"
 
 
 def run(args, cwd, env, timeout=600):
-    p = subprocess.run(list(map(str, args)), cwd=cwd, env=env, text=True,
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run(
+        list(map(str, args)), cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout
+    )
     assert p.returncode == 0, p.stdout + p.stderr
     return p.stdout
 
 
 # ------------------------------------------------------------------ static wiring
 
+
 def test_exporter_lowers_templates_only_for_their_own_languages():
     src = exporter_source()
     assert 'mfn == "<operator>.formatString" && jsLikeFile) jsTemplate(kids)' in src
     assert 'mfn == "<operator>.formatString" && kotlinFile) ktTemplate(c, kids)' in src
     # Python keeps its own f-string lowering, ahead of both.
-    assert src.index('&& pyFile) fstring(kids)') < src.index('&& jsLikeFile) jsTemplate(kids)')
+    assert src.index("&& pyFile) fstring(kids)") < src.index("&& jsLikeFile) jsTemplate(kids)")
     # A Kotlin Char is a code point in Core: never the integral arm.
     assert 'lazy val ktCharTypes = Set("char", "java.lang.Character", "kotlin.Char")' in src
-    assert '"char"' not in src.split("lazy val ktIntegralTypes", 1)[1].split("lazy val ktCharTypes", 1)[0]
+    assert (
+        '"char"'
+        not in src.split("lazy val ktIntegralTypes", 1)[1].split("lazy val ktCharTypes", 1)[0]
+    )
 
 
 def test_core_template_arms_are_dialect_gated_and_named():
     text = SEMANTICS.read_text()
     head = text.split("def languageBinop", 1)[1].split("def javaFloatToIntegral", 1)[0]
     assert '| "js:tpl", .str s, x => match d with' in head
-    assert '| .javascript => templateAppend s (jsTemplateString x)' in head
-    assert '| .java => templateAppend s (ktTemplateString false x)' in head
-    assert '| .java => templateAppend s (ktTemplateString true x)' in head
+    assert "| .javascript => templateAppend s (jsTemplateString x)" in head
+    assert "| .java => templateAppend s (ktTemplateString false x)" in head
+    assert "| .java => templateAppend s (ktTemplateString true x)" in head
     assert '.hole "op:formatString:accumulator"' in head
-    assert 'templateAppend (acc : String) : Except String String → EResult' in text
+    assert "templateAppend (acc : String) : Except String String → EResult" in text
     assert '| .error r => .hole s!"op:formatString:{r}"' in text
     # The conversions refuse what Core cannot spell exactly.
-    for label in ("js-float", "js-nullish", "js-object", "js-number-exponent",
-                  "kt-float", "kt-null", "kt-object", "kt-int-or-char"):
+    for label in (
+        "js-float",
+        "js-nullish",
+        "js-object",
+        "js-number-exponent",
+        "kt-float",
+        "kt-null",
+        "kt-object",
+        "kt-int-or-char",
+    ):
         assert f'.error "{label}"' in text, label
 
 
 # ------------------------------------------------------------------ differential
 
-TS = r'''export function stepName(prefix: string, step: string): string { return `${prefix}-${step}-ApprovalWorkflowStep`; }
+TS = r"""export function stepName(prefix: string, step: string): string { return `${prefix}-${step}-ApprovalWorkflowStep`; }
 export function arn(region: string, account: string, role: string): string { return `arn:aws:iam:${region}:${account}:role/${role}`; }
 export function escapes(a: string): string { return `tab\there\nnl \\ bs \` tick \${notsub} "dq" 'sq' \x41é\u{1F600} ${a}`; }
 export function counted(n: number): string { return `n=${n}`; }
@@ -80,7 +94,7 @@ export function nested(a: string, b: boolean): string { return `<${b ? `y${a}` :
 export function multi(a: string): string { return `line1
 line2 ${a}`; }
 export function noSub(): string { return `just text`; }
-'''
+"""
 
 # (function, args, expected): expected None = compare with Node; a string = the model
 # must refuse with exactly this hole label (Node's answer is printed, not compared).
@@ -161,7 +175,7 @@ def kt_val(a):
     return str(v)
 
 
-LEAN_DRIVER = '''
+LEAN_DRIVER = """
 def hx (s : String) : String :=
   String.join (s.toUTF8.toList.map fun b =>
     let d := Nat.toDigits 16 b.toNat
@@ -171,7 +185,7 @@ def showR (r : EResult) : String :=
   | .val (.str s) => "str " ++ hx s
   | .hole l       => "hole " ++ l
   | _             => "other"
-'''
+"""
 
 
 def model_results(tmp_path, env, ast, cases, resolve):
@@ -186,7 +200,7 @@ def model_results(tmp_path, env, ast, cases, resolve):
         if f["params"][:1] == ["this"]:
             values.insert(0, ".unit")
         assert len(values) == len(f["params"]), (name, f["params"])
-        driver += f'  IO.println (showR (runFunc program 400 {json.dumps(f["name"])} [{", ".join(values)}]))\n'
+        driver += f"  IO.println (showR (runFunc program 400 {json.dumps(f['name'])} [{', '.join(values)}]))\n"
     (tmp_path / "Check.lean").write_text(driver)
     return run(["lake", "env", "lean", "--run", tmp_path / "Check.lean"], ROOT, env).splitlines()
 
@@ -199,7 +213,9 @@ def compare(cases, model, native):
             assert m == "str " + n, f"{name}{args}: model {m!r}, runtime str {n!r}"
             compared += 1
         else:
-            assert m == "hole " + expected, f"{name}{args}: expected refusal {expected}, model {m!r}"
+            assert m == "hole " + expected, (
+                f"{name}{args}: expected refusal {expected}, model {m!r}"
+            )
             refused += 1
     return compared, refused
 
@@ -213,8 +229,11 @@ def joern_cli():
 def env():
     if not os.environ.get("AUTOFORM_TEST_JOERN"):
         pytest.skip("set AUTOFORM_TEST_JOERN=1 to parse/export and compare native runtimes")
-    e = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
-         if k in os.environ}
+    e = {
+        k: os.environ[k]
+        for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
+        if k in os.environ
+    }
     e["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + e.get("PATH", "")
     if not shutil.which("lake", path=e["PATH"]):
         pytest.skip("Lean is not installed")
@@ -225,11 +244,33 @@ def env():
 
 
 def export(tmp_path, env, language):
-    run([joern_cli() / "joern-parse", tmp_path / "src", "--language", language, "--output", "cpg.bin"],
-        tmp_path, env)
-    run([joern_cli() / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-         "--param", "cpgPath=cpg.bin", "--param", "out=ast.json", "--param", "dataModel=lp64"],
-        tmp_path, env)
+    run(
+        [
+            joern_cli() / "joern-parse",
+            tmp_path / "src",
+            "--language",
+            language,
+            "--output",
+            "cpg.bin",
+        ],
+        tmp_path,
+        env,
+    )
+    run(
+        [
+            joern_cli() / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=cpg.bin",
+            "--param",
+            "out=ast.json",
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+        env,
+    )
     return tmp_path / "ast.json"
 
 
@@ -252,19 +293,28 @@ def test_ts_template_literals_against_node(tmp_path, env):
     (tmp_path / "src" / "fs.ts").write_text(TS)
     ast = export(tmp_path, env, "jssrc")
     functions = json.loads(ast.read_text())
-    assert not [l for f in functions for l in labels(f["body"], []) if l.startswith("op:formatString")]
+    assert not [
+        l for f in functions for l in labels(f["body"], []) if l.startswith("op:formatString")
+    ]
 
     def resolve(fs, name):
         hits = [f for f in fs if f["name"] == f"fs.ts::program:{name}"]
         assert len(hits) == 1, (name, [f["name"] for f in fs])
         return hits[0]
+
     model = model_results(tmp_path, env, ast, TS_CASES, resolve)
     # Node runs the same file (type annotations stripped by Node itself).
     runner = tmp_path / "run.mjs"
-    runner.write_text("import * as m from './src/fs.ts';\n" + "".join(
-        f"console.log(Buffer.from(m.{n}({', '.join(map(js_val, a))}), 'utf8').toString('hex'));\n"
-        for n, a, _ in TS_CASES))
-    native = run(["node", "--experimental-strip-types", "--no-warnings", runner], tmp_path, env).splitlines()
+    runner.write_text(
+        "import * as m from './src/fs.ts';\n"
+        + "".join(
+            f"console.log(Buffer.from(m.{n}({', '.join(map(js_val, a))}), 'utf8').toString('hex'));\n"
+            for n, a, _ in TS_CASES
+        )
+    )
+    native = run(
+        ["node", "--experimental-strip-types", "--no-warnings", runner], tmp_path, env
+    ).splitlines()
     compared, refused = compare(TS_CASES, model, native)
     assert compared == 13 and refused == 1
 
@@ -276,19 +326,34 @@ def test_kotlin_string_templates_against_the_jvm(tmp_path, env):
     (tmp_path / "src" / "Fs.kt").write_text(KT)
     ast = export(tmp_path, env, "kotlin")
     functions = json.loads(ast.read_text())
-    assert not [l for f in functions for l in labels(f["body"], []) if l.startswith("op:formatString")]
+    assert not [
+        l for f in functions for l in labels(f["body"], []) if l.startswith("op:formatString")
+    ]
 
     def resolve(fs, name):
         hits = [f for f in fs if f["name"].startswith(f"fs.{name}:")]
         assert len(hits) == 1, (name, [f["name"] for f in fs])
         return hits[0]
+
     model = model_results(tmp_path, env, ast, KT_CASES, resolve)
     (tmp_path / "Main.kt").write_text(
-        "import fs.*\nfun hx(s: String) = s.toByteArray(Charsets.UTF_8).joinToString(\"\") { \"%02x\".format(it) }\n"
-        "fun main() {\n" + "".join(f"  println(hx({n}({', '.join(map(kt_val, a))})))\n" for n, a, _ in KT_CASES)
-        + "}\n")
-    run(["kotlinc", tmp_path / "src" / "Fs.kt", tmp_path / "Main.kt", "-include-runtime", "-d", tmp_path / "t.jar"],
-        tmp_path, env)
+        'import fs.*\nfun hx(s: String) = s.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }\n'
+        "fun main() {\n"
+        + "".join(f"  println(hx({n}({', '.join(map(kt_val, a))})))\n" for n, a, _ in KT_CASES)
+        + "}\n"
+    )
+    run(
+        [
+            "kotlinc",
+            tmp_path / "src" / "Fs.kt",
+            tmp_path / "Main.kt",
+            "-include-runtime",
+            "-d",
+            tmp_path / "t.jar",
+        ],
+        tmp_path,
+        env,
+    )
     native = run(["java", "-jar", tmp_path / "t.jar"], tmp_path, env).splitlines()
     compared, refused = compare(KT_CASES, model, native)
     assert compared == 12 and refused == 1

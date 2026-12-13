@@ -14,6 +14,7 @@ value, whose metaclass may make it iterable -- keeps the hole.
 Needs nothing but Python: the Lean side of each guard was checked by `lake build`
 before the test ran.
 """
+
 import re
 import struct
 import sys
@@ -28,6 +29,7 @@ FNS = {"len": len}
 
 # ----------------------------------------------------------- a parser for Lean `Val` text
 
+
 def _lean_string(text, i):
     """Decode a Lean string literal starting at text[i] == '"'; return (value, next)."""
     assert text[i] == '"'
@@ -37,7 +39,7 @@ def _lean_string(text, i):
         if c == "\\":
             e = text[i + 1]
             if e == "x":
-                out.append(chr(int(text[i + 2:i + 4], 16)))
+                out.append(chr(int(text[i + 2 : i + 4], 16)))
                 i += 4
                 continue
             out.append({"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}[e])
@@ -58,7 +60,7 @@ class _P:
 
     def eat(self, s):
         self.ws()
-        assert self.t.startswith(s, self.i), (s, self.t[self.i:])
+        assert self.t.startswith(s, self.i), (s, self.t[self.i :])
         self.i += len(s)
 
     def peek(self, s):
@@ -72,15 +74,21 @@ class _P:
             v = self.val()
             self.eat(")")
             return v
-        for kw, f in ((".str ", self._str), (".int ", self._int), (".unit", lambda: None),
-                      (".bool ", self._bool), (".float ", self._float),
-                      (".list ", lambda: self._seq(list)),
-                      (".tuple ", lambda: self._seq(tuple)),
-                      (".fn ", self._fn), (".ref ", self._ref)):
+        for kw, f in (
+            (".str ", self._str),
+            (".int ", self._int),
+            (".unit", lambda: None),
+            (".bool ", self._bool),
+            (".float ", self._float),
+            (".list ", lambda: self._seq(list)),
+            (".tuple ", lambda: self._seq(tuple)),
+            (".fn ", self._fn),
+            (".ref ", self._ref),
+        ):
             if self.peek(kw):
                 self.eat(kw.strip())
                 return f()
-        raise ValueError(self.t[self.i:])
+        raise ValueError(self.t[self.i :])
 
     def _str(self):
         self.ws()
@@ -105,7 +113,7 @@ class _P:
         # `.float (Fl.ofBits 0x...)`: the bit pattern of a double, the encoding
         # `differential.py` emits (struct.pack('<Q', ...) round trip).
         self.ws()
-        assert self.t.startswith("(Fl.ofBits ", self.i), self.t[self.i:]
+        assert self.t.startswith("(Fl.ofBits ", self.i), self.t[self.i :]
         self.i += len("(Fl.ofBits ")
         m = re.compile(r"(0[xX][0-9a-fA-F]+|\d+)").match(self.t, self.i)
         self.i = m.end()
@@ -118,7 +126,7 @@ class _P:
         return FNS[name]
 
     def _ref(self):
-        self._int()   # the address is irrelevant: an ordinary instance
+        self._int()  # the address is irrelevant: an ordinary instance
         return object()
 
     def vals(self):
@@ -151,13 +159,14 @@ def stated_list_guards():
     for line in STDLIB.read_text(encoding="utf-8").splitlines():
         if not line.startswith("#guard listShows "):
             continue
-        p = _P(line[len("#guard listShows "):])
+        p = _P(line[len("#guard listShows ") :])
         x = p.val()
         out.append((line, x, p.string()))
     return out
 
 
 # --------------------------------------------------------------- the guards vs CPython
+
 
 def test_guard_block_is_parsed():
     guards = stated_list_guards()

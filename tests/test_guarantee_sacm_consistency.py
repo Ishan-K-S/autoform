@@ -3,6 +3,7 @@
 A disagreement is recorded as a defeater plus an assumption and printed in the markdown;
 no status is changed, and without guarantee.json the case is byte-for-byte what it was.
 """
+
 import json
 from pathlib import Path
 
@@ -45,7 +46,8 @@ def test_verified_scoped_but_g1_not_supported_is_a_defeater(tmp_path):
     assert g1["status"] != "SUPPORTED"
     assert "D.guarantee" in ids(case) and "A.guarantee" in ids(case)
     assert ("D.guarantee", "G1", "COUNTERS") in {
-        (l["source"], l["target"], l["type"]) for l in case.links}
+        (l["source"], l["target"], l["type"]) for l in case.links
+    }
     assert meta["guarantee"]["status"] == "verified_scoped"
     assert meta["guarantee"]["consistent"] is False
     md = sacm.render_markdown(case, meta)

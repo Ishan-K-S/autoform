@@ -17,6 +17,7 @@ Each checker takes parsed data, so the synthetic tests below feed it deliberatel
 input and assert it complains; the real-file tests assert it does not.
 Needs PyYAML (skipped when absent; it is not in the `test` extra).
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -39,12 +40,15 @@ WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
 SHA = re.compile(r"@[0-9a-f]{40}$")
 REPO_DIRS = r"(?:scripts|tests|examples|cartographer|docs|src|Autoform)"
-ROOT_FILES = (r"(?:requirements(?:-machine)?\.txt|lean-toolchain|joern-version|joern-sha512|"
-              r"lakefile\.toml|lake-manifest\.json|build_support\.py|pyproject\.toml)")
+ROOT_FILES = (
+    r"(?:requirements(?:-machine)?\.txt|lean-toolchain|joern-version|joern-sha512|"
+    r"lakefile\.toml|lake-manifest\.json|build_support\.py|pyproject\.toml)"
+)
 # `$GITHUB_ACTION_PATH/x` is the action's own checkout, i.e. the repo root.
 PATH_RE = re.compile(
     rf"(?<![\w/.$}}-])(?:\$GITHUB_ACTION_PATH/|\"\$GITHUB_ACTION_PATH/)?"
-    rf"({REPO_DIRS}/[\w./@*-]+|{ROOT_FILES})(?![\w/*-])")
+    rf"({REPO_DIRS}/[\w./@*-]+|{ROOT_FILES})(?![\w/*-])"
+)
 ACTION_PATH_RE = re.compile(r"\$GITHUB_ACTION_PATH/([\w./-]+)")
 
 
@@ -65,24 +69,35 @@ def walk(node):
 
 def run_scripts(doc):
     """(step name, script) for every `run:` in a workflow or composite action."""
-    return [(str(node.get("name") or node["run"].strip().splitlines()[0]), node["run"])
-            for node in walk(doc) if isinstance(node, dict) and isinstance(node.get("run"), str)]
+    return [
+        (str(node.get("name") or node["run"].strip().splitlines()[0]), node["run"])
+        for node in walk(doc)
+        if isinstance(node, dict) and isinstance(node.get("run"), str)
+    ]
 
 
 def logical_lines(script):
     """Shell lines with continuations joined and comment-only lines dropped."""
     joined = re.sub(r"\\\n\s*", " ", script)
-    return [line.strip() for line in joined.splitlines()
-            if line.strip() and not line.strip().startswith("#")]
+    return [
+        line.strip()
+        for line in joined.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 # --- repo paths -------------------------------------------------------------------
 
+
 def gitignored(root, rel):
     """A build product the workflow generates itself (e.g. Autoform/Generated/V8Base.lean)."""
     try:
-        return subprocess.run(["git", "check-ignore", "-q", rel], cwd=root,
-                              capture_output=True).returncode == 0
+        return (
+            subprocess.run(
+                ["git", "check-ignore", "-q", rel], cwd=root, capture_output=True
+            ).returncode
+            == 0
+        )
     except OSError:
         return False
 
@@ -108,6 +123,7 @@ def script_path_problems(script, root):
 
 # --- CLI --------------------------------------------------------------------------
 
+
 def parser_surface(parser):
     """(global option strings, {subcommand: option strings})."""
     glob = set(parser._option_string_actions)
@@ -116,8 +132,12 @@ def parser_surface(parser):
         if getattr(action, "choices", None) and isinstance(action.choices, dict):
             # A subcommand whose only argument is REMAINDER (`machine`) forwards its
             # flags to another frontend, so any flag is accepted: None means "unchecked".
-            subs = {name: None if any(a.nargs == argparse.REMAINDER for a in p._actions) else set(p._option_string_actions)
-                    for name, p in action.choices.items()}
+            subs = {
+                name: None
+                if any(a.nargs == argparse.REMAINDER for a in p._actions)
+                else set(p._option_string_actions)
+                for name, p in action.choices.items()
+            }
     return glob, subs
 
 
@@ -136,7 +156,9 @@ def _check_flags(tokens, sub, glob, subs, where, problems):
         if tok.startswith("--") and len(tok) > 2:
             flag = tok.split("=", 1)[0]
             if flag not in allowed:
-                problems.append(f"{where}: `autoform {sub or ''}` has no flag {flag}".replace("  ", " "))
+                problems.append(
+                    f"{where}: `autoform {sub or ''}` has no flag {flag}".replace("  ", " ")
+                )
 
 
 def cli_problems(script, parser):
@@ -147,8 +169,14 @@ def cli_problems(script, parser):
         m = re.match(r"args=\(\s*(\S+)", line)
         if m and m.group(1) in subs:
             array_sub = m.group(1)
-            _check_flags(_tokens(line[line.index("(") + 1:].rsplit(")", 1)[0]),
-                         array_sub, glob, subs, "args array", problems)
+            _check_flags(
+                _tokens(line[line.index("(") + 1 :].rsplit(")", 1)[0]),
+                array_sub,
+                glob,
+                subs,
+                "args array",
+                problems,
+            )
             continue
         for m in re.finditer(r"args\+=\((.*?)\)", line):
             _check_flags(_tokens(m.group(1)), array_sub, glob, subs, "args+=", problems)
@@ -179,6 +207,7 @@ def cli_problems(script, parser):
 
 # --- inputs / outputs -------------------------------------------------------------
 
+
 def input_problems(action, with_keys=()):
     declared = set(action.get("inputs") or {})
     steps = (action.get("runs") or {}).get("steps") or []
@@ -186,7 +215,9 @@ def input_problems(action, with_keys=()):
     used = set(re.findall(r"\binputs\.([\w-]+)", body))
     problems = [f"input declared but never used: {n}" for n in sorted(declared - used)]
     problems += [f"input used but not declared: {n}" for n in sorted(used - declared)]
-    problems += [f"workflow passes undeclared input: {n}" for n in sorted(set(with_keys) - declared)]
+    problems += [
+        f"workflow passes undeclared input: {n}" for n in sorted(set(with_keys) - declared)
+    ]
     problems += output_problems(action)
     return problems
 
@@ -195,29 +226,44 @@ def output_problems(action):
     problems = []
     steps = {s.get("id"): s for s in (action.get("runs") or {}).get("steps") or [] if s.get("id")}
     for name, out in (action.get("outputs") or {}).items():
-        for sid, key in re.findall(r"steps\.([\w-]+)\.outputs\.([\w-]+)", str(out.get("value", ""))):
+        for sid, key in re.findall(
+            r"steps\.([\w-]+)\.outputs\.([\w-]+)", str(out.get("value", ""))
+        ):
             step = steps.get(sid)
             if step is None:
                 problems.append(f"output {name}: no step with id {sid}")
-            elif not re.search(rf"^\s*echo\s+\"{re.escape(key)}=.*>>\s*\"?\$GITHUB_OUTPUT",
-                               str(step.get("run", "")), re.M):
+            elif not re.search(
+                rf"^\s*echo\s+\"{re.escape(key)}=.*>>\s*\"?\$GITHUB_OUTPUT",
+                str(step.get("run", "")),
+                re.M,
+            ):
                 problems.append(f"output {name}: step {sid} never writes {key} to GITHUB_OUTPUT")
     return problems
 
 
 def action_users(workflow):
     """`with:` key sets of steps that use this repository's own action."""
-    return [set((n.get("with") or {})) for n in walk(workflow)
-            if isinstance(n, dict) and isinstance(n.get("uses"), str)
-            and re.match(r"(?:mbhatt1/autoform@|\./?$)", n["uses"])]
+    return [
+        set((n.get("with") or {}))
+        for n in walk(workflow)
+        if isinstance(n, dict)
+        and isinstance(n.get("uses"), str)
+        and re.match(r"(?:mbhatt1/autoform@|\./?$)", n["uses"])
+    ]
 
 
 # --- pinning ----------------------------------------------------------------------
 
+
 def unpinned(doc):
-    return sorted(n["uses"] for n in walk(doc)
-                  if isinstance(n, dict) and isinstance(n.get("uses"), str)
-                  and not n["uses"].startswith(("./", "docker://")) and not SHA.search(n["uses"]))
+    return sorted(
+        n["uses"]
+        for n in walk(doc)
+        if isinstance(n, dict)
+        and isinstance(n.get("uses"), str)
+        and not n["uses"].startswith(("./", "docker://"))
+        and not SHA.search(n["uses"])
+    )
 
 
 def pin_problems(doc, name):
@@ -226,14 +272,19 @@ def pin_problems(doc, name):
 
 # --- synthetic broken cases -------------------------------------------------------
 
+
 def test_missing_script_is_reported(tmp_path):
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "ok.py").write_text("")
     assert script_path_problems("python3 scripts/ok.py\n", tmp_path) == []
-    assert script_path_problems("python3 scripts/nope.py\n", tmp_path) == ["missing repo path: scripts/nope.py"]
+    assert script_path_problems("python3 scripts/nope.py\n", tmp_path) == [
+        "missing repo path: scripts/nope.py"
+    ]
     (tmp_path / "scripts" / "a.lean").write_text("")
     assert script_path_problems("cat scripts/*.lean\n", tmp_path) == []
-    assert script_path_problems("cat scripts/*.nope\n", tmp_path) == ["glob matches nothing: scripts/*.nope"]
+    assert script_path_problems("cat scripts/*.nope\n", tmp_path) == [
+        "glob matches nothing: scripts/*.nope"
+    ]
     assert script_path_problems('cat "$GITHUB_ACTION_PATH/lean-toolchain"\n', tmp_path)
     assert script_path_problems("pip install -r requirements.txt\n", tmp_path)
 
@@ -245,23 +296,33 @@ def test_unknown_flag_and_subcommand_are_reported():
     assert cli_problems("autoform --nope pr .\n", parser)
     assert cli_problems("autoform frobnicate\n", parser)
     assert cli_problems("autoform doctor --base X\n", parser)  # a pr flag on doctor
-    assert cli_problems("args=(pr . --base X)\nargs+=(--bogus)\nautoform \"${args[@]}\"\n", parser)
-    assert cli_problems("args=(pr . --base X)\nargs+=(--fail-on y)\nautoform \"${args[@]}\"\n", parser) == []
+    assert cli_problems('args=(pr . --base X)\nargs+=(--bogus)\nautoform "${args[@]}"\n', parser)
+    assert (
+        cli_problems('args=(pr . --base X)\nargs+=(--fail-on y)\nautoform "${args[@]}"\n', parser)
+        == []
+    )
 
 
 def test_input_mismatch_is_reported():
     def action(steps, outputs=None):
         return {"inputs": {"a": {}, "b": {}}, "outputs": outputs, "runs": {"steps": steps}}
+
     ok = action([{"env": {"A": "${{ inputs.a }}", "B": "${{ inputs.b }}"}}])
     assert input_problems(ok) == []
-    assert input_problems(action([{"env": {"A": "${{ inputs.a }}"}}])) == ["input declared but never used: b"]
-    assert input_problems(action([{"env": {"A": "${{ inputs.a }} ${{ inputs.b }} ${{ inputs.c }}"}}])) \
-        == ["input used but not declared: c"]
+    assert input_problems(action([{"env": {"A": "${{ inputs.a }}"}}])) == [
+        "input declared but never used: b"
+    ]
+    assert input_problems(
+        action([{"env": {"A": "${{ inputs.a }} ${{ inputs.b }} ${{ inputs.c }}"}}])
+    ) == ["input used but not declared: c"]
     assert input_problems(ok, with_keys={"zzz"}) == ["workflow passes undeclared input: zzz"]
 
 
 def test_output_not_written_is_reported():
-    base = {"inputs": {}, "runs": {"steps": [{"id": "run", "run": 'echo "sarif=x" >> "$GITHUB_OUTPUT"'}]}}
+    base = {
+        "inputs": {},
+        "runs": {"steps": [{"id": "run", "run": 'echo "sarif=x" >> "$GITHUB_OUTPUT"'}]},
+    }
     good = dict(base, outputs={"s": {"value": "${{ steps.run.outputs.sarif }}"}})
     assert output_problems(good) == []
     bad = dict(base, outputs={"s": {"value": "${{ steps.run.outputs.nope }}"}})

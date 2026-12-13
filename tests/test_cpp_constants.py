@@ -12,6 +12,7 @@ natively compiled functions -- including a free function in a namespace and a st
 member function, the two shapes the native oracle calls. Needs Joern
 (`AUTOFORM_TEST_JOERN=1`), `c++` and `lake`; each missing piece is a named SKIP.
 """
+
 import json
 import os
 import shutil
@@ -59,11 +60,13 @@ static long long Scaled(long long x) { return x / kBig + Wide::kMask; }
 int Shadow(int kWidth) { return kWidth + 1; }   // a parameter shadows the constant
 }
 """
-CALLS = [("num.Wide.Size:int(int)", "num::Wide::Size", [-2000, -1074, -1073, -1022, -1021, 0, 7]),
-         ("num.Narrow.Size:int(int)", "num::Narrow::Size", [0, -127, 5]),
-         ("num.Estimate:int(int)", "num::Estimate", [0, 8, -8, 100]),
-         ("num.Scaled:longlong(longlong)", "num::Scaled", [0, 1 << 41, -(1 << 41)]),
-         ("num.Shadow:int(int)", "num::Shadow", [0, 41])]
+CALLS = [
+    ("num.Wide.Size:int(int)", "num::Wide::Size", [-2000, -1074, -1073, -1022, -1021, 0, 7]),
+    ("num.Narrow.Size:int(int)", "num::Narrow::Size", [0, -127, 5]),
+    ("num.Estimate:int(int)", "num::Estimate", [0, 8, -8, 100]),
+    ("num.Scaled:longlong(longlong)", "num::Scaled", [0, 1 << 41, -(1 << 41)]),
+    ("num.Shadow:int(int)", "num::Shadow", [0, 41]),
+]
 
 
 def _joern():
@@ -72,8 +75,9 @@ def _joern():
 
 
 def _run(args, cwd, timeout=600):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout)
+    r = subprocess.run(
+        [str(a) for a in args], cwd=str(cwd), capture_output=True, text=True, timeout=timeout
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -91,9 +95,20 @@ def exported(tmp_path_factory):
     (src / "wide.h").write_text(HEADER)
     (src / "wide.cc").write_text(SOURCE)
     _run([joern / "joern-parse", src, "--output", tmp / "cpg.bin"], tmp)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp / "cpg.bin"), "--param", "out=%s" % (tmp / "ast.json"),
-          "--param", "dataModel=lp64"], tmp)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp,
+    )
     return tmp, {f["name"]: f for f in json.loads((tmp / "ast.json").read_text())}
 
 
@@ -128,12 +143,23 @@ def test_model_agrees_with_cxx(exported):
     _run([cxx, "-O0", "-o", tmp / "native", tmp / "native.cc"], tmp)
     native = _run([tmp / "native"], tmp).split()
     model = tmp / "CppConstants.lean"
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", model, "CppConstants"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "ast.json",
+            model,
+            "CppConstants",
+        ],
+        ROOT,
+    )
     driver = model.read_text() + "\nopen Autoform.Core Autoform.Generated.CppConstants\n"
     for name, _, inputs in CALLS:
         for n in inputs:
-            driver += ('#eval IO.println (match runFunc program 4000 "%s" [.int (%d)] with '
-                       '| .val (.int v) => toString v | r => "unexpected " ++ reprStr r)\n' % (name, n))
+            driver += (
+                '#eval IO.println (match runFunc program 4000 "%s" [.int (%d)] with '
+                '| .val (.int v) => toString v | r => "unexpected " ++ reprStr r)\n' % (name, n)
+            )
     (tmp / "Drive.lean").write_text(driver)
     lean = _run([lake, "env", "lean", tmp / "Drive.lean"], ROOT, timeout=1200).split("\n")
     lean = [l for l in lean if l.strip()]

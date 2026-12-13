@@ -1,4 +1,5 @@
 """Traversal order and sharing affect generated helper identities and truth caches."""
+
 from copy import deepcopy
 from pathlib import Path
 import subprocess
@@ -14,15 +15,27 @@ from python_truth_values import lower_truth_values
 
 
 def test_passes_remain_importable_as_namespace_modules():
-    result = subprocess.run([sys.executable, "-c", "from cartographer import "
-        "generator_lowering, python_truth_lowering, python_truth_values"],
-        cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from cartographer import "
+            "generator_lowering, python_truth_lowering, python_truth_values",
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 0, result.stderr
 
 
 def test_walk_and_transform_preserve_their_distinct_orders():
-    source = {"k": "root", "a": [{"k": "first"}, {"k": "second"}],
-              "b": {"k": "last"}, "scalar": None}
+    source = {
+        "k": "root",
+        "a": [{"k": "first"}, {"k": "second"}],
+        "b": {"k": "last"},
+        "scalar": None,
+    }
     before = deepcopy(source)
     visited = []
 
@@ -75,20 +88,43 @@ def test_deep_mixed_containers_do_not_use_python_recursion(memoize):
 
 
 def test_each_generator_expression_occurrence_gets_its_own_factory():
-    expression = node("genExpr", sink="sink", generator={"locals": ["x"], "captures": []},
-        body=node("forIn", x="x", e=name("values"), body=node("exprS", e=node(
-            "mcall", recv=name("sink"), m="append", args=[name("x")]))))
-    function = {"name": "probe", "params": [],
-                "body": node("ret", e=node("tupleE", items=[expression, expression]))}
+    expression = node(
+        "genExpr",
+        sink="sink",
+        generator={"locals": ["x"], "captures": []},
+        body=node(
+            "forIn",
+            x="x",
+            e=name("values"),
+            body=node("exprS", e=node("mcall", recv=name("sink"), m="append", args=[name("x")])),
+        ),
+    )
+    function = {
+        "name": "probe",
+        "params": [],
+        "body": node("ret", e=node("tupleE", items=[expression, expression])),
+    }
     before = deepcopy(function)
     lowered = lower_generators([function])[0]
     calls = lowered["body"]["e"]["items"]
     assert [call["f"] for call in calls] == ["probe.<genexpr>0", "probe.<genexpr>9"]
     assert [helper["name"] for helper in lowered["generatorHelpers"]] == [
         "<autoform>.<generator>." + method
-        for method in ("__init__", "__iter__", "__read_local__", "__next__", "send", "close", "throw")
-    ] + ["<generator>.probe.<genexpr>0.<resume>", "probe.<genexpr>0",
-         "<generator>.probe.<genexpr>9.<resume>", "probe.<genexpr>9"]
+        for method in (
+            "__init__",
+            "__iter__",
+            "__read_local__",
+            "__next__",
+            "send",
+            "close",
+            "throw",
+        )
+    ] + [
+        "<generator>.probe.<genexpr>0.<resume>",
+        "probe.<genexpr>0",
+        "<generator>.probe.<genexpr>9.<resume>",
+        "probe.<genexpr>9",
+    ]
     assert function == before
 
 
@@ -98,12 +134,21 @@ def test_shared_truth_expressions_keep_one_helper_and_source_analysis():
     expression = node("binop", op="||", a=shared, b=shared)
     body = node("ret", e=node("tupleE", items=[expression, expression]))
     analysis = node("ifte", c=expression, t=node("skip"), e=node("skip"))
-    function = {"name": "probe", "file": "probe.py", "body": body, "analysisBody": analysis,
-                "generatorHelpers": [{"name": "resume", "body": body}]}
+    function = {
+        "name": "probe",
+        "file": "probe.py",
+        "body": body,
+        "analysisBody": analysis,
+        "generatorHelpers": [{"name": "resume", "body": body}],
+    }
     before = deepcopy(function)
     lowered = lower_truth_values([function])[0]
     assert [helper["name"] for helper in lowered["truthHelpers"]] == [
-        "probe<truth:0>", "probe<truth:1>", "resume<truth:0>", "resume<truth:1>"]
+        "probe<truth:0>",
+        "probe<truth:1>",
+        "resume<truth:0>",
+        "resume<truth:1>",
+    ]
     items = lowered["body"]["e"]["items"]
     assert items[0] is items[1]
     assert items[0]["a"]["f"] == node("closure", f="probe<truth:1>")
@@ -126,8 +171,10 @@ def test_condition_cache_and_shared_value_form_remain_distinct():
     assert result[1] is result[2]
     assert result[0] == condition
     predicate = result[1]["c"]["a"]["c"]
-    assert predicate == node("cond",
+    assert predicate == node(
+        "cond",
         c=node("binop", op="==", a=state, b=node("int", v=0)),
         t=node("cond", c=name("value"), t=node("bool", v=True), e=node("bool", v=False)),
-        e=node("binop", op="==", a=state, b=node("int", v=2)))
+        e=node("binop", op="==", a=state, b=node("int", v=2)),
+    )
     assert predicate["c"]["a"] is result[0]["a"]["a"]["pythonTruthCache"]

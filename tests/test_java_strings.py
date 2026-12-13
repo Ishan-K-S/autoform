@@ -14,6 +14,7 @@ Two checks, both differential:
 Java 17 locally, 21 in CI; the JVM version is printed in the assertion messages. A missing
 toolchain is a named SKIP, never a pass.
 """
+
 import os
 import re
 import shutil
@@ -91,8 +92,9 @@ def _java_call(recv, method, args):
         a = args[0]
         # `equals(Object)`: box the primitives exactly as a Java caller passing an
         # `int`/`boolean` to an `Object` parameter would (Integer/Boolean).
-        arg = {"int": lambda: "Integer.valueOf(%d)" % a[1],
-               "null": lambda: "(Object) null"}.get(a[0], lambda: _java_arg(a))()
+        arg = {"int": lambda: "Integer.valueOf(%d)" % a[1], "null": lambda: "(Object) null"}.get(
+            a[0], lambda: _java_arg(a)
+        )()
         return "%s.equals(%s)" % (r, arg)
     if method == "indexOf" and args[0][0] == "int":
         return "%s.indexOf(%d)" % (r, args[0][1])
@@ -103,11 +105,13 @@ def run_jvm(cases, tmp_path):
     body = "\n".join("    go(() -> %s);" % _java_call(*c) for c in cases)
     src = tmp_path / "JStr.java"
     src.write_text(JAVA.replace("@CASES@", body))
-    r = subprocess.run(["javac", "-nowarn", "-d", str(tmp_path), str(src)],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        ["javac", "-nowarn", "-d", str(tmp_path), str(src)], capture_output=True, text=True
+    )
     assert r.returncode == 0, r.stderr[-2000:]
-    out = subprocess.run(["java", "-cp", str(tmp_path), "JStr"],
-                         capture_output=True, text=True, timeout=120)
+    out = subprocess.run(
+        ["java", "-cp", str(tmp_path), "JStr"], capture_output=True, text=True, timeout=120
+    )
     assert out.returncode == 0, out.stderr[-2000:]
     lines = out.stdout.splitlines()
     assert len(lines) == len(cases), (len(lines), len(cases))
@@ -123,7 +127,9 @@ def jvm_version():
 
 THEOREM = re.compile(
     r'theorem (java_str_\w+) : method \.java \[\] \(\.str "((?:[^"\\]|\\.)*)"\) "(\w+)" '
-    r'\[(.*?)\] =\s*some \(\[\], \.pure \((.*?)\)\) := rfl', re.S)
+    r"\[(.*?)\] =\s*some \(\[\], \.pure \((.*?)\)\) := rfl",
+    re.S,
+)
 
 
 def _lean_arg(text):
@@ -131,7 +137,7 @@ def _lean_arg(text):
     m = re.fullmatch(r'\.str "((?:[^"\\]|\\.)*)"', text)
     if m:
         return ("str", m.group(1))
-    m = re.fullmatch(r'\.int \(?(-?\d+)\)?', text)
+    m = re.fullmatch(r"\.int \(?(-?\d+)\)?", text)
     if m:
         return ("int", int(m.group(1)))
     if text == ".unit":
@@ -141,11 +147,15 @@ def _lean_arg(text):
 
 def _lean_expected(text):
     text = " ".join(text.split())
-    for pat, fmt in ((r'\.val \(\.int \(?(-?\d+)\)?\)', lambda g: "int %d" % int(g)),
-                     (r'\.val \(\.bool (true|false)\)', lambda g: "bool " + g),
-                     (r'\.val \(\.str "((?:[^"\\]|\\.)*)"\)',
-                      lambda g: "str " + ",".join(str(c) for c in _cps(g))),
-                     (r'\.exn \(\.str "(\w+)"\)', lambda g: "exn " + g)):
+    for pat, fmt in (
+        (r"\.val \(\.int \(?(-?\d+)\)?\)", lambda g: "int %d" % int(g)),
+        (r"\.val \(\.bool (true|false)\)", lambda g: "bool " + g),
+        (
+            r'\.val \(\.str "((?:[^"\\]|\\.)*)"\)',
+            lambda g: "str " + ",".join(str(c) for c in _cps(g)),
+        ),
+        (r'\.exn \(\.str "(\w+)"\)', lambda g: "exn " + g),
+    ):
         m = re.fullmatch(pat, text)
         if m:
             return fmt(m.group(1))
@@ -156,7 +166,7 @@ def stated_theorems():
     text = STDLIB.read_text(encoding="utf-8")
     out = []
     for name, recv, method, args, expected in THEOREM.findall(text):
-        arg_list = [a for a in re.split(r',\s*(?=\.)', args) if a.strip()] if args.strip() else []
+        arg_list = [a for a in re.split(r",\s*(?=\.)", args) if a.strip()] if args.strip() else []
         out.append((name, recv, method, [_lean_arg(a) for a in arg_list], _lean_expected(expected)))
     return out
 
@@ -166,7 +176,7 @@ def test_theorem_block_is_parsed():
     names = {t[0] for t in thms}
     # Every positive `java_str_*` theorem of the block is in the parse (the two non-BMP
     # ones state `= none` and are checked by the grid below).
-    declared = set(re.findall(r'theorem (java_str_\w+) :', STDLIB.read_text(encoding="utf-8")))
+    declared = set(re.findall(r"theorem (java_str_\w+) :", STDLIB.read_text(encoding="utf-8")))
     assert declared - names == {"java_str_nonBmp_length", "java_str_nonBmp_arg"}, declared - names
     assert len(thms) >= 25
 
@@ -181,8 +191,18 @@ def test_kernel_checked_answers_are_the_jvm_answers(tmp_path):
 
 # ------------------------------------------------------------------- 2. the generated grid
 
-POOL = ["", "a", "abc", "banana", "héllo", "日本語", "a\u0000b", "AbC",
-        "\U0001F600", "a\U0001F600b"]
+POOL = [
+    "",
+    "a",
+    "abc",
+    "banana",
+    "héllo",
+    "日本語",
+    "a\u0000b",
+    "AbC",
+    "\U0001f600",
+    "a\U0001f600b",
+]
 
 
 def _bmp(s):
@@ -206,7 +226,7 @@ def grid():
             cases.append((r, m, [("null",)]))
         cases.append((r, "equals", [("int", 97)]))
         cases.append((r, "equals", [("bool", True)]))
-        for ch in (97, 0, 233, 0x672c, 0xD800, 0x1F600, -1, 0x110000):
+        for ch in (97, 0, 233, 0x672C, 0xD800, 0x1F600, -1, 0x110000):
             cases.append((r, "indexOf", [("int", ch)]))
     return cases
 
@@ -216,8 +236,12 @@ def _lean_string(s):
 
 
 def _lean_val(a):
-    return {"str": lambda: ".str " + _lean_string(a[1]), "int": lambda: ".int (%d)" % a[1],
-            "null": lambda: ".unit", "bool": lambda: ".bool %s" % ("true" if a[1] else "false")}[a[0]]()
+    return {
+        "str": lambda: ".str " + _lean_string(a[1]),
+        "int": lambda: ".int (%d)" % a[1],
+        "null": lambda: ".unit",
+        "bool": lambda: ".bool %s" % ("true" if a[1] else "false"),
+    }[a[0]]()
 
 
 LEAN_HEAD = """import Autoform.Lang.Core.Stdlib
@@ -237,12 +261,15 @@ def showR : Option (Heap × Stdlib.MethodResult) → String
 def run_lean(cases, tmp_path):
     lines = [LEAN_HEAD]
     for r, m, args in cases:
-        lines.append('#eval IO.println (showR (Stdlib.method .java [] (.str %s) "%s" [%s]))'
-                     % (_lean_string(r), m, ", ".join("(" + _lean_val(a) + ")" for a in args)))
+        lines.append(
+            '#eval IO.println (showR (Stdlib.method .java [] (.str %s) "%s" [%s]))'
+            % (_lean_string(r), m, ", ".join("(" + _lean_val(a) + ")" for a in args))
+        )
     src = tmp_path / "JStrGrid.lean"
     src.write_text("\n".join(lines) + "\n")
-    out = subprocess.run([LAKE, "env", "lean", str(src)], cwd=str(ROOT),
-                         capture_output=True, text=True, timeout=1200)
+    out = subprocess.run(
+        [LAKE, "env", "lean", str(src)], cwd=str(ROOT), capture_output=True, text=True, timeout=1200
+    )
     assert out.returncode == 0, (out.stdout + out.stderr)[-3000:]
     got = out.stdout.splitlines()
     assert len(got) == len(cases), (len(got), len(cases), out.stdout[-500:])
@@ -250,8 +277,11 @@ def run_lean(cases, tmp_path):
 
 
 @pytest.mark.skipif(not HAVE_JVM, reason="javac/java not on PATH: the JVM differential cannot run")
-@pytest.mark.skipif(not CORE_BUILT, reason="Core is not built (.lake/build/.../Stdlib.olean absent): "
-                    "run `lake build Autoform.Lang.Core.Stdlib` first")
+@pytest.mark.skipif(
+    not CORE_BUILT,
+    reason="Core is not built (.lake/build/.../Stdlib.olean absent): "
+    "run `lake build Autoform.Lang.Core.Stdlib` first",
+)
 def test_grid_agrees_with_the_jvm_and_holes_outside_the_bmp(tmp_path):
     cases = grid()
     jvm = run_jvm(cases, tmp_path)
@@ -272,7 +302,11 @@ def test_grid_agrees_with_the_jvm_and_holes_outside_the_bmp(tmp_path):
         else:
             disagree.append((c, l, j))
     msg = "%s: %d agree, %d BMP holes, %d non-BMP holes" % (
-        jvm_version(), agree, len(holes_bmp), holes_non_bmp)
+        jvm_version(),
+        agree,
+        len(holes_bmp),
+        holes_non_bmp,
+    )
     assert disagree == [], msg + " DISAGREE %r" % disagree[:10]
     assert answered_non_bmp == [], msg + " non-BMP answered %r" % answered_non_bmp[:10]
     # Every BMP case of the grid is a modelled shape, so none may hole.

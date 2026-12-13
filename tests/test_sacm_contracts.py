@@ -5,6 +5,7 @@ A function whose only open callees are contracted standard-library calls is clos
 relative to an assumption about each callee. The case must say so: a narrowed claim G3.3
 with one Assumption node per callee attached to it, never folded into G3.1 or the top goal.
 """
+
 import json
 from pathlib import Path
 
@@ -14,8 +15,18 @@ AST = [
     dict(name="f", body=dict(k="ret", e=dict(k="lit", v=1))),
     dict(name="g", body=dict(k="ret", e=dict(k="call", f="strlen", args=[dict(k="lit", v="x")]))),
 ]
-LEDGER = dict(module="Check", dialect="c-like", functions=2, nodes=4, holes=0, holeFree=2,
-              verifiableCore=1, closedByTranslation=1, dynamicHoleRisk=0, holesByLabel=[])
+LEDGER = dict(
+    module="Check",
+    dialect="c-like",
+    functions=2,
+    nodes=4,
+    holes=0,
+    holeFree=2,
+    verifiableCore=1,
+    closedByTranslation=1,
+    dynamicHoleRisk=0,
+    holesByLabel=[],
+)
 
 
 def build(root: Path, ledger_extra: dict):
@@ -27,8 +38,10 @@ def build(root: Path, ledger_extra: dict):
     return sacm, case, meta
 
 
-CONTRACTS = dict(closedByContract=1,
-                 contractsUsed=[dict(callee="strlen", sites=1), dict(callee="Math.max", sites=3)])
+CONTRACTS = dict(
+    closedByContract=1,
+    contractsUsed=[dict(callee="strlen", sites=1), dict(callee="Math.max", sites=3)],
+)
 
 
 def test_contracted_callees_become_assumptions_of_a_narrowed_claim(tmp_path):
@@ -93,8 +106,9 @@ def test_ledger_without_contract_fields_is_unchanged(tmp_path):
 
 
 def test_used_contracts_that_close_nothing_emit_no_claim(tmp_path):
-    _, case, meta = build(tmp_path, dict(closedByContract=0,
-                                         contractsUsed=[dict(callee="strlen", sites=2)]))
+    _, case, meta = build(
+        tmp_path, dict(closedByContract=0, contractsUsed=[dict(callee="strlen", sites=2)])
+    )
     assert "G3.3" not in {c["id"] for c in case.claims}
     assert not any(a["id"].startswith("A.contract:") for a in case.assumptions)
     assert meta["counts"]["contractAssumptions"] == 0

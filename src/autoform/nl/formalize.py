@@ -40,6 +40,7 @@ the model.
 Nothing here decides truth: an elaborating statement may be false. That is the check and
 prove stages' job.
 """
+
 from __future__ import annotations
 
 import json
@@ -54,18 +55,66 @@ from pathlib import Path
 
 from . import llm, pyvalues as pv, schema
 
-LEAN_SLOTS = threading.BoundedSemaphore(3)   # max concurrent Lean processes, process-wide
+LEAN_SLOTS = threading.BoundedSemaphore(3)  # max concurrent Lean processes, process-wide
 LEAN_TIMEOUT = 600
 
-TYPES = {'Int': '.int', 'Bool': '.bool', 'String': '.str', 'Val': ''}
-SORT_TYPES = {'int': {'Int'}, 'bool': {'Bool'}, 'str': {'String'}, 'object': {'Val'}}   # 'any'/'float': free
-RECEIVER_KINDS = ('method', 'property')
+TYPES = {"Int": ".int", "Bool": ".bool", "String": ".str", "Val": ""}
+SORT_TYPES = {
+    "int": {"Int"},
+    "bool": {"Bool"},
+    "str": {"String"},
+    "object": {"Val"},
+}  # 'any'/'float': free
+RECEIVER_KINDS = ("method", "property")
 KEYWORDS = {
-    'at', 'by', 'do', 'else', 'end', 'from', 'fun', 'have', 'if', 'import', 'in', 'let',
-    'match', 'namespace', 'open', 'section', 'show', 'then', 'theorem', 'with', 'where',
-    'def', 'deriving', 'instance', 'structure', 'class', 'variable', 'universe', 'return',
-    'for', 'mut', 'unless', 'try', 'catch', 'finally', 'true', 'false', 'r', 'Type', 'Prop',
-    'Sort', 'this', 'calc', 'suffices', 'obtain', 'nomatch', 'nofun', 'termination_by',
+    "at",
+    "by",
+    "do",
+    "else",
+    "end",
+    "from",
+    "fun",
+    "have",
+    "if",
+    "import",
+    "in",
+    "let",
+    "match",
+    "namespace",
+    "open",
+    "section",
+    "show",
+    "then",
+    "theorem",
+    "with",
+    "where",
+    "def",
+    "deriving",
+    "instance",
+    "structure",
+    "class",
+    "variable",
+    "universe",
+    "return",
+    "for",
+    "mut",
+    "unless",
+    "try",
+    "catch",
+    "finally",
+    "true",
+    "false",
+    "r",
+    "Type",
+    "Prop",
+    "Sort",
+    "this",
+    "calc",
+    "suffices",
+    "obtain",
+    "nomatch",
+    "nofun",
+    "termination_by",
 }
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*$")
 MENTIONS_R = re.compile(r"(?<![\w.'`])r(?![\w'])")
@@ -73,27 +122,29 @@ MENTIONS_R = re.compile(r"(?<![\w.'`])r(?![\w'])")
 
 # ---------------------------------------------------------------- small Lean helpers
 
+
 def lean_string(s: str) -> str:
     """A Lean string literal for `s`."""
-    out = s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t')
+    out = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
     return '"' + out + '"'
 
 
 def sanitize(name: str) -> str:
-    s = re.sub(r'[^A-Za-z0-9_]+', '_', name).strip('_')
-    s = re.sub(r'_+', '_', s)
+    s = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_")
+    s = re.sub(r"_+", "_", s)
     if not s or not s[0].isalpha():
-        s = 'f_' + s
+        s = "f_" + s
     return s
 
 
 def statement_id(function: str, prop_id: str) -> str:
-    return f'{sanitize(function)}__{sanitize(prop_id)}'
+    return f"{sanitize(function)}__{sanitize(prop_id)}"
 
 
 def build_call(template: str, name: str, args: list) -> str:
-    return (template.replace('{name}', lean_string(name))
-            .replace('{args}', '[' + ', '.join(args) + ']'))
+    return template.replace("{name}", lean_string(name)).replace(
+        "{args}", "[" + ", ".join(args) + "]"
+    )
 
 
 def receiver_guard(fn: dict, binders: list, namespace: str) -> str:
@@ -101,19 +152,26 @@ def receiver_guard(fn: dict, binders: list, namespace: str) -> str:
 
     Without it `self` ranges over every Val (`.unit`, objects of other classes), the dispatcher
     returns a hole there, and the statement is false for a reason that says nothing about the code."""
-    types = fn.get('lean_types') or []
-    if not namespace or fn.get('kind') not in RECEIVER_KINDS or not binders or not types or not IDENT.match(str(types[0])) \
-            or types[0] in TYPES or binders[0].get('type') != 'Val':
-        return ''
+    types = fn.get("lean_types") or []
+    if (
+        not namespace
+        or fn.get("kind") not in RECEIVER_KINDS
+        or not binders
+        or not types
+        or not IDENT.match(str(types[0]))
+        or types[0] in TYPES
+        or binders[0].get("type") != "Val"
+    ):
+        return ""
     return f"({namespace}.dObj_{types[0]} {binders[0]['name']}).isSome"
 
 
 def with_receiver_guard(fn: dict, cand: dict, translation: dict) -> dict:
-    guard = receiver_guard(fn, cand['binders'], schema.model_namespace(translation))
-    if not guard or guard in cand['pre']:
+    guard = receiver_guard(fn, cand["binders"], schema.model_namespace(translation))
+    if not guard or guard in cand["pre"]:
         return cand
-    pre = cand['pre'].strip()
-    return dict(cand, pre=guard if pre in ('', 'true') else f'{guard} && ({pre})')
+    pre = cand["pre"].strip()
+    return dict(cand, pre=guard if pre in ("", "true") else f"{guard} && ({pre})")
 
 
 def binder_val(b: dict) -> str:
@@ -122,13 +180,13 @@ def binder_val(b: dict) -> str:
 
 def assemble(binders: list, pre: str, post: str, call: str) -> str:
     """The canonical proposition; the check stage relies on exactly this shape."""
-    head = ''.join(f"∀ ({b['name']} : {b['type']}), " for b in binders)
-    return f'{head}((({pre}) : Bool)) = true → (fun (r : EResult) => (({post}) : Bool)) ({call}) = true'
+    head = "".join(f"∀ ({b['name']} : {b['type']}), " for b in binders)
+    return f"{head}((({pre}) : Bool)) = true → (fun (r : EResult) => (({post}) : Bool)) ({call}) = true"
 
 
 # ---------------------------------------------------------------- prompt
 
-VOCABULARY = r'''
+VOCABULARY = r"""
 ## The Lean vocabulary (namespace `Autoform.Core`, already opened)
 
 A translated function is run with `runFunc program fuel name args : EResult`, where the
@@ -208,9 +266,9 @@ Facts about the model:
   receiver after the call, e.g. `match r with | .val (.tuple [_, s']) => vHas (vField s' "d") k
   | _ => false`; an exception is still `.exn (.str "E")`. A constructor (`__init__`) takes the
   arguments after `self` and returns the new object: `.val (.bobj "obj:..." (.dict ...))`.
-'''
+"""
 
-EXAMPLES = r'''
+EXAMPLES = r"""
 ## Worked examples
 
 1. Python `def add(a, b): return a + b`, English: "For all integers a and b, add(a, b)
@@ -240,9 +298,9 @@ EXAMPLES = r'''
     "pre": "decide (0 ≤ a) && decide (a < 2^32) && decide (0 ≤ b) && decide (b < 2^32)",
     "post": "match r with | .val (.int n) => n == (a + b) % 2^32 | _ => false"}
    A C function with no parameters has "binders": [] and usually "pre": "true".
-'''
+"""
 
-RULES = r'''
+RULES = r"""
 ## Rules
 * Exactly one binder per function parameter, in parameter order; the i-th binder is passed
   as the i-th argument (`.int x` for Int, `.bool x` for Bool, `.str x` for String, `x` itself
@@ -257,121 +315,168 @@ RULES = r'''
   useful finding, a rewritten one is not.
 * `pre` and `post` are single Lean expressions (newlines allowed); no `sorry`, no tactics,
   no `theorem`, no new definitions.
-'''
+"""
 
 
 def lean_body(translation: dict, fn: dict) -> str:
     """The function's `def` from the generated module, if it can be found."""
-    models = [m for m in schema.lean_imports(translation) if m.startswith('Autoform.NLModel.')]
-    if models:   # an AI model module: the section autoform.nl.model wrote for this function
-        path = Path(translation['lean_root']).joinpath(*models[0].split('.')).with_suffix('.lean')
+    models = [m for m in schema.lean_imports(translation) if m.startswith("Autoform.NLModel.")]
+    if models:  # an AI model module: the section autoform.nl.model wrote for this function
+        path = Path(translation["lean_root"]).joinpath(*models[0].split(".")).with_suffix(".lean")
         try:
             text = path.read_text()
         except OSError:
-            return ''
-        m = re.search(r'^-- model of ' + re.escape(fn['name']) + r':.*?\n(.*?)^-- end model of ',
-                      text, re.M | re.S)
-        body = m.group(1).strip() if m else ''
-        return body if len(body) <= 6000 else body[:6000] + '\n  ... (truncated)'
-    path = Path(translation['lean_root']) / 'Autoform' / 'Generated' / (translation['module'] + '.lean')
+            return ""
+        m = re.search(
+            r"^-- model of " + re.escape(fn["name"]) + r":.*?\n(.*?)^-- end model of ",
+            text,
+            re.M | re.S,
+        )
+        body = m.group(1).strip() if m else ""
+        return body if len(body) <= 6000 else body[:6000] + "\n  ... (truncated)"
+    path = (
+        Path(translation["lean_root"])
+        / "Autoform"
+        / "Generated"
+        / (translation["module"] + ".lean")
+    )
     try:
         text = path.read_text()
     except OSError:
-        return ''
-    marker = f'{{ name := {lean_string(fn["name"])}'
+        return ""
+    marker = f"{{ name := {lean_string(fn['name'])}"
     at = text.find(marker)
     if at < 0:
-        return ''
-    start = text.rfind('\ndef ', 0, at)
-    end = text.find('\n\n', at)
-    body = text[start + 1 if start >= 0 else at:end if end >= 0 else len(text)]
-    return body if len(body) <= 6000 else body[:6000] + '\n  ... (truncated)'
+        return ""
+    start = text.rfind("\ndef ", 0, at)
+    end = text.find("\n\n", at)
+    body = text[start + 1 if start >= 0 else at : end if end >= 0 else len(text)]
+    return body if len(body) <= 6000 else body[:6000] + "\n  ... (truncated)"
 
 
 def describe_function(translation: dict, fn: dict) -> str:
-    params = ', '.join(p['name'] + (f": {p['sort']}" if p.get('sort') not in (None, '', 'any') else '')
-                       + (f" ({p['integer_type']})" if p.get('integer_type') else '')
-                       for p in fn['params'])
-    lines = [f"Language: {translation.get('language', '?')}",
-             f"Function: {fn.get('source_name') or fn['name']}({params})  -> {fn.get('returns', 'any')}",
-             f"Qualified name in the Lean program: {fn['name']}",
-             f"File: {fn.get('file', '?')}:{fn.get('line') or '?'}"]
-    kind = fn.get('kind') or 'function'
-    if fn.get('lean_types'):
-        lines.append('Lean model parameter types: ' + ', '.join(
-            f"{p['name']} : {t.lstrip('*')}" + (' (*varargs: not checkable on samples)' if t.startswith('*') else '')
-            for p, t in zip(fn['params'], fn['lean_types'])))
+    params = ", ".join(
+        p["name"]
+        + (f": {p['sort']}" if p.get("sort") not in (None, "", "any") else "")
+        + (f" ({p['integer_type']})" if p.get("integer_type") else "")
+        for p in fn["params"]
+    )
+    lines = [
+        f"Language: {translation.get('language', '?')}",
+        f"Function: {fn.get('source_name') or fn['name']}({params})  -> {fn.get('returns', 'any')}",
+        f"Qualified name in the Lean program: {fn['name']}",
+        f"File: {fn.get('file', '?')}:{fn.get('line') or '?'}",
+    ]
+    kind = fn.get("kind") or "function"
+    if fn.get("lean_types"):
+        lines.append(
+            "Lean model parameter types: "
+            + ", ".join(
+                f"{p['name']} : {t.lstrip('*')}"
+                + (" (*varargs: not checkable on samples)" if t.startswith("*") else "")
+                for p, t in zip(fn["params"], fn["lean_types"])
+            )
+        )
     if kind in RECEIVER_KINDS:
-        lines.append(f"This is a {'method' if kind == 'method' else 'property getter'} of {fn.get('receiver')}; "
-                     f"the first parameter is the receiver (binder type Val). It "
-                     + ('CAN CHANGE the receiver: "observe": "post" exposes the receiver after the call.'
-                        if fn.get('mutates') else 'does not change the receiver.'))
-    elif kind == 'constructor':
+        lines.append(
+            f"This is a {'method' if kind == 'method' else 'property getter'} of {fn.get('receiver')}; "
+            f"the first parameter is the receiver (binder type Val). It "
+            + (
+                'CAN CHANGE the receiver: "observe": "post" exposes the receiver after the call.'
+                if fn.get("mutates")
+                else "does not change the receiver."
+            )
+        )
+    elif kind == "constructor":
         lines.append(f"This is the constructor of {fn.get('receiver')}: it returns the new object.")
-    if fn.get('samples'):
-        lines.append('Example inputs recorded from the tests (Python view): ' + '; '.join(
-            pv.show_args(p) for p in fn['samples'][:3])[:1500])
-    if fn.get('source'):
-        lines += ['Source:', '```', fn['source'].rstrip(), '```']
-    if fn.get('doc'):
-        lines += ['Docstring: ' + fn['doc']]
+    if fn.get("samples"):
+        lines.append(
+            "Example inputs recorded from the tests (Python view): "
+            + "; ".join(pv.show_args(p) for p in fn["samples"][:3])[:1500]
+        )
+    if fn.get("source"):
+        lines += ["Source:", "```", fn["source"].rstrip(), "```"]
+    if fn.get("doc"):
+        lines += ["Docstring: " + fn["doc"]]
     body = lean_body(translation, fn)
     if body:
-        kind = ('a plain Lean def; `call` decodes the Val arguments, runs it and encodes the result'
-                if 'NLModel' in translation.get('call_template', '') else 'Core syntax')
-        lines += [f'Its translation into the Lean model ({kind}):', '```lean', body, '```']
-    return '\n'.join(lines)
+        kind = (
+            "a plain Lean def; `call` decodes the Val arguments, runs it and encodes the result"
+            if "NLModel" in translation.get("call_template", "")
+            else "Core syntax"
+        )
+        lines += [f"Its translation into the Lean model ({kind}):", "```lean", body, "```"]
+    return "\n".join(lines)
 
 
 def build_prompt(translation: dict, fn: dict, spec: dict, prop: dict) -> str:
-    return '\n'.join([
-        'You translate one English property of a program function into a Lean 4 statement about '
-        'the function\'s Lean model. You write only three pieces: the binders, a precondition '
-        '`pre` and a postcondition `post` (both Lean `Bool` expressions). The harness assembles',
-        '  ∀ (a : Int) (b : Int), (pre) = true → (fun (r : EResult) => post) (<call>) = true',
-        'where <call> runs the translated function on the binders.',
-        VOCABULARY, EXAMPLES, RULES,
-        '## The function', describe_function(translation, fn),
-        f"Summary of the function: {spec.get('summary', '')}",
-        '## The property to formalize',
-        f"[{prop.get('kind', 'postcondition')}] {prop['text']}",
-        '',
-        'Reply with JSON {"binders": [{"name": ..., "type": "Int"|"Bool"|"String"|"Val"}, ...], '
-        '"pre": "<Lean Bool>", "post": "<Lean Bool using r>", '
-        + ('"observe": "result"|"post", ' if (fn.get('kind') in RECEIVER_KINDS) else '')
-        + '"note": "<one line, optional>"}.',
-    ])
+    return "\n".join(
+        [
+            "You translate one English property of a program function into a Lean 4 statement about "
+            "the function's Lean model. You write only three pieces: the binders, a precondition "
+            "`pre` and a postcondition `post` (both Lean `Bool` expressions). The harness assembles",
+            "  ∀ (a : Int) (b : Int), (pre) = true → (fun (r : EResult) => post) (<call>) = true",
+            "where <call> runs the translated function on the binders.",
+            VOCABULARY,
+            EXAMPLES,
+            RULES,
+            "## The function",
+            describe_function(translation, fn),
+            f"Summary of the function: {spec.get('summary', '')}",
+            "## The property to formalize",
+            f"[{prop.get('kind', 'postcondition')}] {prop['text']}",
+            "",
+            'Reply with JSON {"binders": [{"name": ..., "type": "Int"|"Bool"|"String"|"Val"}, ...], '
+            '"pre": "<Lean Bool>", "post": "<Lean Bool using r>", '
+            + ('"observe": "result"|"post", ' if (fn.get("kind") in RECEIVER_KINDS) else "")
+            + '"note": "<one line, optional>"}.',
+        ]
+    )
 
 
 def repair_prompt(base: str, cand: dict, scratch: str, errors: str) -> str:
-    numbered = '\n'.join(f'{i + 1:4d}  {line}' for i, line in enumerate(scratch.splitlines()))
-    return (base + '\n\n## Your previous answer was rejected\n'
-            + json.dumps({k: cand.get(k) for k in ('binders', 'pre', 'post')}, ensure_ascii=False)
-            + '\n\nIt was checked in this Lean file:\n```lean\n' + numbered + '\n```\n'
-            + 'Errors:\n```\n' + errors.strip()[:4000] + '\n```\n'
-            + 'Fix the pieces so they elaborate while still saying exactly what the English says.')
+    numbered = "\n".join(f"{i + 1:4d}  {line}" for i, line in enumerate(scratch.splitlines()))
+    return (
+        base
+        + "\n\n## Your previous answer was rejected\n"
+        + json.dumps({k: cand.get(k) for k in ("binders", "pre", "post")}, ensure_ascii=False)
+        + "\n\nIt was checked in this Lean file:\n```lean\n"
+        + numbered
+        + "\n```\n"
+        + "Errors:\n```\n"
+        + errors.strip()[:4000]
+        + "\n```\n"
+        + "Fix the pieces so they elaborate while still saying exactly what the English says."
+    )
 
 
 # ---------------------------------------------------------------- parsing and shape checks
 
+
 def parse_candidate(data: dict) -> dict:
     """Normalize the model's JSON: binders get their `val`; pre/post become stripped strings."""
     binders = []
-    for b in data.get('binders') or []:
+    for b in data.get("binders") or []:
         if isinstance(b, dict):
-            name, typ = str(b.get('name', '')).strip(), str(b.get('type', '')).strip()
+            name, typ = str(b.get("name", "")).strip(), str(b.get("type", "")).strip()
         elif isinstance(b, (list, tuple)) and len(b) >= 2:
             name, typ = str(b[0]).strip(), str(b[1]).strip()
         else:
-            name, typ = str(b), ''
-        binders.append({'name': name, 'type': typ})
+            name, typ = str(b), ""
+        binders.append({"name": name, "type": typ})
     for b in binders:
-        if b['type'] in TYPES and IDENT.match(b['name']):
-            b['val'] = binder_val(b)
-    pre = str(data.get('pre') if data.get('pre') is not None else 'true').strip() or 'true'
-    post = str(data.get('post') or '').strip()
-    entry = 'post' if str(data.get('observe') or '').strip().lower() in ('post', 'state') else ''
-    return {'binders': binders, 'pre': pre, 'post': post, 'note': str(data.get('note') or ''), 'entry': entry}
+        if b["type"] in TYPES and IDENT.match(b["name"]):
+            b["val"] = binder_val(b)
+    pre = str(data.get("pre") if data.get("pre") is not None else "true").strip() or "true"
+    post = str(data.get("post") or "").strip()
+    entry = "post" if str(data.get("observe") or "").strip().lower() in ("post", "state") else ""
+    return {
+        "binders": binders,
+        "pre": pre,
+        "post": post,
+        "note": str(data.get("note") or ""),
+        "entry": entry,
+    }
 
 
 def mentions_r(expr: str) -> bool:
@@ -379,83 +484,107 @@ def mentions_r(expr: str) -> bool:
     return bool(MENTIONS_R.search(re.sub(r'"(?:[^"\\]|\\.)*"', '""', expr)))
 
 
-def shape_problems(fn: dict, cand: dict, call: str | None = None, lean_prop: str | None = None) -> list:
+def shape_problems(
+    fn: dict, cand: dict, call: str | None = None, lean_prop: str | None = None
+) -> list:
     """Reasons the candidate is not a usable statement, independent of Lean."""
     problems = []
-    params = fn.get('params') or []
-    binders = cand['binders']
+    params = fn.get("params") or []
+    binders = cand["binders"]
     if len(binders) != len(params):
-        problems.append(f'need exactly {len(params)} binder(s), one per parameter '
-                        f'{[p["name"] for p in params]}, got {len(binders)}')
+        problems.append(
+            f"need exactly {len(params)} binder(s), one per parameter "
+            f"{[p['name'] for p in params]}, got {len(binders)}"
+        )
     seen = set()
     for i, b in enumerate(binders):
-        if not IDENT.match(b['name']) or b['name'] in KEYWORDS:
-            problems.append(f'binder name {b["name"]!r} is not a usable Lean identifier (and `r` is reserved)')
-        if b['name'] in seen:
-            problems.append(f'duplicate binder name {b["name"]!r}')
-        seen.add(b['name'])
-        if b['type'] not in TYPES:
-            problems.append(f'binder {b["name"]!r} has type {b["type"]!r}; use Int, Bool, String or Val')
+        if not IDENT.match(b["name"]) or b["name"] in KEYWORDS:
+            problems.append(
+                f"binder name {b['name']!r} is not a usable Lean identifier (and `r` is reserved)"
+            )
+        if b["name"] in seen:
+            problems.append(f"duplicate binder name {b['name']!r}")
+        seen.add(b["name"])
+        if b["type"] not in TYPES:
+            problems.append(
+                f"binder {b['name']!r} has type {b['type']!r}; use Int, Bool, String or Val"
+            )
         elif i < len(params):
-            allowed = SORT_TYPES.get(params[i].get('sort', 'any'))
-            if allowed and b['type'] not in allowed:
-                problems.append(f'parameter {params[i]["name"]} has sort {params[i]["sort"]}; '
-                                f'binder {b["name"]!r} must have type {sorted(allowed)[0]}')
-    if cand.get('entry') == 'post' and fn.get('kind') not in RECEIVER_KINDS:
+            allowed = SORT_TYPES.get(params[i].get("sort", "any"))
+            if allowed and b["type"] not in allowed:
+                problems.append(
+                    f"parameter {params[i]['name']} has sort {params[i]['sort']}; "
+                    f"binder {b['name']!r} must have type {sorted(allowed)[0]}"
+                )
+    if cand.get("entry") == "post" and fn.get("kind") not in RECEIVER_KINDS:
         problems.append('"observe": "post" is only for methods')
-    if not cand['post']:
-        problems.append('post is empty')
-    elif not mentions_r(cand['post']):
-        problems.append('post does not inspect the result `r`: the statement would not be about the function')
-    if mentions_r(cand['pre']):
-        problems.append('pre mentions `r`; the result is only in scope in post')
-    if re.fullmatch(r'\(?\s*false\s*\)?', cand['pre']):
-        problems.append('pre is `false`: the statement would be vacuous')
-    for piece in ('pre', 'post'):
-        if re.search(r'\bsorry\b|\badmit\b|\btheorem\b|\baxiom\b|\bby\b', cand[piece]):
-            problems.append(f'{piece} must be a plain term (no sorry/admit/theorem/axiom/tactics)')
+    if not cand["post"]:
+        problems.append("post is empty")
+    elif not mentions_r(cand["post"]):
+        problems.append(
+            "post does not inspect the result `r`: the statement would not be about the function"
+        )
+    if mentions_r(cand["pre"]):
+        problems.append("pre mentions `r`; the result is only in scope in post")
+    if re.fullmatch(r"\(?\s*false\s*\)?", cand["pre"]):
+        problems.append("pre is `false`: the statement would be vacuous")
+    for piece in ("pre", "post"):
+        if re.search(r"\bsorry\b|\badmit\b|\btheorem\b|\baxiom\b|\bby\b", cand[piece]):
+            problems.append(f"{piece} must be a plain term (no sorry/admit/theorem/axiom/tactics)")
     if call is not None and lean_prop is not None and call not in lean_prop:
-        problems.append('statement does not mention the call')
+        problems.append("statement does not mention the call")
     return problems
 
 
 # ---------------------------------------------------------------- Lean
 
+
 def lake() -> str:
-    return shutil.which('lake') or str(Path.home() / '.elan/bin/lake')
+    return shutil.which("lake") or str(Path.home() / ".elan/bin/lake")
 
 
 def scratch_text(translation: dict, thm: str, cand: dict, lean_prop: str) -> str:
-    bs = ' '.join(f"({b['name']} : {b['type']})" for b in cand['binders'])
-    pre_fun = f'fun {bs} => ' if bs else ''
-    return '\n'.join([
-        *[f'import {m}' for m in schema.lean_imports(translation)],
-        'open Autoform.Core',
-        schema.lean_opens(translation).rstrip(),
-        'set_option linter.unusedVariables false',
-        '-- pre',
-        f"#check {pre_fun}((({cand['pre']})) : Bool)",
-        '-- post',
-        f"#check fun {bs} (r : EResult) => ((({cand['post']})) : Bool)".replace('fun  ', 'fun '),
-        '-- statement',
-        f'theorem {thm} : {lean_prop} := by sorry',
-        '',
-    ])
+    bs = " ".join(f"({b['name']} : {b['type']})" for b in cand["binders"])
+    pre_fun = f"fun {bs} => " if bs else ""
+    return "\n".join(
+        [
+            *[f"import {m}" for m in schema.lean_imports(translation)],
+            "open Autoform.Core",
+            schema.lean_opens(translation).rstrip(),
+            "set_option linter.unusedVariables false",
+            "-- pre",
+            f"#check {pre_fun}((({cand['pre']})) : Bool)",
+            "-- post",
+            f"#check fun {bs} (r : EResult) => ((({cand['post']})) : Bool)".replace(
+                "fun  ", "fun "
+            ),
+            "-- statement",
+            f"theorem {thm} : {lean_prop} := by sorry",
+            "",
+        ]
+    )
 
 
 def run_lean(lean_root: str, path: Path, timeout: int = LEAN_TIMEOUT) -> tuple:
     """(ok, log). ok means Lean exited 0 and reported no error."""
     env = dict(os.environ)
-    env['PATH'] = str(Path.home() / '.elan/bin') + os.pathsep + env.get('PATH', '')
+    env["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + env.get("PATH", "")
     with LEAN_SLOTS:
         try:
-            proc = subprocess.run([lake(), 'env', 'lean', str(path)], cwd=lean_root, env=env,
-                                  capture_output=True, text=True, timeout=timeout)
+            proc = subprocess.run(
+                [lake(), "env", "lean", str(path)],
+                cwd=lean_root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
         except subprocess.TimeoutExpired:
-            return False, f'lean timed out after {timeout}s'
-    log = '\n'.join(line for line in (proc.stdout + proc.stderr).splitlines()
-                    if 'has local changes' not in line)
-    ok = proc.returncode == 0 and not re.search(r'(^|:\s)error:', log, re.M)
+            return False, f"lean timed out after {timeout}s"
+    log = "\n".join(
+        line for line in (proc.stdout + proc.stderr).splitlines() if "has local changes" not in line
+    )
+    ok = proc.returncode == 0 and not re.search(r"(^|:\s)error:", log, re.M)
     return ok, log
 
 
@@ -463,69 +592,105 @@ def errors_only(log: str) -> str:
     """Keep error messages (with their continuation lines), drop warnings and #check output."""
     out, keep = [], False
     for line in log.splitlines():
-        if re.match(r'^\S+\.lean:\d+:\d+: ', line):
-            keep = bool(re.search(r': error(\([^)]*\))?:', line))
-        elif re.match(r'^(error|warning):', line):
-            keep = line.startswith('error')
+        if re.match(r"^\S+\.lean:\d+:\d+: ", line):
+            keep = bool(re.search(r": error(\([^)]*\))?:", line))
+        elif re.match(r"^(error|warning):", line):
+            keep = line.startswith("error")
         if keep:
             out.append(line)
-    return '\n'.join(out) or log[-2000:]
+    return "\n".join(out) or log[-2000:]
 
 
 # ---------------------------------------------------------------- one property
 
-def formalize_one(translation: dict, fn: dict, spec: dict, prop: dict, scratch_dir: Path, *,
-                  repairs: int = 3, ask=None) -> tuple:
+
+def formalize_one(
+    translation: dict,
+    fn: dict,
+    spec: dict,
+    prop: dict,
+    scratch_dir: Path,
+    *,
+    repairs: int = 3,
+    ask=None,
+) -> tuple:
     """Return (Statement, stats dict)."""
     ask = ask or llm.ask_json
-    sid = statement_id(fn['name'], prop['id'])
-    thm = 'stmt_' + sid
+    sid = statement_id(fn["name"], prop["id"])
+    thm = "stmt_" + sid
     base = build_prompt(translation, fn, spec, prop)
     prompt, log, cost, t0 = base, [], 0.0, time.time()
-    cand = {'binders': [], 'pre': 'true', 'post': ''}
-    lean_prop = ''
+    cand = {"binders": [], "pre": "true", "post": ""}
+    lean_prop = ""
     ok = False
     attempts = 0
     for attempt in range(repairs + 1):
         attempts = attempt + 1
         try:
-            data, c = ask(prompt, ['binders', 'pre', 'post'], cwd=str(scratch_dir))
+            data, c = ask(prompt, ["binders", "pre", "post"], cwd=str(scratch_dir))
         except llm.LLMError as exc:
-            log.append(f'attempt {attempts}: model error: {exc}')
+            log.append(f"attempt {attempts}: model error: {exc}")
             break
         cost += c
         cand = with_receiver_guard(fn, parse_candidate(data), translation)
-        call = build_call(translation['call_template'], fn['name'] + ('#post' if cand.get('entry') == 'post' else ''),
-                          [b.get('val', b['name']) for b in cand['binders']])
-        lean_prop = assemble(cand['binders'], cand['pre'], cand['post'], call)
+        call = build_call(
+            translation["call_template"],
+            fn["name"] + ("#post" if cand.get("entry") == "post" else ""),
+            [b.get("val", b["name"]) for b in cand["binders"]],
+        )
+        lean_prop = assemble(cand["binders"], cand["pre"], cand["post"], call)
         text = scratch_text(translation, thm, cand, lean_prop)
-        path = scratch_dir / f'{sid}.attempt{attempts}.lean'
+        path = scratch_dir / f"{sid}.attempt{attempts}.lean"
         path.write_text(text)
         problems = shape_problems(fn, cand, call, lean_prop)
         if problems:
-            errors = 'shape check (before Lean):\n' + '\n'.join('- ' + p for p in problems)
+            errors = "shape check (before Lean):\n" + "\n".join("- " + p for p in problems)
         else:
-            ok, lean_log = run_lean(translation['lean_root'], path)
-            errors = '' if ok else errors_only(lean_log)
-        log.append(f'attempt {attempts}: ' + ('elaborates' if ok else 'rejected\n' + errors))
+            ok, lean_log = run_lean(translation["lean_root"], path)
+            errors = "" if ok else errors_only(lean_log)
+        log.append(f"attempt {attempts}: " + ("elaborates" if ok else "rejected\n" + errors))
         if ok:
             break
         prompt = repair_prompt(base, cand, text, errors)
     stmt = schema.Statement(
-        id=sid, function=fn['name'], property=prop['id'], english=prop['text'],
+        id=sid,
+        function=fn["name"],
+        property=prop["id"],
+        english=prop["text"],
         lean_prop=lean_prop,
-        binders=[{'name': b['name'], 'type': b['type'], 'val': b.get('val', '')} for b in cand['binders']],
-        pre=cand['pre'], post=cand['post'], elaborates=ok,
-        elaboration_log='\n'.join(log), attempts=attempts, entry=cand.get('entry', ''),
-        prompt_hash=llm.prompt_key(base + llm.json_suffix(['binders', 'pre', 'post'])))
-    return stmt, {'id': sid, 'elaborates': ok, 'attempts': attempts, 'cost_usd': cost,
-                  'seconds': round(time.time() - t0, 1)}
+        binders=[
+            {"name": b["name"], "type": b["type"], "val": b.get("val", "")} for b in cand["binders"]
+        ],
+        pre=cand["pre"],
+        post=cand["post"],
+        elaborates=ok,
+        elaboration_log="\n".join(log),
+        attempts=attempts,
+        entry=cand.get("entry", ""),
+        prompt_hash=llm.prompt_key(base + llm.json_suffix(["binders", "pre", "post"])),
+    )
+    return stmt, {
+        "id": sid,
+        "elaborates": ok,
+        "attempts": attempts,
+        "cost_usd": cost,
+        "seconds": round(time.time() - t0, 1),
+    }
 
 
 # ---------------------------------------------------------------- stage entry point
 
-def formalize(translation: dict, english: list, out_dir: Path, *, parallel: int = 3,
-              repairs: int = 3, ask=None, budget_usd: float | None = None) -> list:
+
+def formalize(
+    translation: dict,
+    english: list,
+    out_dir: Path,
+    *,
+    parallel: int = 3,
+    repairs: int = 3,
+    ask=None,
+    budget_usd: float | None = None,
+) -> list:
     """Formalize every English property; write `out_dir/statements.json`.
 
     `english` is a list of `EnglishSpec` dicts. Properties of functions missing from the
@@ -534,18 +699,23 @@ def formalize(translation: dict, english: list, out_dir: Path, *, parallel: int 
     once the spend plus the dearest function so far would cross the budget; the properties
     not formalized are named in budget.json with the amount spent at that point."""
     out_dir = Path(out_dir)
-    scratch = out_dir / 'scratch'
+    scratch = out_dir / "scratch"
     scratch.mkdir(parents=True, exist_ok=True)
-    by_name = {f['name']: f for f in translation['functions']}
+    by_name = {f["name"]: f for f in translation["functions"]}
     jobs, skipped = [], []
     for spec in english:
         spec = spec if isinstance(spec, dict) else schema.asdict(spec)
-        fn = by_name.get(spec['function'])
-        for prop in spec.get('properties', []):
+        fn = by_name.get(spec["function"])
+        for prop in spec.get("properties", []):
             prop = prop if isinstance(prop, dict) else schema.asdict(prop)
             if fn is None:
-                skipped.append({'function': spec['function'], 'property': prop.get('id'),
-                                'reason': 'function not in translation'})
+                skipped.append(
+                    {
+                        "function": spec["function"],
+                        "property": prop.get("id"),
+                        "reason": "function not in translation",
+                    }
+                )
             else:
                 jobs.append((fn, spec, prop))
     t0 = time.time()
@@ -556,52 +726,65 @@ def formalize(translation: dict, english: list, out_dir: Path, *, parallel: int 
         else:
             groups: dict = {}
             for j in jobs:
-                groups.setdefault(j[0]['name'], []).append(j)
+                groups.setdefault(j[0]["name"], []).append(j)
             results, over, spent, dearest = [], [], 0.0, 0.0
             for name, js in groups.items():
                 if llm.over_budget(spent, budget_usd, dearest):
-                    over += [llm.budget_skip(name, spent, budget_usd, dearest, property=j[2].get('id')) for j in js]
+                    over += [
+                        llm.budget_skip(name, spent, budget_usd, dearest, property=j[2].get("id"))
+                        for j in js
+                    ]
                     continue
                 got = list(pool.map(one, js))
                 results += got
-                c = sum(st['cost_usd'] for _, st in got)
+                c = sum(st["cost_usd"] for _, st in got)
                 spent, dearest = spent + c, max(dearest, c)
-            llm.record_skips(out_dir, 'formalize', over)
-            skipped += [dict(function=s['function'], property=s['property'], reason=s['reason']) for s in over]
+            llm.record_skips(out_dir, "formalize", over)
+            skipped += [
+                dict(function=s["function"], property=s["property"], reason=s["reason"])
+                for s in over
+            ]
     statements = [s for s, _ in results]
     stats = [st for _, st in results]
-    schema.dump(statements, out_dir / schema.FILES['statements'])
+    schema.dump(statements, out_dir / schema.FILES["statements"])
     summary = {
-        'statements': len(statements),
-        'elaborated': sum(s.elaborates for s in statements),
-        'first_try': sum(s.elaborates and s.attempts == 1 for s in statements),
-        'after_repair': sum(s.elaborates and s.attempts > 1 for s in statements),
-        'failed': sum(not s.elaborates for s in statements),
-        'cost_usd': round(sum(st['cost_usd'] for st in stats), 4),
-        'seconds': round(time.time() - t0, 1),
-        'per_statement': stats, 'skipped': skipped,
+        "statements": len(statements),
+        "elaborated": sum(s.elaborates for s in statements),
+        "first_try": sum(s.elaborates and s.attempts == 1 for s in statements),
+        "after_repair": sum(s.elaborates and s.attempts > 1 for s in statements),
+        "failed": sum(not s.elaborates for s in statements),
+        "cost_usd": round(sum(st["cost_usd"] for st in stats), 4),
+        "seconds": round(time.time() - t0, 1),
+        "per_statement": stats,
+        "skipped": skipped,
     }
-    (out_dir / 'formalize-stats.json').write_text(json.dumps(summary, indent=1))
+    (out_dir / "formalize-stats.json").write_text(json.dumps(summary, indent=1))
     return statements
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description='English properties -> elaborating Lean statements')
-    ap.add_argument('translation')
-    ap.add_argument('english')
-    ap.add_argument('out_dir')
-    ap.add_argument('--parallel', type=int, default=3)
-    ap.add_argument('--lean-root', help='override translation.lean_root')
+
+    ap = argparse.ArgumentParser(description="English properties -> elaborating Lean statements")
+    ap.add_argument("translation")
+    ap.add_argument("english")
+    ap.add_argument("out_dir")
+    ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--lean-root", help="override translation.lean_root")
     a = ap.parse_args(argv)
     tr = schema.load(a.translation)
     if a.lean_root:
-        tr['lean_root'] = a.lean_root
+        tr["lean_root"] = a.lean_root
     stmts = formalize(tr, schema.load(a.english), Path(a.out_dir), parallel=a.parallel)
-    print(json.dumps(json.loads((Path(a.out_dir) / 'formalize-stats.json').read_text()),
-                     indent=1, default=str)[:3000])
+    print(
+        json.dumps(
+            json.loads((Path(a.out_dir) / "formalize-stats.json").read_text()),
+            indent=1,
+            default=str,
+        )[:3000]
+    )
     return 0 if all(s.elaborates for s in stmts) else 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

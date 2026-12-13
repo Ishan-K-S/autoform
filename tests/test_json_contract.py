@@ -8,6 +8,7 @@ holes and varargs must hold on the artifacts that are actually in the tree.
 Every test here fails loudly when there is nothing to inspect. "No AST files found" is
 not a pass.
 """
+
 from __future__ import annotations
 
 import glob
@@ -32,9 +33,11 @@ def ast_paths():
 def corpora():
     paths = ast_paths()
     if not paths:
-        pytest.fail("no ast-*.json in %s — this suite inspected nothing, which is a "
-                    "failure, not a pass. Re-run the exporter or point ROOT at the "
-                    "repository." % ROOT)
+        pytest.fail(
+            "no ast-*.json in %s — this suite inspected nothing, which is a "
+            "failure, not a pass. Re-run the exporter or point ROOT at the "
+            "repository." % ROOT
+        )
     return _load_on_a_big_stack(paths)
 
 
@@ -53,7 +56,7 @@ def _load_on_a_big_stack(paths):
         try:
             for path in paths:
                 out[os.path.basename(path)] = json.load(open(path))
-        except Exception as exc:                            # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             err.append(exc)
 
     sys.setrecursionlimit(300_000)
@@ -80,6 +83,7 @@ def walk(node):
 
 
 # ---------------------------------------------------------------------------
+
 
 class TestTopLevelShape:
     def test_each_ast_is_a_list_of_functions(self, corpora):
@@ -132,26 +136,32 @@ class TestLiteralContract:
                 v = n["v"]
                 assert isinstance(v, (int, str)) and not isinstance(v, bool), (name, v)
                 if isinstance(v, int):
-                    assert abs(v) <= 2 ** 53, (
+                    assert abs(v) <= 2**53, (
                         "%s: integer %d is past 2^53 and was carried as a JSON number, "
-                        "which is a double — emit it as a string" % (name, v))
+                        "which is a double — emit it as a string" % (name, v)
+                    )
                 else:
                     assert re.fullmatch(r"-?\d+", v), (name, v)
         assert seen > 0, "no integer literals in any corpus — nothing was checked"
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "KNOWN GAP, reported not hidden: the exporter promises `k:int` carries a JSON "
-        "number up to 2^53 and a decimal *string* beyond it, but ast-V8Numbers.json "
-        "encodes 218 small integers as strings (92 of them plain \"0\"). Nothing is "
-        "lost — render_lean.lean_int accepts both and emits the same Lean — but the "
-        "artifact is non-canonical, so a byte comparison of two ASTs of the same code "
-        "can differ for no semantic reason. Strict xfail: it fails once fixed."))
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "KNOWN GAP, reported not hidden: the exporter promises `k:int` carries a JSON "
+            "number up to 2^53 and a decimal *string* beyond it, but ast-V8Numbers.json "
+            'encodes 218 small integers as strings (92 of them plain "0"). Nothing is '
+            "lost — render_lean.lean_int accepts both and emits the same Lean — but the "
+            "artifact is non-canonical, so a byte comparison of two ASTs of the same code "
+            "can differ for no semantic reason. Strict xfail: it fails once fixed."
+        ),
+    )
     def test_int_encoding_is_canonical(self, corpora):
         for name, funcs in corpora.items():
             for n in walk(funcs):
                 if n.get("k") == "int" and isinstance(n["v"], str):
-                    assert abs(int(n["v"])) > 2 ** 53, (
-                        "%s: %s is small enough to be a JSON number" % (name, n["v"]))
+                    assert abs(int(n["v"])) > 2**53, (
+                        "%s: %s is small enough to be a JSON number" % (name, n["v"])
+                    )
 
     def test_big_ints_render_without_loss(self, corpora, render_lean):
         """The VALUE must round-trip, sign included.
@@ -162,8 +172,12 @@ class TestLiteralContract:
         large positive one, and failed the moment a corpus containing a negative one was
         inspected. `lean_int` was right all along: it emits `(-6)`, parenthesised because
         Lean needs it in argument position."""
-        bigs = [n["v"] for fs in corpora.values() for n in walk(fs)
-                if n.get("k") == "int" and isinstance(n["v"], str)]
+        bigs = [
+            n["v"]
+            for fs in corpora.values()
+            for n in walk(fs)
+            if n.get("k") == "int" and isinstance(n["v"], str)
+        ]
         for v in bigs:
             assert int(render_lean.lean_int(v).strip("()")) == int(v)
 
@@ -183,7 +197,8 @@ class TestLiteralContract:
             total = sum(1 for _ in walk(corpora[name]))
             assert c < total * 0.02, (
                 "%s: %d `lit:unquoted` holes out of %d nodes — the integer-literal "
-                "parser has regressed" % (name, c, total))
+                "parser has regressed" % (name, c, total)
+            )
 
     def test_bool_literals_are_real_bools(self, corpora):
         for name, funcs in corpora.items():
@@ -237,10 +252,15 @@ class TestHoleContract:
         # `import:unresolved` with a taxonomy that says WHY resolution failed. The point
         # of the test is that the vocabulary is CLOSED, not that it never grows: a label
         # outside this set means the exporter invented a category nobody documented.
-        allowed = {"import:module-value", "import:unresolved",
-                   "import:absent:relative", "import:absent:prefix-in-cpg",
-                   "import:absent:external", "import:member-not-found",
-                   "import:operand"}
+        allowed = {
+            "import:module-value",
+            "import:unresolved",
+            "import:absent:relative",
+            "import:absent:prefix-in-cpg",
+            "import:absent:external",
+            "import:member-not-found",
+            "import:operand",
+        }
         seen = set()
         for funcs in corpora.values():
             for n in walk(funcs):
@@ -253,14 +273,13 @@ class TestHoleContract:
         """`from ._cached import _wrapper` names a function of this program; it must
         come out as `fnref`/`closure`. If a Python corpus is present and *every* import
         is a hole, the resolver has stopped resolving."""
-        py = {k: v for k, v in corpora.items()
-              if any(f.get("file", "").endswith(".py") for f in v)}
+        py = {k: v for k, v in corpora.items() if any(f.get("file", "").endswith(".py") for f in v)}
         if not py:
             pytest.skip("no Python corpus in the tree")
-        refs = sum(1 for fs in py.values() for n in walk(fs)
-                   if n.get("k") in ("fnref", "closure"))
-        assert refs > 0, ("every import in every Python corpus is a hole; the resolver "
-                          "resolved nothing")
+        refs = sum(1 for fs in py.values() for n in walk(fs) if n.get("k") in ("fnref", "closure"))
+        assert refs > 0, (
+            "every import in every Python corpus is a hole; the resolver resolved nothing"
+        )
 
 
 class TestRenderability:

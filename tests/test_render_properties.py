@@ -6,6 +6,7 @@ the real inputs: determinism, shard-invariance of the function set, idempotence 
 lowering passes, lexical bracket balance of the output, and that no function is dropped.
 They do NOT check that the output type-checks; that needs Lean.
 """
+
 import copy
 import glob
 import json
@@ -25,15 +26,20 @@ from generator_lowering import lower_generators  # noqa: E402
 from python_truth_lowering import lower_truth_conditions  # noqa: E402
 from python_truth_values import lower_truth_values  # noqa: E402
 
-MAX_BYTES = 100_000   # small ASTs only: every render is a subprocess
+MAX_BYTES = 100_000  # small ASTs only: every render is a subprocess
 ASTS = sorted(p for p in glob.glob(str(ROOT / "ast-*.json")) if os.path.getsize(p) <= MAX_BYTES)
 IDS = [os.path.basename(p)[4:-5] for p in ASTS]
 
 
 def render(ast, out, module="Prop", *extra):
     env = {k: v for k, v in os.environ.items() if k != "AUTOFORM_SHARD_FUNCTIONS"}
-    r = subprocess.run([sys.executable, str(RENDER), ast, str(out), module, *extra],
-                       capture_output=True, text=True, env=env, timeout=600)
+    r = subprocess.run(
+        [sys.executable, str(RENDER), ast, str(out), module, *extra],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=600,
+    )
     assert r.returncode == 0, r.stderr
     return Path(out).read_bytes()
 
@@ -53,16 +59,19 @@ def strip_lean(text):
     out, i, n, depth = [], 0, len(text), 0
     while i < n:
         c = text[i]
-        two = text[i:i + 2]
+        two = text[i : i + 2]
         if depth:
             if two == "/-":
-                depth += 1; i += 2
+                depth += 1
+                i += 2
             elif two == "-/":
-                depth -= 1; i += 2
+                depth -= 1
+                i += 2
             else:
                 i += 1
         elif two == "/-":
-            depth = 1; i += 2
+            depth = 1
+            i += 2
         elif two == "--":
             while i < n and text[i] != "\n":
                 i += 1
@@ -73,7 +82,8 @@ def strip_lean(text):
             assert i < n, "unterminated string literal"
             i += 1
         else:
-            out.append(c); i += 1
+            out.append(c)
+            i += 1
     assert depth == 0, "unterminated block comment"
     return "".join(out)
 

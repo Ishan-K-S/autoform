@@ -25,6 +25,7 @@ starting state and is refused by name.
    (`fixtures/kotlin_receivers`, Joern-gated), and the oracle follows the callee's uses
    of the shared receiver instead of refusing.
 """
+
 import json
 import os
 import shutil
@@ -140,58 +141,100 @@ def _member(cls, sig, params, body, types=(), file="p/Fix.kt"):
 SKIP_BODY = {"k": "skip"}
 MEMBERS = [
     _member("p.Registry", "bump:int(int)", ["by"], _ret(_field("hits")), ["int"]),
-    _member("p.Registry", "label:java.lang.String(java.lang.String)", ["s"], _ret(_field("prefix")),
-            ["java.lang.String"]),
-    _member("p.Registry", "me:boolean()", [], _ret(_eq(_this(), {"k": "fnref", "v": "p.Registry"}))),
+    _member(
+        "p.Registry",
+        "label:java.lang.String(java.lang.String)",
+        ["s"],
+        _ret(_field("prefix")),
+        ["java.lang.String"],
+    ),
+    _member(
+        "p.Registry", "me:boolean()", [], _ret(_eq(_this(), {"k": "fnref", "v": "p.Registry"}))
+    ),
     _member("p.Box$Companion", "twice:int(int)", ["x"], _ret({"k": "name", "v": "x"}), ["int"]),
     _member("p.Box$Companion", "count:int()", [], _ret(_field("made"))),
-    _member("p.Color", "tag:java.lang.String(boolean)", ["loud"], _ret(_field("code")), ["boolean"]),
+    _member(
+        "p.Color", "tag:java.lang.String(boolean)", ["loud"], _ret(_field("code")), ["boolean"]
+    ),
     _member("p.Color", "named:java.lang.String()", [], _ret(_field("name"))),
-    _member("p.Color", "same:boolean(p.Color)", ["other"], _ret(_eq({"k": "name", "v": "other"}, _this())),
-            ["p.Color"]),
+    _member(
+        "p.Color",
+        "same:boolean(p.Color)",
+        ["other"],
+        _ret(_eq({"k": "name", "v": "other"}, _this())),
+        ["p.Color"],
+    ),
     _member("p.Color$Companion", "first:p.Color()", [], _ret({"k": "fnref", "v": "p.Color$RED"})),
     _member("p.Mode", "isOn:boolean()", [], _ret(_eq(_this(), {"k": "fnref", "v": "p.Mode$ON"}))),
     _member("p.Mode", "flip:p.Mode()", [], _ret(_eq(_this(), {"k": "fnref", "v": "p.Mode$ON"}))),
     _member("p.Mode", "isOnArg:boolean(p.Mode)", ["m"], _ret({"k": "name", "v": "m"}), ["p.Mode"]),
     _member("p.Counter", "inc:int(int)", ["by"], _ret(_field("n")), ["int"]),
-    _member("p.Counter", "reset:void()", [], {"k": "setField", "r": _this(), "f": "n",
-                                              "v": {"k": "int", "v": "0"}}),
-    _fn("p.shout:java.lang.String(java.lang.String)", "p/Fix.kt", ["this"], ["java.lang.String"],
-        _ret(_this())) | {"sourceName": "shout"},
+    _member(
+        "p.Counter",
+        "reset:void()",
+        [],
+        {"k": "setField", "r": _this(), "f": "n", "v": {"k": "int", "v": "0"}},
+    ),
+    _fn(
+        "p.shout:java.lang.String(java.lang.String)",
+        "p/Fix.kt",
+        ["this"],
+        ["java.lang.String"],
+        _ret(_this()),
+    )
+    | {"sourceName": "shout"},
 ]
 
 
 def _refused(cls, sig, body=None, params=(), types=()):
-    return _member("q." + cls, sig, params, body or _ret({"k": "int", "v": "1"}), types,
-                   file="q/Refused.kt")
+    return _member(
+        "q." + cls, sig, params, body or _ret({"k": "int", "v": "1"}), types, file="q/Refused.kt"
+    )
 
 
 REFUSED = {
     _refused("Needs", "get:int()")["name"]: "receiver not built: no no-arg constructor",
-    _refused("Calls", "two:int(int)")["name"]:
-        "calls a member of its own class through a qualified name; the export drops that "
-        "receiver argument",
-    _refused("Both", "f:boolean()")["name"]:
-        "object receiver is both a field holder and a value: the model spells it two ways "
-        "and a case can start from only one",
-    _refused("Host$Companion", "me:boolean()")["name"]:
-        "companion receiver used as a value: the model has no name for it",
+    _refused("Calls", "two:int(int)")[
+        "name"
+    ]: "calls a member of its own class through a qualified name; the export drops that "
+    "receiver argument",
+    _refused("Both", "f:boolean()")[
+        "name"
+    ]: "object receiver is both a field holder and a value: the model spells it two ways "
+    "and a case can start from only one",
+    _refused("Host$Companion", "me:boolean()")[
+        "name"
+    ]: "companion receiver used as a value: the model has no name for it",
     _refused("Body", "w:int()")["name"]: "receiver not built: enum entry A has its own class body",
-    _refused("Takes", "f:int(q.Plain)")["name"]:
-        "argument not built: parameter type q.Plain is not an enum",
+    _refused("Takes", "f:int(q.Plain)")[
+        "name"
+    ]: "argument not built: parameter type q.Plain is not an enum",
     _refused("Gives", "f:q.Plain()")["name"]: "returned a q.Plain: no faithful Core encoding",
-    _refused("Oops", "one:int()")["name"]:
-        "receiver extends java.lang.Exception: its private state is not readable",
-    _refused("Holds", "one:int()")["name"]:
-        "receiver field 'xs' holds a java.util.ArrayList: no faithful Core encoding",
+    _refused("Oops", "one:int()")[
+        "name"
+    ]: "receiver extends java.lang.Exception: its private state is not readable",
+    _refused("Holds", "one:int()")[
+        "name"
+    ]: "receiver field 'xs' holds a java.util.ArrayList: no faithful Core encoding",
 }
 REFUSED_FUNCS = [
     _refused("Needs", "get:int()"),
     # `Calls.one(by)`: the qualified call is exported with the real arguments only.
-    _refused("Calls", "two:int(int)", _ret({"k": "call", "f": "q.Calls.one:int(int)",
-                                            "args": [{"k": "name", "v": "by"}]}), ["by"], ["int"]),
-    _refused("Both", "f:boolean()", _ret(_eq(_eq(_this(), {"k": "fnref", "v": "q.Both"}), _field("k")))),
-    _refused("Host$Companion", "me:boolean()", _ret(_eq(_this(), {"k": "fnref", "v": "q.Host$Companion"}))),
+    _refused(
+        "Calls",
+        "two:int(int)",
+        _ret({"k": "call", "f": "q.Calls.one:int(int)", "args": [{"k": "name", "v": "by"}]}),
+        ["by"],
+        ["int"],
+    ),
+    _refused(
+        "Both", "f:boolean()", _ret(_eq(_eq(_this(), {"k": "fnref", "v": "q.Both"}), _field("k")))
+    ),
+    _refused(
+        "Host$Companion",
+        "me:boolean()",
+        _ret(_eq(_this(), {"k": "fnref", "v": "q.Host$Companion"})),
+    ),
     _refused("Body", "w:int()"),
     _refused("Takes", "f:int(q.Plain)", None, ["p"], ["q.Plain"]),
     _refused("Gives", "f:q.Plain()"),
@@ -208,8 +251,9 @@ def _tree(root):
 
 
 @pytest.mark.skipif(not HAVE_KOTLIN, reason="kotlinc or JDK unavailable")
-def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(tmp_path, differential,
-                                                                    monkeypatch):
+def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(
+    tmp_path, differential, monkeypatch
+):
     monkeypatch.setattr(differential, "WORK", str(tmp_path / "work"))
     monkeypatch.delenv(differential.JAVA_CLASSPATH_ENV, raising=False)
     src = tmp_path / "src"
@@ -218,8 +262,9 @@ def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(tmp_path, dif
     # The callee of `Calls.two` is in the export but not a candidate.
     callee = _refused("Calls", "one:int(int)", None, ["by"], ["int"])
     funcs = MEMBERS + REFUSED_FUNCS + [ctor]
-    cases, info, skipped = differential.java_backend(str(src), funcs, 3, kotlin=True,
-                                                     universe=funcs + [callee])
+    cases, info, skipped = differential.java_backend(
+        str(src), funcs, 3, kotlin=True, universe=funcs + [callee]
+    )
     assert skipped.pop(ctor["name"]).startswith("constructor:")
     assert skipped == REFUSED, skipped
     assert info["primitive_instance_candidates"] == len(MEMBERS) - 1 + len(REFUSED_FUNCS)
@@ -229,8 +274,14 @@ def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(tmp_path, dif
         by.setdefault(c["name"], []).append(c)
     assert set(by) == {f["name"] for f in MEMBERS}
     kinds = info["kotlin_receiver_cases"]
-    assert kinds == {"class (heap)": 6, "companion (heap)": 9, "enum (heap)": 9,
-                     "enum (value)": 9, "object (heap)": 6, "object (value)": 3}, kinds
+    assert kinds == {
+        "class (heap)": 6,
+        "companion (heap)": 9,
+        "enum (heap)": 9,
+        "enum (value)": 9,
+        "object (heap)": 6,
+        "object (value)": 3,
+    }, kinds
 
     # An `object`: its properties are static fields of its class, read and written there.
     for c in by["p.Registry.bump:int(int)"]:
@@ -238,19 +289,28 @@ def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(tmp_path, dif
         assert c["heap"][0][0] == "Registry" and set(pre) == {"hits", "prefix"}
         assert post["hits"] == c["outcome"][1] and c["args"][0] == ("ref", 0)
     # The singleton used only as a value is the model's own name for it.
-    assert all(c["args"] == [("fn", "p.Registry")] and c["outcome"] == ("val", ("bool", True))
-               and c["heap"] == [] for c in by["p.Registry.me:boolean()"])
+    assert all(
+        c["args"] == [("fn", "p.Registry")]
+        and c["outcome"] == ("val", ("bool", True))
+        and c["heap"] == []
+        for c in by["p.Registry.me:boolean()"]
+    )
     # A companion: its property is a static field of the declaring class.
     counts = by["p.Box$Companion.count:int()"]
     assert [dict(c["post_heap"][0][1])["made"] for c in counts] == [c["outcome"][1] for c in counts]
     assert all(c["heap"][0][0] == "Box$Companion" for c in counts)
     # Enum entries: spread across cases, `name`/`ordinal` reported, values spelled `fn`.
-    assert {dict(c["heap"][0][1])["name"] for c in by["p.Color.tag:java.lang.String(boolean)"]} \
-        == {("str", "RED"), ("str", "GREEN")}
+    assert {dict(c["heap"][0][1])["name"] for c in by["p.Color.tag:java.lang.String(boolean)"]} == {
+        ("str", "RED"),
+        ("str", "GREEN"),
+    }
     for c in by["p.Color.named:java.lang.String()"]:
         cell = dict(c["heap"][0][1])
         assert c["outcome"] == ("val", cell["name"]) and cell["ordinal"][0] == "int"
-    assert all(c["outcome"] == ("val", ("fn", "p.Color$RED")) for c in by["p.Color$Companion.first:p.Color()"])
+    assert all(
+        c["outcome"] == ("val", ("fn", "p.Color$RED"))
+        for c in by["p.Color$Companion.first:p.Color()"]
+    )
     for c in by["p.Mode.flip:p.Mode()"]:
         flipped = {"p.Mode$ON": "p.Mode$OFF", "p.Mode$OFF": "p.Mode$ON"}[c["args"][0][1]]
         assert c["outcome"] == ("val", ("fn", flipped)) and c["self"] == c["args"][0]
@@ -266,16 +326,23 @@ def test_driver_finds_each_kotlin_receiver_and_names_every_refusal(tmp_path, dif
         assert c["outcome"] == ("val", ("unit",))
         assert c["post_heap"] == [["Counter", [("n", ("int", 0)), ("label", ("str", "r"))]]]
     # A top-level extension function is called on its first argument.
-    assert all(c["outcome"] == ("val", ("str", c["args"][0][1] + "!"))
-               for c in by["p.shout:java.lang.String(java.lang.String)"])
+    assert all(
+        c["outcome"] == ("val", ("str", c["args"][0][1] + "!"))
+        for c in by["p.shout:java.lang.String(java.lang.String)"]
+    )
 
 
 def test_a_sibling_call_on_the_same_receiver_counts_the_callees_uses(differential):
     """`two` only calls `one(by)` (exported `call one [this, by]`), but `one` writes a
     property, so the singleton must start as a heap object, not as its `fnref` value."""
     owner = "q.Calls"
-    one = _member(owner, "one:int(int)", ["by"], {"k": "setField", "r": _this(), "f": "n",
-                                                  "v": {"k": "name", "v": "by"}}, ["int"])
+    one = _member(
+        owner,
+        "one:int(int)",
+        ["by"],
+        {"k": "setField", "r": _this(), "f": "n", "v": {"k": "name", "v": "by"}},
+        ["int"],
+    )
     call_one = {"k": "call", "f": one["name"], "args": [_this(), {"k": "name", "v": "by"}]}
     two = _member(owner, "two:int(int)", ["by"], _ret(call_one), ["int"])
     by_name = {f["name"]: f for f in (one, two)}
@@ -284,25 +351,46 @@ def test_a_sibling_call_on_the_same_receiver_counts_the_callees_uses(differentia
     assert differential.singleton_encoding("object", uses) == "heap"
     # A callee that compares `this` makes it a value use, as in the callee itself.
     me = _member(owner, "me:boolean()", [], _ret(_eq(_this(), {"k": "fnref", "v": owner})))
-    via = _member(owner, "via:boolean()", [],
-                  _ret({"k": "call", "f": me["name"], "args": [_this()]}))
+    via = _member(
+        owner, "via:boolean()", [], _ret({"k": "call", "f": me["name"], "args": [_this()]})
+    )
     uses = differential.this_uses(via["body"], owner, {me["name"]: me})
     assert uses == {"value"} and differential.singleton_encoding("object", uses) == "value"
     # Recursion through the receiver terminates; another receiver is not this one.
-    rec = _member(owner, "rec:int(q.Calls)", ["o"], _ret(
-        {"k": "binop", "op": "+", "a": {"k": "call", "f": owner + ".rec:int(q.Calls)",
-                                         "args": [_this(), {"k": "name", "v": "o"}]},
-         "b": {"k": "call", "f": one["name"], "args": [{"k": "name", "v": "o"},
-                                                        {"k": "int", "v": "1"}]}}), ["q.Calls"])
+    rec = _member(
+        owner,
+        "rec:int(q.Calls)",
+        ["o"],
+        _ret(
+            {
+                "k": "binop",
+                "op": "+",
+                "a": {
+                    "k": "call",
+                    "f": owner + ".rec:int(q.Calls)",
+                    "args": [_this(), {"k": "name", "v": "o"}],
+                },
+                "b": {
+                    "k": "call",
+                    "f": one["name"],
+                    "args": [{"k": "name", "v": "o"}, {"k": "int", "v": "1"}],
+                },
+            }
+        ),
+        ["q.Calls"],
+    )
     assert differential.this_uses(rec["body"], owner, {rec["name"]: rec, **by_name}) == set()
     # A qualified `Calls.one(by)` is exported without the receiver: still refused by name.
     dropped = _ret({"k": "call", "f": one["name"], "args": [{"k": "name", "v": "by"}]})
     uses = differential.this_uses(dropped, owner, by_name)
     assert differential.singleton_encoding("class", uses) == (
         "calls a member of its own class through a qualified name; the export drops that "
-        "receiver argument")
-    assert differential.singleton_encoding("object", differential.this_uses(
-        _ret(call_one), owner, {})) == "calls a member of its own class that the export does not include"
+        "receiver argument"
+    )
+    assert (
+        differential.singleton_encoding("object", differential.this_uses(_ret(call_one), owner, {}))
+        == "calls a member of its own class that the export does not include"
+    )
 
 
 def _joern():
@@ -311,8 +399,14 @@ def _joern():
 
 
 def _run(args, cwd, timeout=900, env=None):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout, env=env)
+    r = subprocess.run(
+        [str(a) for a in args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -333,9 +427,20 @@ def exported(tmp_path):
     (src / "p").mkdir(parents=True)
     (src / "p" / "Fix.kt").write_text(SOURCE)
     _run([joern / "joern-parse", src, "--output", tmp_path / "cpg.bin"], tmp_path)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp_path / "cpg.bin"),
-          "--param", "out=%s" % (tmp_path / "ast.json"), "--param", "dataModel=lp64"], tmp_path)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp_path / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp_path / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+    )
     return tmp_path
 
 
@@ -356,42 +461,79 @@ def _oracle(tmp, name, ast, src, module="DiffKotlinReceivers"):
     env.pop("AUTOFORM_JAVA_CLASSPATH", None)
     work = tmp / ("run-" + name)
     work.mkdir()
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/differential.py"), str(ast), str(src),
-                        module, "3", "--language", "kotlin", "--no-cache"],
-                       capture_output=True, text=True, cwd=work, env=env, timeout=1800)
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/differential.py"),
+            str(ast),
+            str(src),
+            module,
+            "3",
+            "--language",
+            "kotlin",
+            "--no-cache",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=work,
+        env=env,
+        timeout=1800,
+    )
     report = json.loads((work / "conformance.json").read_text())
     return r, report
 
 
 # Built by the driver AND compared by Lean. `Mode.flip`/`Mode.isOn` compare `this` with
 # `fnref "p.Mode$ON"`; `Registry.me` with `fnref "p.Registry"`.
-AGREE = {"p.Registry.bump:int(int)", "p.Registry.label:java.lang.String(java.lang.String)",
-         "p.Registry.me:boolean()", "p.Box$Companion.twice:int(int)", "p.Box$Companion.count:int()",
-         "p.Color.tag:java.lang.String(boolean)", "p.Color.named:java.lang.String()",
-         "p.Color.same:boolean(p.Color)", "p.Color$Companion.first:p.Color()",
-         "p.Mode.isOn:boolean()", "p.Mode.flip:p.Mode()", "p.Mode.isOnArg:boolean(p.Mode)",
-         "p.Counter.inc:int(int)", "p.Counter.reset:void()"}
+AGREE = {
+    "p.Registry.bump:int(int)",
+    "p.Registry.label:java.lang.String(java.lang.String)",
+    "p.Registry.me:boolean()",
+    "p.Box$Companion.twice:int(int)",
+    "p.Box$Companion.count:int()",
+    "p.Color.tag:java.lang.String(boolean)",
+    "p.Color.named:java.lang.String()",
+    "p.Color.same:boolean(p.Color)",
+    "p.Color$Companion.first:p.Color()",
+    "p.Mode.isOn:boolean()",
+    "p.Mode.flip:p.Mode()",
+    "p.Mode.isOnArg:boolean(p.Mode)",
+    "p.Counter.inc:int(int)",
+    "p.Counter.reset:void()",
+}
 
 
 def test_kotlin_members_agree_and_a_wrong_companion_write_diverges(exported, module):
     tmp = exported
     target = GENERATED / "DiffKotlinReceivers.lean"
     module.append(target)
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", target,
-          "DiffKotlinReceivers"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "ast.json",
+            target,
+            "DiffKotlinReceivers",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "honest", tmp / "ast.json", tmp / "src")
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-2000:], report.get("status"))
     assert report["measurement_basis"] == "jvm-kotlin-receivers-v4"
     assert report["divergences"] == 0, report["divergence_detail"]
     agreed = {c["name"] for c in report["runtime_cases"] if c["comparison"] == "agree"}
-    assert AGREE <= agreed, (AGREE - agreed, report["backend_skipped"], report["inconclusive_detail"])
+    assert AGREE <= agreed, (
+        AGREE - agreed,
+        report["backend_skipped"],
+        report["inconclusive_detail"],
+    )
 
     # A deliberately wrong model: the companion's `count` adds 2 where the source adds 1.
     # The written static (`made`) is compared as receiver state, and the result differs.
     text = target.read_text()
     count = text.index('name := "p.Box$Companion.count:int()"')
-    lit = text.index('(.int 1)', count)
-    target.write_text(text[:lit] + '(.int 2)' + text[lit + len('(.int 1)'):])
+    lit = text.index("(.int 1)", count)
+    target.write_text(text[:lit] + "(.int 2)" + text[lit + len("(.int 1)") :])
     r, report = _oracle(tmp, "wrong", tmp / "ast.json", tmp / "src")
     diverged = {d["function"] for d in report["divergence_detail"]}
     assert diverged == {"p.Box$Companion.count:int()"}, (diverged, r.stdout[-3000:])
@@ -409,14 +551,27 @@ def test_an_implicit_receiver_call_exports_as_the_explicit_this_call(exported, m
     shutil.copytree(SIBLINGS, src)
     joern = _joern()
     _run([joern / "joern-parse", src, "--output", tmp / "cpg.bin"], tmp)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp / "cpg.bin"),
-          "--param", "out=%s" % (tmp / "ast.json"), "--param", "dataModel=lp64"], tmp)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp,
+    )
     funcs = {f["name"]: f for f in json.loads((tmp / "ast.json").read_text())}
-    pairs = [("s.Calls", "int(int)", "s.Calls.one:int(int)"),
-             ("s.Counter", "int(int)", "s.Counter.inc:int(int)"),
-             ("s.Counter$Companion", "int(int)", "s.Counter$Companion.twice:int(int)"),
-             ("s.Mode", "boolean()", "s.Mode.isOn:boolean()")]
+    pairs = [
+        ("s.Calls", "int(int)", "s.Calls.one:int(int)"),
+        ("s.Counter", "int(int)", "s.Counter.inc:int(int)"),
+        ("s.Counter$Companion", "int(int)", "s.Counter$Companion.twice:int(int)"),
+        ("s.Mode", "boolean()", "s.Mode.isOn:boolean()"),
+    ]
     for owner, sig, callee in pairs:
         implicit = funcs["%s.implicit:%s" % (owner, sig)]
         explicit = funcs["%s.explicit:%s" % (owner, sig)]
@@ -439,8 +594,16 @@ def test_an_implicit_receiver_call_exports_as_the_explicit_this_call(exported, m
 
     target = GENERATED / "DiffKotlinSiblings.lean"
     module.append(target)
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", target,
-          "DiffKotlinSiblings"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "ast.json",
+            target,
+            "DiffKotlinSiblings",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "siblings", tmp / "ast.json", src, "DiffKotlinSiblings")
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-2000:], report.get("status"))
     assert report["divergences"] == 0, report["divergence_detail"]

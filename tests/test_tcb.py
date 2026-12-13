@@ -4,6 +4,7 @@ These tests keep the document honest in the one way a test can: every repository
 cites exists, every `path:line` citation points inside the file, every path the size
 script counts is named in the document, and the size script's totals add up.
 """
+
 from __future__ import annotations
 
 import json
@@ -19,11 +20,20 @@ DOC = os.path.join(ROOT, "docs", "trusted-base.md")
 SCRIPT = os.path.join(ROOT, "scripts", "tcb_size.py")
 
 # A backticked token that names a repository file, optionally with `:line` or `:a-b`.
-CITE = re.compile(r"`((?:[\w.\-]+/)*[\w.\-]+\.(?:py|lean|scala|sc|md|json|sh|yml|toml|tmpl))"
-                  r"(?::(\d+)(?:-(\d+))?)?`")
+CITE = re.compile(
+    r"`((?:[\w.\-]+/)*[\w.\-]+\.(?:py|lean|scala|sc|md|json|sh|yml|toml|tmpl))"
+    r"(?::(\d+)(?:-(\d+))?)?`"
+)
 # Reports the pipeline writes; named in the document but not tracked files.
-GENERATED = {"audit.json", "conformance.json", "mutation.json", "specs.json",
-             "core-oracle.json", "guarantee.json", "export.log"}
+GENERATED = {
+    "audit.json",
+    "conformance.json",
+    "mutation.json",
+    "specs.json",
+    "core-oracle.json",
+    "guarantee.json",
+    "export.log",
+}
 # Pin files have no extension.
 BARE = ("joern-version", "joern-sha512", "lean-toolchain", "lake-manifest.json")
 
@@ -35,6 +45,7 @@ def _doc():
 
 def _tcb():
     import importlib.util
+
     spec = importlib.util.spec_from_file_location("af_tcb_size", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -76,15 +87,30 @@ def test_every_counted_path_is_named_in_the_document_and_exists():
         for rel in comp["paths"]:
             assert os.path.exists(os.path.join(ROOT, rel)), rel
             assert f"`{rel}`" in doc or f"`{rel.rstrip('/')}/`" in doc, (
-                f"{rel} is counted by tcb_size.py but not named in docs/trusted-base.md")
+                f"{rel} is counted by tcb_size.py but not named in docs/trusted-base.md"
+            )
 
 
 def test_every_script_or_source_the_named_components_rely_on_is_listed():
     """The components the task names must each be a row."""
     ids = {c["id"] for c in _tcb().COMPONENTS}
-    for want in ("lean-kernel", "core-semantics", "renderer", "exporter", "source-compiler",
-                 "python-sidecar", "joern", "differential-oracle", "runtimes", "sandbox",
-                 "synth-specs", "mutate", "audit", "guarantee", "sacm"):
+    for want in (
+        "lean-kernel",
+        "core-semantics",
+        "renderer",
+        "exporter",
+        "source-compiler",
+        "python-sidecar",
+        "joern",
+        "differential-oracle",
+        "runtimes",
+        "sandbox",
+        "synth-specs",
+        "mutate",
+        "audit",
+        "guarantee",
+        "sacm",
+    ):
         assert want in ids, want
 
 
@@ -135,7 +161,9 @@ def test_the_script_runs_and_prints_the_total():
 
 
 def test_json_output_agrees_with_the_table():
-    out = subprocess.run([sys.executable, SCRIPT, "--json"], capture_output=True, text=True, cwd="/")
+    out = subprocess.run(
+        [sys.executable, SCRIPT, "--json"], capture_output=True, text=True, cwd="/"
+    )
     assert out.returncode == 0, out.stderr
     data = json.loads(out.stdout)
     rows, total = _tcb().measure(ROOT)

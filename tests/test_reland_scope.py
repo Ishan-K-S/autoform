@@ -1,4 +1,5 @@
 """A corpus re-land may validate its own evidence without refreshing other pins."""
+
 import hashlib
 import importlib.util
 import json
@@ -44,7 +45,10 @@ def provenance_tree(root):
 def check_provenance(root, *args):
     return subprocess.run(
         [sys.executable, ROOT / "scripts/check_provenance.py", "--root", root, *args],
-        text=True, capture_output=True, timeout=30)
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
 
 
 def test_targeted_provenance_preserves_global_failure(tmp_path):
@@ -70,7 +74,9 @@ def test_unknown_provenance_selection_fails(tmp_path, name):
 
 @pytest.fixture
 def specs_checker(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("reland_specs_check", ROOT / "scripts/check_specs_fresh.py")
+    spec = importlib.util.spec_from_file_location(
+        "reland_specs_check", ROOT / "scripts/check_specs_fresh.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "ROOT", str(tmp_path))
@@ -94,7 +100,9 @@ def test_record_only_regenerated_corpus(specs_checker, monkeypatch, capsys):
     assert module.main() == 0
     after = json.loads(manifest.read_text())
     assert after["specs"]["SpecsGen/Stale"] == before["specs"]["SpecsGen/Stale"]
-    assert after["specs"]["SpecsGen/Fresh"]["corpus_ast_sha256"] == digest(manifest.parent / "ast-Fresh.json")
+    assert after["specs"]["SpecsGen/Fresh"]["corpus_ast_sha256"] == digest(
+        manifest.parent / "ast-Fresh.json"
+    )
     assert "Other specification pins are unchanged and unchecked" in capsys.readouterr().out
     monkeypatch.setattr(sys, "argv", ["check"])
     assert module.main() == 1
@@ -114,7 +122,9 @@ def test_one_present_selection_cannot_hide_an_absent_one(specs_checker, monkeypa
     module, manifest = specs_checker
     before = manifest.read_bytes()
     (manifest.parent / "Autoform/SpecsGen/Stale.lean").unlink()
-    monkeypatch.setattr(sys, "argv", ["check", "--record", "--corpus", "Fresh", "--corpus", "Stale"])
+    monkeypatch.setattr(
+        sys, "argv", ["check", "--record", "--corpus", "Fresh", "--corpus", "Stale"]
+    )
     assert module.main() == 2
     assert manifest.read_bytes() == before
 
@@ -124,7 +134,9 @@ def test_missing_selected_ast_cannot_refresh_any_pins(specs_checker, monkeypatch
     before = manifest.read_bytes()
     (manifest.parent / "ast-Stale.json").unlink()
     monkeypatch.setattr(module, "git_tracked", lambda _: False)
-    monkeypatch.setattr(sys, "argv", ["check", "--record", "--corpus", "Fresh", "--corpus", "Stale"])
+    monkeypatch.setattr(
+        sys, "argv", ["check", "--record", "--corpus", "Fresh", "--corpus", "Stale"]
+    )
     assert module.main() == 2
     assert manifest.read_bytes() == before
 

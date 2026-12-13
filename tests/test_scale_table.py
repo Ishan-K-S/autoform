@@ -15,6 +15,7 @@ was pinned. Two things must therefore hold of the generator, and this file holds
 A corpus whose ledger is absent prints the words "ledger not on disk", not a number.
 Nothing here runs Lean or any pipeline stage.
 """
+
 from __future__ import annotations
 
 import json
@@ -38,18 +39,34 @@ def check_docs():
 
 
 HOLDS = {  # cachetools-shaped: 90 % hole-free, 70 % core -> the bar holds
-    "module": "Cachetools", "functions": 100, "holeFree": 90, "verifiableCore": 70,
-    "closedByTranslation": 70, "closedByContract": 3, "holes": 12, "nodes": 1000,
+    "module": "Cachetools",
+    "functions": 100,
+    "holeFree": 90,
+    "verifiableCore": 70,
+    "closedByTranslation": 70,
+    "closedByContract": 3,
+    "holes": 12,
+    "nodes": 1000,
     "dynamicHoleRisk": 40,
-    "holesByLabel": [{"label": "op:starredUnpack", "count": 7},
-                     {"label": "control:TRY-finally-escaping", "count": 5}],
+    "holesByLabel": [
+        {"label": "op:starredUnpack", "count": 7},
+        {"label": "control:TRY-finally-escaping", "count": 5},
+    ],
 }
 MISSES = {  # requests-shaped: 80 % hole-free, 45 % core -> misses both legs
-    "module": "Requests", "functions": 200, "holeFree": 160, "verifiableCore": 90,
-    "closedByTranslation": 90, "closedByContract": 1, "holes": 50, "nodes": 5000,
+    "module": "Requests",
+    "functions": 200,
+    "holeFree": 160,
+    "verifiableCore": 90,
+    "closedByTranslation": 90,
+    "closedByContract": 1,
+    "holes": 50,
+    "nodes": 5000,
     "dynamicHoleRisk": 300,
-    "holesByLabel": [{"label": "control:TRY-handler-type", "count": 13},
-                     {"label": "op:raise-cause", "count": 9}],
+    "holesByLabel": [
+        {"label": "control:TRY-handler-type", "count": 13},
+        {"label": "op:raise-cause", "count": 9},
+    ],
 }
 
 
@@ -60,15 +77,19 @@ def _repo(tmp_path, with_provenance=True):
     json.dump(MISSES, open(os.path.join(d, "ledger-Requests.json"), "w"))
     if with_provenance:
         os.makedirs(os.path.join(d, "provenance"))
-        json.dump({"command": "scripts/reland_corpus.sh /tmp/c/requests-2.32.5-sdist Requests"},
-                  open(os.path.join(d, "provenance", "ast-Requests.json.prov.json"), "w"))
+        json.dump(
+            {"command": "scripts/reland_corpus.sh /tmp/c/requests-2.32.5-sdist Requests"},
+            open(os.path.join(d, "provenance", "ast-Requests.json.prov.json"), "w"),
+        )
     return d
 
 
-EXPECTED_HOLDS = ("| `cachetools` (published) | 100 | 90 (90%) | 70 (70%) | 3 | 12 | holds |")
-EXPECTED_MISSES = ("| `requests` 2.32.5 | 200 | 160 (80%) | 90 (45%) | 1 | 50 | "
-                   "misses: hole-free 80% < 85%; core 45% < 60%; "
-                   "top hole `control:TRY-handler-type` 13 |")
+EXPECTED_HOLDS = "| `cachetools` (published) | 100 | 90 (90%) | 70 (70%) | 3 | 12 | holds |"
+EXPECTED_MISSES = (
+    "| `requests` 2.32.5 | 200 | 160 (80%) | 90 (45%) | 1 | 50 | "
+    "misses: hole-free 80% < 85%; core 45% < 60%; "
+    "top hole `control:TRY-handler-type` 13 |"
+)
 
 
 class TestRows:
@@ -94,10 +115,20 @@ class TestRows:
             assert not re.search(r"\|\s*\d+\s*\|", l), f"an absent ledger produced a figure: {l}"
 
     def test_rows_follow_the_goal_order(self, st, tmp_path):
-        names = [l.split("|")[1].strip().split(" ")[0]
-                 for l in st.render(_repo(tmp_path)).splitlines()[2:]]
-        assert names == ["`cachetools`", "`sqlparse`", "`requests`", "`flask`", "`jinja2`",
-                         "`click`", "`rich`", "`django/`"]
+        names = [
+            l.split("|")[1].strip().split(" ")[0]
+            for l in st.render(_repo(tmp_path)).splitlines()[2:]
+        ]
+        assert names == [
+            "`cachetools`",
+            "`sqlparse`",
+            "`requests`",
+            "`flask`",
+            "`jinja2`",
+            "`click`",
+            "`rich`",
+            "`django/`",
+        ]
 
     def test_version_comes_from_provenance_or_is_omitted(self, st, tmp_path):
         out = st.render(_repo(tmp_path, with_provenance=False))
@@ -116,14 +147,16 @@ class TestBar:
     def test_holds_only_when_both_legs_hold(self, st):
         assert st.bar_verdict(HOLDS) == "holds"
         assert st.bar_verdict(dict(HOLDS, holeFree=84)).startswith("misses: hole-free 84% < 85%")
-        assert st.bar_verdict(dict(HOLDS, closedByTranslation=59, verifiableCore=59)) \
-            .startswith("misses: core 59% < 60%")
+        assert st.bar_verdict(dict(HOLDS, closedByTranslation=59, verifiableCore=59)).startswith(
+            "misses: core 59% < 60%"
+        )
 
     def test_bar_uses_exact_fractions_not_floored_percent(self, st):
         # 85/100 is exactly the bar; 169/200 = 84.5 % floors to 84 and must miss.
         assert st.bar_verdict(dict(HOLDS, holeFree=85)) == "holds"
-        assert st.bar_verdict(dict(MISSES, holeFree=169, closedByTranslation=120,
-                                   verifiableCore=120)).startswith("misses: hole-free 84%")
+        assert st.bar_verdict(
+            dict(MISSES, holeFree=169, closedByTranslation=120, verifiableCore=120)
+        ).startswith("misses: hole-free 84%")
 
     def test_a_miss_names_the_top_hole_label_and_count(self, st):
         v = st.bar_verdict(MISSES)
@@ -140,8 +173,9 @@ class TestBar:
         assert st.row("x", old) == "| x | 100 | 90 (90%) | 70 (70%) | 3 | 12 | holds |"
 
     def test_an_empty_population_misses_without_dividing_by_zero(self, st):
-        assert st.bar_verdict({"functions": 0, "holeFree": 0, "closedByTranslation": 0}) \
-            .startswith("misses: hole-free 0% < 85%; core 0% < 60%")
+        assert st.bar_verdict({"functions": 0, "holeFree": 0, "closedByTranslation": 0}).startswith(
+            "misses: hole-free 0% < 85%; core 0% < 60%"
+        )
 
 
 class TestCheckDocsShape:
@@ -149,10 +183,14 @@ class TestCheckDocsShape:
     silently stop being checked (the failure check_docs itself warns about)."""
 
     def _scale_md_patterns(self, check_docs):
-        rows = [(rx, art, key) for doc, rx, art, key, _ in check_docs.CHECKS
-                if doc == "docs/scale.md"]
-        rows += [(rx, art, derive) for doc, rx, art, derive, _ in check_docs.OPTIONAL
-                 if doc == "docs/scale.md"]
+        rows = [
+            (rx, art, key) for doc, rx, art, key, _ in check_docs.CHECKS if doc == "docs/scale.md"
+        ]
+        rows += [
+            (rx, art, derive)
+            for doc, rx, art, derive, _ in check_docs.OPTIONAL
+            if doc == "docs/scale.md"
+        ]
         assert rows, "check_docs no longer pins docs/scale.md at all"
         return rows
 

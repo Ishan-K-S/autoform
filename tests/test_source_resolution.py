@@ -7,6 +7,7 @@ compared nothing, which is the failure mode this whole suite exists to make loud
 
 `differential.py` is owned by another workstream; nothing here modifies it.
 """
+
 from __future__ import annotations
 
 import io
@@ -19,9 +20,11 @@ import pytest
 @pytest.fixture
 def R(differential):
     if not hasattr(differential, "resolve_src_root"):
-        pytest.fail("scripts/differential.py no longer exports resolve_src_root; "
-                    "re-point this test rather than deleting it — it guards the "
-                    "'0 compared cases' failure")
+        pytest.fail(
+            "scripts/differential.py no longer exports resolve_src_root; "
+            "re-point this test rather than deleting it — it guards the "
+            "'0 compared cases' failure"
+        )
     return differential.resolve_src_root
 
 
@@ -53,14 +56,13 @@ class TestResolveSrcRoot:
 
     def test_a_non_src_layout_is_found_by_scan(self, R, tmp_path):
         root = tree(str(tmp_path), "mylib/pkg/a.py", "mylib/pkg/b.py")
-        assert R(root, ["pkg/a.py", "pkg/b.py"]) == \
-            os.path.abspath(os.path.join(root, "mylib"))
+        assert R(root, ["pkg/a.py", "pkg/b.py"]) == os.path.abspath(os.path.join(root, "mylib"))
 
     def test_the_best_candidate_wins_not_the_first(self, R, tmp_path):
-        root = tree(str(tmp_path), "src/pkg/a.py",
-                    "lib/pkg/a.py", "lib/pkg/b.py", "lib/pkg/c.py")
-        assert R(root, ["pkg/a.py", "pkg/b.py", "pkg/c.py"]) == \
-            os.path.abspath(os.path.join(root, "lib"))
+        root = tree(str(tmp_path), "src/pkg/a.py", "lib/pkg/a.py", "lib/pkg/b.py", "lib/pkg/c.py")
+        assert R(root, ["pkg/a.py", "pkg/b.py", "pkg/c.py"]) == os.path.abspath(
+            os.path.join(root, "lib")
+        )
 
     def test_hidden_directories_are_not_searched(self, R, tmp_path):
         """`.git`, `.venv` and friends contain copies of everything; matching there
@@ -86,23 +88,23 @@ class TestResolveSrcRoot:
 
 class TestTestScope:
     def test_selected_component_does_not_execute_ancestor_tests(self, differential, tmp_path):
-        root = tree(str(tmp_path), 'tests/test_host.py', 'examples/component/policy.py')
-        assert differential.find_tests(os.path.join(root, 'examples/component')) == []
+        root = tree(str(tmp_path), "tests/test_host.py", "examples/component/policy.py")
+        assert differential.find_tests(os.path.join(root, "examples/component")) == []
 
     def test_repository_tests_are_found_before_import_root_correction(self, differential, tmp_path):
-        root = tree(str(tmp_path), 'src/pkg/policy.py', 'tests/test_policy.py')
-        assert differential.find_tests(root) == [os.path.join(root, 'tests')]
-        assert differential.resolve_src_root(root, ['pkg/policy.py']) == os.path.join(root, 'src')
+        root = tree(str(tmp_path), "src/pkg/policy.py", "tests/test_policy.py")
+        assert differential.find_tests(root) == [os.path.join(root, "tests")]
+        assert differential.resolve_src_root(root, ["pkg/policy.py"]) == os.path.join(root, "src")
 
     def test_component_local_tests_remain_discoverable(self, differential, tmp_path):
-        root = tree(str(tmp_path), 'component/policy.py', 'component/tests/test_policy.py')
-        component = os.path.join(root, 'component')
-        assert differential.find_tests(component) == [os.path.join(component, 'tests')]
+        root = tree(str(tmp_path), "component/policy.py", "component/tests/test_policy.py")
+        component = os.path.join(root, "component")
+        assert differential.find_tests(component) == [os.path.join(component, "tests")]
 
     def test_automatic_test_directory_cannot_symlink_outside_scope(self, differential, tmp_path):
-        root = tree(str(tmp_path), 'host/tests/test_host.py', 'component/policy.py')
-        os.symlink(os.path.join(root, 'host/tests'), os.path.join(root, 'component/tests'))
-        assert differential.find_tests(os.path.join(root, 'component')) == []
+        root = tree(str(tmp_path), "host/tests/test_host.py", "component/policy.py")
+        os.symlink(os.path.join(root, "host/tests"), os.path.join(root, "component/tests"))
+        assert differential.find_tests(os.path.join(root, "component")) == []
 
 
 class TestImportSideEffects:
@@ -116,6 +118,7 @@ class TestImportSideEffects:
 
     def test_importing_unguarded_re_execs(self, tmp_path):
         import subprocess
+
         prog = tmp_path / "imp.py"
         prog.write_text(
             "import os, sys, importlib.util as u\n"
@@ -123,16 +126,29 @@ class TestImportSideEffects:
             "s = u.spec_from_file_location('d', sys.argv[1])\n"
             "m = u.module_from_spec(s)\n"
             "s.loader.exec_module(m)\n"
-            "print('DONE', flush=True)\n")
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("PYTHONHASHSEED", "AUTOFORM_NO_REEXEC")}
-        r = subprocess.run([sys.executable, str(prog),
-                            os.path.join(os.path.dirname(os.path.dirname(
-                                os.path.abspath(__file__))), "scripts",
-                                "differential.py")],
-                           capture_output=True, text=True, env=env, timeout=300)
+            "print('DONE', flush=True)\n"
+        )
+        env = {
+            k: v for k, v in os.environ.items() if k not in ("PYTHONHASHSEED", "AUTOFORM_NO_REEXEC")
+        }
+        r = subprocess.run(
+            [
+                sys.executable,
+                str(prog),
+                os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "scripts",
+                    "differential.py",
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+        )
         assert r.stdout.count("MARK") == 2, (
-            "expected the import to re-exec the process once; got %r" % r.stdout)
+            "expected the import to re-exec the process once; got %r" % r.stdout
+        )
 
     def test_the_guard_variable_is_honoured(self, differential):
         """The fixture sets AUTOFORM_NO_REEXEC; reaching this line at all proves it
@@ -145,4 +161,5 @@ class TestZeroCasesIsLoud:
         src = open(differential.__file__).read()
         assert "none of the AST's source files resolve" in src, (
             "the 'found a test suite but resolved none of it' message is gone; a "
-            "conformance run that compares 0 cases must say why")
+            "conformance run that compares 0 cases must say why"
+        )
