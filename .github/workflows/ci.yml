@@ -249,6 +249,14 @@ jobs:
       - name: check_provenance — every tracked AST is attributed or named
         run: python3 scripts/check_provenance.py
 
+      # A Lean module nobody imports is never elaborated, and a script nobody calls, tests
+      # or lists in docs/tools.md rots unseen. Roots: Autoform, Autoform.CI, Autoform.Runtime;
+      # Generated/ and SpecsGen/ are ignored. Intentional exceptions go in
+      # scripts/wiring_allowlist.txt with a reason -- an entry that stops being an orphan
+      # fails the step, so the list cannot go stale. Exit 1 orphans, 2 nothing checked.
+      - name: check_wiring — no orphan Lean module or script
+        run: python3 scripts/check_wiring.py
+
       # THE CONFORMANCE ORACLE MUST NOT BE DARK.
       #
       # differential.py is the only check that compares the semantics to a real runtime;
