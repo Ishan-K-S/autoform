@@ -35,6 +35,7 @@ Entries live under `<repo>/.autoform-work/oracle/<Module>/`, one JSON file per f
 A reused verdict is always reported as cached, with the time it was computed; the
 summary never folds it into the count of comparisons made now.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -66,8 +67,13 @@ def file_digest(path) -> str:
 
 def tree_digest(root, pattern) -> str:
     root = Path(root)
-    return digest({str(p.relative_to(root)): file_digest(p)
-                   for p in sorted(root.rglob(pattern)) if p.is_file()})
+    return digest(
+        {
+            str(p.relative_to(root)): file_digest(p)
+            for p in sorted(root.rglob(pattern))
+            if p.is_file()
+        }
+    )
 
 
 def environment_digests(repo, runtime_version: str, semantics_fingerprints: dict) -> dict:
@@ -77,9 +83,17 @@ def environment_digests(repo, runtime_version: str, semantics_fingerprints: dict
         "schema": SCHEMA,
         "semantics": digest(semantics_fingerprints),
         "renderer": tree_digest(repo / "cartographer", "*.py"),
-        "harness": digest({p: file_digest(repo / "scripts" / p)
-                           for p in ("differential.py", "oracle_cache.py", "native_heap.py",
-                                     "generated_module.py")}),
+        "harness": digest(
+            {
+                p: file_digest(repo / "scripts" / p)
+                for p in (
+                    "differential.py",
+                    "oracle_cache.py",
+                    "native_heap.py",
+                    "generated_module.py",
+                )
+            }
+        ),
         "toolchain": file_digest(repo / "lean-toolchain"),
         "runtime": runtime_version,
     }
@@ -87,7 +101,7 @@ def environment_digests(repo, runtime_version: str, semantics_fingerprints: dict
 
 # ------------------------------------------------------------------- dependencies
 
-_PY_NAME = re.compile(r'(?P<file>.+?):<module>(?:\.(?P<qual>.+))?$')
+_PY_NAME = re.compile(r"(?P<file>.+?):<module>(?:\.(?P<qual>.+))?$")
 
 
 def _qual(name: str):
@@ -164,7 +178,7 @@ def dependencies(funcs, cases_by_name: dict) -> dict:
                 stack.append(b)
                 # `<unresolved-base>file:<module>.Cls:0` carries the name after the tag
                 if b.startswith("<unresolved-base>"):
-                    stack.append(b[len("<unresolved-base>"):].rsplit(":", 1)[0])
+                    stack.append(b[len("<unresolved-base>") :].rsplit(":", 1)[0])
                 stack.append(b.rsplit(".", 1)[-1])
         return seen
 
@@ -250,11 +264,20 @@ def rendered_chunks(paths) -> tuple:
                 current = m.group(1)
                 chunks.setdefault(current, []).append(line)
                 continue
-            if current is not None and line and not line[0].isspace() \
-                    and not line.startswith("def "):
+            if (
+                current is not None
+                and line
+                and not line[0].isspace()
+                and not line.startswith("def ")
+            ):
                 current = None
-            if current is not None and line.startswith("def ") and chunks[current][-1] \
-                    and not _DOC.match(chunks[current][-1]) and not chunks[current][-1][0].isspace():
+            if (
+                current is not None
+                and line.startswith("def ")
+                and chunks[current][-1]
+                and not _DOC.match(chunks[current][-1])
+                and not chunks[current][-1][0].isspace()
+            ):
                 current = None
             (rest if current is None else chunks[current]).append(line)
         current = None
@@ -263,12 +286,20 @@ def rendered_chunks(paths) -> tuple:
 
 # -------------------------------------------------------------------------- keys
 
+
 def case_digest(case) -> str:
     return digest(case)
 
 
-PARTS = ("function", "rendering", "dependencies", "module_bodies", "environment",
-         "runtime_source", "cases")
+PARTS = (
+    "function",
+    "rendering",
+    "dependencies",
+    "module_bodies",
+    "environment",
+    "runtime_source",
+    "cases",
+)
 
 
 def plan(funcs, cases_by_name: dict, env: dict, rendered=None, sources=None) -> dict:
@@ -292,11 +323,13 @@ def plan(funcs, cases_by_name: dict, env: dict, rendered=None, sources=None) -> 
         chunk_of, lean_context = rendered_chunks(rendered)
         # documented chunks that are not functions (generator resume bodies, module
         # objects) belong to the context: a change there can reach any function
-        lean_context = digest([lean_context] + sorted(
-            (n, d) for n, d in chunk_of.items() if n not in fn_digest))
+        lean_context = digest(
+            [lean_context] + sorted((n, d) for n, d in chunk_of.items() if n not in fn_digest)
+        )
     rendering = {n: chunk_of.get(n, "<not rendered>") for n in fn_digest}
-    context = digest([sorted((n, d) for n, d in fn_digest.items() if is_module_body(n)),
-                      lean_context])
+    context = digest(
+        [sorted((n, d) for n, d in fn_digest.items() if is_module_body(n)), lean_context]
+    )
     deps = dependencies(funcs, cases_by_name)
     file_of = {f["name"]: f.get("file") or "" for f in funcs}
 
@@ -314,15 +347,20 @@ def plan(funcs, cases_by_name: dict, env: dict, rendered=None, sources=None) -> 
         parts = {
             "function": fn_digest[n],
             "rendering": rendering[n],
-            "dependencies": digest(sorted((d, fn_digest[d], rendering[d])
-                                          for d in deps.get(n, ()))),
+            "dependencies": digest(
+                sorted((d, fn_digest[d], rendering[d]) for d in deps.get(n, ()))
+            ),
             "module_bodies": context,
             "environment": digest(env),
             "runtime_source": runtime_source(n),
             "cases": digest(sorted(case_digests)),
         }
-        out[n] = {"key": digest(parts), "parts": parts, "cases": case_digests,
-                  "dependency_count": len(deps.get(n, ()))}
+        out[n] = {
+            "key": digest(parts),
+            "parts": parts,
+            "cases": case_digests,
+            "dependency_count": len(deps.get(n, ())),
+        }
     return out
 
 
@@ -371,10 +409,16 @@ def store(root, name: str, planned: dict, verdicts: dict, *, module: str, when=N
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     when = when or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    entry = {"schema": SCHEMA, "name": name, "module": module, "key": planned["key"],
-             "parts": planned["parts"], "computed_at": when,
-             "dependency_count": planned.get("dependency_count", 0),
-             "verdicts": {d: verdicts[d] for d in planned["cases"]}}
+    entry = {
+        "schema": SCHEMA,
+        "name": name,
+        "module": module,
+        "key": planned["key"],
+        "parts": planned["parts"],
+        "computed_at": when,
+        "dependency_count": planned.get("dependency_count", 0),
+        "verdicts": {d: verdicts[d] for d in planned["cases"]},
+    }
     path = entry_path(root, name)
     tmp = path.with_suffix(".json.tmp.%d" % os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:

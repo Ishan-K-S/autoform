@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+import re
 import shutil
+from pathlib import Path
 import subprocess
 import sys
 
@@ -498,7 +499,11 @@ def test_a_report_without_behaviour_has_no_behaviour_section_or_result():
 
 def test_the_exit_code_ignores_behaviour_changes_unless_asked():
     source = (ROOT / 'scripts/pr_mode.py').read_text()
-    assert 'elif report["summary"]["refuted"] or ("behaviour-changed" in args.fail_on and changed_behaviour):' in source
+    # Compare modulo layout, so reformatting the source cannot break the pin.
+    def squash(text):
+        return re.sub(r"\s+([)\]])", r"\1", re.sub(r"([(\[])\s+", r"\1", " ".join(text.split())))
+
+    assert squash('elif report["summary"]["refuted"] or ("behaviour-changed" in args.fail_on and changed_behaviour):') in squash(source)
     # Exit 3 (no evidence) exists only under --fail-on and comes after 1 and 2.
     start = source.index('def run(')
     assert source.index('exit_code = 2\n', start) < source.index('exit_code = 1\n', start) \

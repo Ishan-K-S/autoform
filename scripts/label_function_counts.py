@@ -34,6 +34,7 @@ in place -- the same file `load_ledger()`/the notebook's own pipeline already
 produces, so the merged field survives a normal `load_ledger(...)` call with no extra
 step.
 """
+
 import json
 import deep_json
 import sys
@@ -103,7 +104,7 @@ def main(argv):
         ledger = json.load(open(merge_into))
         ledger["holesByLabelOnlyFunctionCount"] = counts
         json.dump(ledger, open(merge_into, "w"), indent=2)
-        print(f"\nmerged into {merge_into} as \"holesByLabelOnlyFunctionCount\"")
+        print(f'\nmerged into {merge_into} as "holesByLabelOnlyFunctionCount"')
 
     return 0
 

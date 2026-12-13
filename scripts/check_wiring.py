@@ -20,6 +20,7 @@ fails, with a list, when either exists.
 
 Exit 0 clean, 1 orphans found, 2 the tree has no Autoform/ directory (nothing checked).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -114,8 +115,9 @@ def script_orphans(root: Path) -> list[str]:
         return []
     corpus: list[tuple[Path, str]] = []
     for d in REF_DIRS:
-        corpus += [(p, _text(p)) for p in _files(root / d)
-                   if p.relative_to(root).as_posix() != ALLOWLIST]
+        corpus += [
+            (p, _text(p)) for p in _files(root / d) if p.relative_to(root).as_posix() != ALLOWLIST
+        ]
     corpus += [(root / f, _text(root / f)) for f in REF_FILES if (root / f).is_file()]
     tools = root / "docs" / "tools.md"
     backticked = set(re.findall(r"`([^`\n]+)`", _text(tools))) if tools.is_file() else set()
@@ -125,8 +127,14 @@ def script_orphans(root: Path) -> list[str]:
         if name in backticked:
             return True
         pat = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])")
-        imp = (re.compile(r"(?:\bimport\s+(?:[\w.]*\.)?%s\b|\bfrom\s+(?:[\w.]*\.)?%s\s+import\b"
-                          r"|\bscripts\.%s\b)" % ((re.escape(stem),) * 3)) if stem else None)
+        imp = (
+            re.compile(
+                r"(?:\bimport\s+(?:[\w.]*\.)?%s\b|\bfrom\s+(?:[\w.]*\.)?%s\s+import\b"
+                r"|\bscripts\.%s\b)" % ((re.escape(stem),) * 3)
+            )
+            if stem
+            else None
+        )
         for p, t in corpus:
             if p in own:
                 continue
@@ -142,7 +150,8 @@ def script_orphans(root: Path) -> list[str]:
             members = [p for p in _files(entry)]
             own = set(members)
             ok = referenced(entry.name, None, own) or any(
-                referenced(p.name, p.stem if p.suffix == ".py" else None, own) for p in members)
+                referenced(p.name, p.stem if p.suffix == ".py" else None, own) for p in members
+            )
         else:
             ok = referenced(entry.name, entry.stem if entry.suffix == ".py" else None, {entry})
         if not ok:
@@ -154,8 +163,11 @@ def read_allowlist(root: Path) -> list[str]:
     p = root / ALLOWLIST
     if not p.is_file():
         return []
-    return [ln.split("#", 1)[0].strip() for ln in p.read_text().splitlines()
-            if ln.split("#", 1)[0].strip()]
+    return [
+        ln.split("#", 1)[0].strip()
+        for ln in p.read_text().splitlines()
+        if ln.split("#", 1)[0].strip()
+    ]
 
 
 def main(argv=None) -> int:
@@ -170,9 +182,11 @@ def main(argv=None) -> int:
     stale = sorted(allow - set(lean) - set(scripts))
     lean = [m for m in lean if m not in allow]
     scripts = [s for s in scripts if s not in allow]
-    for title, items in (("Lean modules imported by nothing", lean),
-                         ("scripts/ entries neither referenced nor listed in docs/tools.md", scripts),
-                         (f"stale {ALLOWLIST} entries (not orphans any more)", stale)):
+    for title, items in (
+        ("Lean modules imported by nothing", lean),
+        ("scripts/ entries neither referenced nor listed in docs/tools.md", scripts),
+        (f"stale {ALLOWLIST} entries (not orphans any more)", stale),
+    ):
         if items:
             print(f"{title}:")
             for i in items:

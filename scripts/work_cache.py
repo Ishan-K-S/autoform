@@ -18,6 +18,7 @@ emitted text will be identical; the proof itself is re-verified by `lake build`,
 a no-op exactly when nothing it depends on changed. Set `AUTOFORM_NO_CACHE=1` to bypass
 the cache entirely (every stage then runs as if the directory were empty).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -71,15 +72,23 @@ def tree_digest(directory, suffixes=(".py",)) -> str:
         return sha256_text("missing:" + str(directory))
     for path in sorted(directory.rglob("*")):
         if path.is_file() and path.suffix in suffixes and "__pycache__" not in path.parts:
-            h.update(("%s\0%s\n" % (path.relative_to(directory).as_posix(),
-                                     sha256_file(path))).encode())
+            h.update(
+                ("%s\0%s\n" % (path.relative_to(directory).as_posix(), sha256_file(path))).encode()
+            )
     return h.hexdigest()
 
 
-def lean_sources_digest(exclude_prefixes=("Autoform/SpecsGen/", "Autoform/Specs/",
-                                          "Autoform/Generated/", "Autoform/NL/",
-                                          "Autoform/NLModel/", "Autoform/Security/"),
-                        include=("Autoform/SpecsGen/Basis.lean",)) -> str:
+def lean_sources_digest(
+    exclude_prefixes=(
+        "Autoform/SpecsGen/",
+        "Autoform/Specs/",
+        "Autoform/Generated/",
+        "Autoform/NL/",
+        "Autoform/NLModel/",
+        "Autoform/Security/",
+    ),
+    include=("Autoform/SpecsGen/Basis.lean",),
+) -> str:
     """Digest of the Lean sources a specification proof can depend on, other than the
     rendered model (digested separately) and other specification modules (irrelevant)."""
     h = hashlib.sha256()
@@ -174,4 +183,9 @@ class Store:
         if not self.enabled:
             return "%s: cache disabled (AUTOFORM_NO_CACHE)" % self.kind
         return "%s: %d hit(s), %d miss(es), %d written under %s" % (
-            self.kind, self.hits, self.misses, self.writes, self.root)
+            self.kind,
+            self.hits,
+            self.misses,
+            self.writes,
+            self.root,
+        )

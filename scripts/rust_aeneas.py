@@ -35,6 +35,7 @@ Env: AENEAS_HOME = directory holding `aeneas`, `charon`, `charon-driver`, `rust-
 Exit: 0 completed, no divergence (with --assure: and no hole, inconclusive or unproved case);
       1 divergence (with --assure: any gap); 2 a tool or prerequisite is missing, or a stage failed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -78,6 +79,7 @@ class RustPathError(Exception):
 
 # --------------------------------------------------------------------------- tools
 
+
 def tool(name, env=None):
     env = os.environ if env is None else env
     home = env.get("AENEAS_HOME")
@@ -101,8 +103,10 @@ def pinned_rust_toolchain(env=None, pins=None):
 def toolchain_present(toolchain, env=None):
     """rustc AND cargo resolve `+toolchain`. A rustc or cargo not managed by rustup (a distro or
     Homebrew build) ignores or rejects `+toolchain`: that is not the pinned toolchain."""
-    rc, cargo = run(["rustc", "+" + toolchain, "-V"], env=env, timeout=120), \
-        run(["cargo", "+" + toolchain, "-V"], env=env, timeout=120)
+    rc, cargo = (
+        run(["rustc", "+" + toolchain, "-V"], env=env, timeout=120),
+        run(["cargo", "+" + toolchain, "-V"], env=env, timeout=120),
+    )
     if rc.returncode or cargo.returncode or not (rc.stdout or "").startswith("rustc "):
         return False
     return "nightly" in rc.stdout or not toolchain.startswith("nightly")
@@ -131,6 +135,7 @@ def first_line(text):
 
 # --------------------------------------------------------------------------- public API (rustdoc)
 
+
 def public_functions(doc):
     """Every public function of the crate, from rustdoc JSON, in a stable order.
 
@@ -148,9 +153,18 @@ def public_functions(doc):
     def add(fid, item, kind, **extra):
         seen.add(str(fid))
         f = item["inner"]["function"]
-        funcs.append(dict(id=str(fid), name=item["name"], kind=kind, sig=f["sig"],
-                          generics=f.get("generics") or {}, header=f.get("header") or {},
-                          span=item.get("span"), **extra))
+        funcs.append(
+            dict(
+                id=str(fid),
+                name=item["name"],
+                kind=kind,
+                sig=f["sig"],
+                generics=f.get("generics") or {},
+                header=f.get("header") or {},
+                span=item.get("span"),
+                **extra,
+            )
+        )
 
     for iid, item in index.items():
         if item.get("crate_id") != 0:
@@ -168,9 +182,15 @@ def public_functions(doc):
                 if trait is None and m.get("visibility") != "public":
                     seen.add(str(mid))
                     continue
-                add(mid, m, "trait_impl" if trait else "inherent", self_ty=im["for"],
-                    trait=trait, trait_path=path_of(trait["id"]) if trait else None,
-                    impl_generics=im.get("generics") or {})
+                add(
+                    mid,
+                    m,
+                    "trait_impl" if trait else "inherent",
+                    self_ty=im["for"],
+                    trait=trait,
+                    trait_path=path_of(trait["id"]) if trait else None,
+                    impl_generics=im.get("generics") or {},
+                )
         elif "trait" in inner:
             tpath = path_of(iid) or [crate, item["name"]]
             for mid in inner["trait"].get("items", []):
@@ -210,7 +230,11 @@ def render_rust_type(t, doc, self_ty=None):
         return "[%s]" % render_rust_type(t["slice"], doc, self_ty)
     if "borrowed_ref" in t:
         r = t["borrowed_ref"]
-        return "&" + ("mut " if r.get("is_mutable") else "") + render_rust_type(r["type"], doc, self_ty)
+        return (
+            "&"
+            + ("mut " if r.get("is_mutable") else "")
+            + render_rust_type(r["type"], doc, self_ty)
+        )
     if "generic" in t:
         if t["generic"] == "Self" and self_ty is not None:
             return render_rust_type(self_ty, doc)
@@ -250,15 +274,27 @@ def display_name(f, doc):
 
 # --------------------------------------------------------------------------- encodable value types
 
-INT_BITS = {"u8": 8, "u16": 16, "u32": 32, "u64": 64, "u128": 128, "usize": 64,
-            "i8": 8, "i16": 16, "i32": 32, "i64": 64, "i128": 128, "isize": 64}
+INT_BITS = {
+    "u8": 8,
+    "u16": 16,
+    "u32": 32,
+    "u64": 64,
+    "u128": 128,
+    "usize": 64,
+    "i8": 8,
+    "i16": 16,
+    "i32": 32,
+    "i64": 64,
+    "i128": 128,
+    "isize": 64,
+}
 MAX_ARRAY = 16
 HOST_BITS = struct.calcsize("P") * 8
 
 
 def int_range(t):
     b = INT_BITS[t]
-    return (0, 2 ** b - 1) if t[0] == "u" else (-2 ** (b - 1), 2 ** (b - 1) - 1)
+    return (0, 2**b - 1) if t[0] == "u" else (-(2 ** (b - 1)), 2 ** (b - 1) - 1)
 
 
 class Unencodable(Exception):
@@ -279,7 +315,9 @@ def encode_type(t, self_ty=None, position="arg"):
         p = t["primitive"]
         if p in INT_BITS:
             if p in ("usize", "isize") and HOST_BITS != 64:
-                raise Unencodable("%s on a %d-bit host (the oracle assumes 64-bit)" % (p, HOST_BITS))
+                raise Unencodable(
+                    "%s on a %d-bit host (the oracle assumes 64-bit)" % (p, HOST_BITS)
+                )
             return ("int", p)
         if p == "bool":
             return ("bool",)
@@ -299,7 +337,9 @@ def encode_type(t, self_ty=None, position="arg"):
     if "array" in t:
         n = t["array"]["len"]
         if not re.fullmatch(r"\d+", str(n)) or not 1 <= int(n) <= MAX_ARRAY:
-            raise Unencodable("array length %s (only literal lengths 1..%d are encoded)" % (n, MAX_ARRAY))
+            raise Unencodable(
+                "array length %s (only literal lengths 1..%d are encoded)" % (n, MAX_ARRAY)
+            )
         elem = encode_type(t["array"]["type"], self_ty, "inner")
         if elem[0] not in ("int", "bool"):
             raise Unencodable("array of non-scalar elements")
@@ -307,15 +347,19 @@ def encode_type(t, self_ty=None, position="arg"):
     if "borrowed_ref" in t:
         r = t["borrowed_ref"]
         if r.get("is_mutable"):
-            raise Unencodable("mutable reference (&mut): Aeneas returns the updated value; "
-                              "the harness does not compare it")
+            raise Unencodable(
+                "mutable reference (&mut): Aeneas returns the updated value; "
+                "the harness does not compare it"
+            )
         if position != "arg":
             raise Unencodable("reference in a return or nested position")
         return ("ref", encode_type(r["type"], self_ty, "inner"))
     if "generic" in t:
         if t["generic"] == "Self" and self_ty is not None:
             return encode_type(self_ty, None, position)
-        raise Unencodable("generic type parameter %s: no monomorphic instance is chosen" % t["generic"])
+        raise Unencodable(
+            "generic type parameter %s: no monomorphic instance is chosen" % t["generic"]
+        )
     if "slice" in t:
         raise Unencodable("slice type: not encoded")
     if "raw_pointer" in t:
@@ -350,7 +394,11 @@ def lean_lit(ty, v):
             # `n#usize` must prove n <= the PLATFORM-INDEPENDENT bound (2^32-1), so a 64-bit
             # value cannot be written that way. The bit-vector is exact on the 64-bit host the
             # oracle requires (HOST_BITS); the kernel cannot reduce numBits either way.
-            return "({ bv := BitVec.%s _ (%d) } : %s)" % ("ofNat" if ty[1] == "usize" else "ofInt", v, lean_type(ty))
+            return "({ bv := BitVec.%s _ (%d) } : %s)" % (
+                "ofNat" if ty[1] == "usize" else "ofInt",
+                v,
+                lean_type(ty),
+            )
         return "((%d)#%s)" % (v, ty[1])
     if k == "bool":
         return "true" if v else "false"
@@ -359,7 +407,10 @@ def lean_lit(ty, v):
     if k == "tuple":
         return "(" + ", ".join(lean_lit(t, x) for t, x in zip(ty[1], v)) + ")"
     if k == "array":
-        return "(Aeneas.Std.Array.make %d#usize [%s])" % (ty[2], ", ".join(lean_lit(ty[1], x) for x in v))
+        return "(Aeneas.Std.Array.make %d#usize [%s])" % (
+            ty[2],
+            ", ".join(lean_lit(ty[1], x) for x in v),
+        )
     if k == "ref":
         return lean_lit(ty[1], v)
     raise ValueError(ty)
@@ -397,7 +448,10 @@ def lean_show(ty, e):
             parts.append(lean_show(t, "(%s)" % acc))
         return '("(" ++ ' + ' ++ ", " ++ '.join(parts) + ' ++ ")")'
     if k == "array":
-        return '("[" ++ ", ".intercalate ((%s).val.map (fun x => %s)) ++ "]")' % (e, lean_show(ty[1], "x"))
+        return '("[" ++ ", ".intercalate ((%s).val.map (fun x => %s)) ++ "]")' % (
+            e,
+            lean_show(ty[1], "x"),
+        )
     raise ValueError(ty)
 
 
@@ -457,12 +511,15 @@ def boundary_values(ty):
         return boundary_values(ty[1])
     if k == "tuple":
         prod = list(itertools.product(*[boundary_values(t) for t in ty[1]]))
-        return prod if len(prod) <= 64 else prod[::max(1, len(prod) // 64)][:64]
+        return prod if len(prod) <= 64 else prod[:: max(1, len(prod) // 64)][:64]
     if k == "array":
         b = boundary_values(ty[1])
-        return [tuple([b[0]] * ty[2]), tuple([b[-1]] * ty[2]),
-                tuple(b[i % len(b)] for i in range(ty[2])),
-                tuple(b[(len(b) - 1 - i) % len(b)] for i in range(ty[2]))]
+        return [
+            tuple([b[0]] * ty[2]),
+            tuple([b[-1]] * ty[2]),
+            tuple(b[i % len(b)] for i in range(ty[2])),
+            tuple(b[(len(b) - 1 - i) % len(b)] for i in range(ty[2])),
+        ]
     raise ValueError(ty)
 
 
@@ -507,8 +564,10 @@ def cases_for(types, rng, cap=60, nrand=40):
 
 # --------------------------------------------------------------------------- Aeneas output
 
-DECL = re.compile(r"^(?:noncomputable\s+|private\s+|protected\s+)*"
-                  r"(def|axiom|opaque|structure|inductive|impl_def|abbrev|theorem|instance)\s+(\S+)")
+DECL = re.compile(
+    r"^(?:noncomputable\s+|private\s+|protected\s+)*"
+    r"(def|axiom|opaque|structure|inductive|impl_def|abbrev|theorem|instance)\s+(\S+)"
+)
 
 
 def split_path(path):
@@ -548,7 +607,7 @@ def header_path(doc_first_line):
         k += 1
     if depth:
         return None, None
-    return s[j + 1:k], s[k + 1:].strip().strip(":").strip()
+    return s[j + 1 : k], s[k + 1 :].strip().strip(":").strip()
 
 
 def parse_aeneas(text):
@@ -572,7 +631,9 @@ def parse_aeneas(text):
             doc.append(lines[i])
         i += 1
         block = []
-        while i < len(lines) and not lines[i].startswith("/--") and not re.match(r"^end\s", lines[i]):
+        while (
+            i < len(lines) and not lines[i].startswith("/--") and not re.match(r"^end\s", lines[i])
+        ):
             block.append(lines[i])
             i += 1
         decl = None
@@ -587,11 +648,21 @@ def parse_aeneas(text):
         attrs = " ".join(block[:j])
         body = "\n".join(block[j:])
         path, suffix = header_path(doc[0])
-        decls.append(dict(path=path, suffix=suffix or "", lean=name, keyword=keyword,
-                          attrs=attrs, body=body, line=start + 1, end=i,
-                          partial_fixpoint=any(b.strip() == "partial_fixpoint" for b in block),
-                          sorry=bool(re.search(r"\bsorry\b", body)),
-                          reducible=bool(re.search(r"@\[[^\]]*\breducible\b", attrs))))
+        decls.append(
+            dict(
+                path=path,
+                suffix=suffix or "",
+                lean=name,
+                keyword=keyword,
+                attrs=attrs,
+                body=body,
+                line=start + 1,
+                end=i,
+                partial_fixpoint=any(b.strip() == "partial_fixpoint" for b in block),
+                sorry=bool(re.search(r"\bsorry\b", body)),
+                reducible=bool(re.search(r"@\[[^\]]*\breducible\b", attrs)),
+            )
+        )
     return ns, decls
 
 
@@ -636,8 +707,13 @@ def rust_key(f, doc):
 
 def map_functions(funcs, decls, doc):
     """Rust public function id -> (the Aeneas declaration modelling it | None, reason)."""
-    main = [d for d in decls if d["path"] and not d["suffix"].startswith("loop")
-            and d["keyword"] in ("def", "axiom", "opaque", "abbrev")]
+    main = [
+        d
+        for d in decls
+        if d["path"]
+        and not d["suffix"].startswith("loop")
+        and d["keyword"] in ("def", "axiom", "opaque", "abbrev")
+    ]
     by_key = {}
     for d in main:
         by_key.setdefault(aeneas_key(d["path"]), []).append(d)
@@ -648,20 +724,30 @@ def map_functions(funcs, decls, doc):
         if not cands and key[0] in ("timpl", "inh"):
             # Aeneas spells the Self type in full (`NonZero<u8, NonZeroU8Inner>` for the
             # alias `NonZeroU8`): accept a UNIQUE prefix match, never a guess between two.
-            cands = [d for k, ds in by_key.items() for d in ds
-                     if k[0] == key[0] and k[-1] == key[-1] and k[1:-2] == key[1:-2]
-                     and k[-2].startswith(key[-2])]
+            cands = [
+                d
+                for k, ds in by_key.items()
+                for d in ds
+                if k[0] == key[0]
+                and k[-1] == key[-1]
+                and k[1:-2] == key[1:-2]
+                and k[-2].startswith(key[-2])
+            ]
         if len(cands) == 1:
             out[f["id"]] = (cands[0], None)
         elif not cands:
             out[f["id"]] = (None, "no Aeneas definition matches %s" % (key,))
         else:
-            out[f["id"]] = (None, "ambiguous: %d Aeneas definitions match %s"
-                                  % (len(cands), [c["lean"] for c in cands]))
+            out[f["id"]] = (
+                None,
+                "ambiguous: %d Aeneas definitions match %s"
+                % (len(cands), [c["lean"] for c in cands]),
+            )
     return out
 
 
 # --------------------------------------------------------------------------- tool logs
+
 
 def clean_log(text):
     return ANSI.sub("", (text or "").replace("\r", "\n"))
@@ -684,16 +770,24 @@ def parse_aeneas_log(text):
             if line.startswith(name + ":"):
                 return line.split(":", 1)[1].strip().strip("'")
         return None
-    errors = [{"message": b["message"], "source": field(b, "Source"), "pattern": field(b, "Name pattern")}
-              for b in blocks if b["level"] == "Error"]
+
+    errors = [
+        {"message": b["message"], "source": field(b, "Source"), "pattern": field(b, "Name pattern")}
+        for b in blocks
+        if b["level"] == "Error"
+    ]
     body_errors = {}
     for b in blocks:
-        m = re.match(r"Could not translate the \w+ of (?:the )?(?:function )?'?(.+?) because of previous error",
-                     b["message"])
+        m = re.match(
+            r"Could not translate the \w+ of (?:the )?(?:function )?'?(.+?) because of previous error",
+            b["message"],
+        )
         if m:
             pattern = field(b, "Name pattern") or m.group(1).strip("'")
             source = field(b, "Source")
-            msg = next((e["message"] for e in errors if e["source"] and e["source"] == source), None)
+            msg = next(
+                (e["message"] for e in errors if e["source"] and e["source"] == source), None
+            )
             body_errors[pattern] = msg or "unspecified previous error"
     for e in errors:
         if e["pattern"] and e["pattern"] not in body_errors:
@@ -702,7 +796,10 @@ def parse_aeneas_log(text):
     if "Uncaught exception" in text:
         err = next((e["message"] for e in errors), None)
         exc = re.search(r"Uncaught exception:\s*\n\s*(\S.*)", text)
-        crash = "%s (%s)" % (err or "internal error", exc.group(1).strip() if exc else "uncaught exception")
+        crash = "%s (%s)" % (
+            err or "internal error",
+            exc.group(1).strip() if exc else "uncaught exception",
+        )
     return {"errors": errors, "body_errors": body_errors, "crash": crash}
 
 
@@ -780,18 +877,23 @@ def signature_hint(f, doc):
         parts.append("raw pointer")
     if f["header"].get("is_unsafe"):
         parts.append("unsafe")
-    if any("lifetime" not in g.get("kind", {}) for g in (f.get("generics") or {}).get("params", [])):
+    if any(
+        "lifetime" not in g.get("kind", {}) for g in (f.get("generics") or {}).get("params", [])
+    ):
         parts.append("generic")
     return " ".join(parts)
 
 
 # --------------------------------------------------------------------------- axioms / ledger
 
+
 def parse_print_axioms(text):
     """`#print axioms` output -> {decl: [axioms]} (lists may wrap over lines)."""
     out = {}
     flat = re.sub(r"\s+", " ", text or "")
-    for m in re.finditer(r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", flat):
+    for m in re.finditer(
+        r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", flat
+    ):
         out[m.group(1)] = [x.strip() for x in (m.group(2) or "").split(",") if x.strip()]
     return out
 
@@ -811,6 +913,7 @@ def callee_closure(decls):
                     seen.add(c)
                     todo.append(c)
         return seen
+
     return closure
 
 
@@ -834,9 +937,19 @@ def classify(funcs, mapping, decls, ns, axioms, alog, clog, doc, global_failure=
             rec["detail"] = global_failure
         elif d is None:
             rust_path = "::".join(f.get("path") or []) or name
-            charon_msg = next((m for item, m in clog["items"].items()
-                               if item == rust_path or item.endswith("::" + f["name"])), None)
-            rec["holes"] = ["charon:error:" + norm_message(charon_msg)] if charon_msg else ["aeneas:no-definition"]
+            charon_msg = next(
+                (
+                    m
+                    for item, m in clog["items"].items()
+                    if item == rust_path or item.endswith("::" + f["name"])
+                ),
+                None,
+            )
+            rec["holes"] = (
+                ["charon:error:" + norm_message(charon_msg)]
+                if charon_msg
+                else ["aeneas:no-definition"]
+            )
             rec["detail"] = why
         elif d.get("rejected"):
             rec["holes"] = [d["rejected"]]
@@ -848,8 +961,12 @@ def classify(funcs, mapping, decls, ns, axioms, alog, clog, doc, global_failure=
             if d["keyword"] in ("axiom", "opaque"):
                 labels.append("aeneas:opaque:" + (d["path"] or d["lean"]))
             if d["sorry"]:
-                labels.append("aeneas:error:" + norm_message(alog["body_errors"].get(d["path"])
-                                                             or "sorry in the emitted body"))
+                labels.append(
+                    "aeneas:error:"
+                    + norm_message(
+                        alog["body_errors"].get(d["path"]) or "sorry in the emitted body"
+                    )
+                )
             ax = axioms.get(fq)
             if ax is None and not labels:
                 labels.append("lean:axioms-unreadable")
@@ -859,7 +976,9 @@ def classify(funcs, mapping, decls, ns, axioms, alog, clog, doc, global_failure=
                 if x == "sorryAx":
                     if d["sorry"]:
                         continue
-                    bad = sorted((by_lean[c]["path"] or c) for c in closure(d["lean"]) if by_lean[c]["sorry"])
+                    bad = sorted(
+                        (by_lean[c]["path"] or c) for c in closure(d["lean"]) if by_lean[c]["sorry"]
+                    )
                     labels += ["aeneas:calls-untranslated:" + b for b in bad] or ["aeneas:sorry"]
                     continue
                 src = by_fq.get(x) or by_lean.get(x)
@@ -903,9 +1022,11 @@ def ledger_json(module, funcs, classes, decls_listing, provenance):
         "contractsUsed": [],
         "dynamicHoleRisk": 0,
         "dynamicHoleRiskNote": "Aeneas `fail` is defined behaviour of the model, not a hole; "
-                               "the Rust path has no runtime hole construct",
-        "holesByLabel": [{"label": k, "count": v}
-                         for k, v in sorted(labels.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "the Rust path has no runtime hole construct",
+        "holesByLabel": [
+            {"label": k, "count": v}
+            for k, v in sorted(labels.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
         "holeFunctionsByCategory": dict(sorted(categories.items())),
         "traitMethodDeclarations": decls_listing,
         "functionsDetail": [dict(classes[f["id"]], id=f["id"]) for f in funcs],
@@ -914,6 +1035,7 @@ def ledger_json(module, funcs, classes, decls_listing, provenance):
 
 
 # --------------------------------------------------------------------------- oracle
+
 
 def oracle_signature(f):
     """(arg types, return type) if the function can be called and compared exactly, else
@@ -924,10 +1046,14 @@ def oracle_signature(f):
         raise Unencodable("unsafe fn: the harness does not call it on generated inputs")
     if f["header"].get("is_async"):
         raise Unencodable("async fn")
-    params = (f.get("generics") or {}).get("params", []) + (f.get("impl_generics") or {}).get("params", [])
+    params = (f.get("generics") or {}).get("params", []) + (f.get("impl_generics") or {}).get(
+        "params", []
+    )
     for gen in params:
         if "lifetime" not in gen.get("kind", {}):
-            raise Unencodable("generic parameter %s: no monomorphic instance is chosen" % gen.get("name"))
+            raise Unencodable(
+                "generic parameter %s: no monomorphic instance is chosen" % gen.get("name")
+            )
     self_ty = f.get("self_ty")
     args = [encode_type(t, self_ty, "arg") for _, t in f["sig"]["inputs"]]
     ret = encode_type(f["sig"].get("output"), self_ty, "ret")
@@ -946,8 +1072,10 @@ def rust_callee(f, doc):
 
 def harness_source(cases):
     """cases: [(callee, rust arg literals)]. One `{:?}` line per case, each panic caught."""
-    arms = ["            %d => run(|| format!(\"{:?}\", %s(%s)))," % (i, callee, ", ".join(args))
-            for i, (callee, args) in enumerate(cases)]
+    arms = [
+        '            %d => run(|| format!("{:?}", %s(%s))),' % (i, callee, ", ".join(args))
+        for i, (callee, args) in enumerate(cases)
+    ]
     return """#![allow(unused_parens, clippy::all)]
 use std::io::Write;
 fn run<F: FnOnce() -> String + std::panic::UnwindSafe>(f: F) -> String {
@@ -978,8 +1106,9 @@ def run_harness(launch_for, n, per_case_timeout=10.0):
     -> ({i: "ok ..."|"panic"|None}, {i: note})"""
     results, notes, start = {}, {}, 0
     while start < n:
-        proc = launch_for(start).popen(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                       start_new_session=True)
+        proc = launch_for(start).popen(
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True
+        )
         expected, stalled = start, False
         deadline = time.monotonic() + per_case_timeout
         while expected < n:
@@ -1004,8 +1133,11 @@ def run_harness(launch_for, n, per_case_timeout=10.0):
             proc.kill()
         rc = proc.wait()
         if expected < n:
-            notes[expected] = ("native timeout (%.0f s)" % per_case_timeout) if stalled else \
-                              ("native process ended (exit %s) before printing this case" % rc)
+            notes[expected] = (
+                ("native timeout (%.0f s)" % per_case_timeout)
+                if stalled
+                else ("native process ended (exit %s) before printing this case" % rc)
+            )
             results[expected] = None
             expected += 1
         start = expected
@@ -1014,14 +1146,35 @@ def run_harness(launch_for, n, per_case_timeout=10.0):
 
 def rustdoc_json(crate, work, offline, writable, meta):
     """The crate's rustdoc JSON (sandboxed, offline) -> (doc, sandbox record)."""
-    launch = boxed(["cargo", "rustdoc", "-q", "--lib", "--", "-Z", "unstable-options",
-                    "--output-format", "json"], work, offline, writable, cwd=crate)
+    launch = boxed(
+        [
+            "cargo",
+            "rustdoc",
+            "-q",
+            "--lib",
+            "--",
+            "-Z",
+            "unstable-options",
+            "--output-format",
+            "json",
+        ],
+        work,
+        offline,
+        writable,
+        cwd=crate,
+    )
     r = launch.run(capture_output=True, text=True, timeout=1800)
-    doc_path = os.path.join(offline.get("CARGO_TARGET_DIR") or os.path.join(work, "target"),
-                            "doc", meta["lib"] + ".json")
+    doc_path = os.path.join(
+        offline.get("CARGO_TARGET_DIR") or os.path.join(work, "target"),
+        "doc",
+        meta["lib"] + ".json",
+    )
     if r.returncode or not os.path.exists(doc_path):
-        raise RustPathError("rustdoc-failed", "cargo rustdoc --output-format json failed: "
-                            + "\n".join(clean_log(r.stderr).strip().splitlines()[-5:]))
+        raise RustPathError(
+            "rustdoc-failed",
+            "cargo rustdoc --output-format json failed: "
+            + "\n".join(clean_log(r.stderr).strip().splitlines()[-5:]),
+        )
     with open(doc_path) as fh:
         return json.load(fh), launch.record
 
@@ -1031,37 +1184,58 @@ def native_results(cases, crate, meta, hdir, work, env, offline, writable, profi
     `crate` in `hdir` (sandboxed, offline) and run it.
     -> ({i: "ok ..."|"panic"|None}, {i: note}, sandbox record)"""
     os.makedirs(os.path.join(hdir, "src"))
-    prof = ("[profile.dev]\nopt-level = 0\ndebug-assertions = true\noverflow-checks = true\n"
-            "[profile.release]\nopt-level = 3\ndebug-assertions = false\noverflow-checks = false\n")
+    prof = (
+        "[profile.dev]\nopt-level = 0\ndebug-assertions = true\noverflow-checks = true\n"
+        "[profile.release]\nopt-level = 3\ndebug-assertions = false\noverflow-checks = false\n"
+    )
     with open(os.path.join(hdir, "Cargo.toml"), "w") as fh:
-        fh.write('[package]\nname = "autoform_rust_harness"\nversion = "0.0.0"\nedition = "2021"\n'
-                 '[dependencies]\n%s = { path = %s }\n%s[workspace]\n'
-                 % (json.dumps(meta["name"]), json.dumps(crate), prof))
+        fh.write(
+            '[package]\nname = "autoform_rust_harness"\nversion = "0.0.0"\nedition = "2021"\n'
+            "[dependencies]\n%s = { path = %s }\n%s[workspace]\n"
+            % (json.dumps(meta["name"]), json.dumps(crate), prof)
+        )
     with open(os.path.join(hdir, "src", "main.rs"), "w") as fh:
         fh.write(harness_source(cases))
     henv = dict(offline, CARGO_TARGET_DIR=os.path.join(hdir, "target"))
-    launch = boxed(["cargo", "build", "-q"] + (["--release"] if profile == "release" else []),
-                   work, henv, writable, cwd=hdir)
+    launch = boxed(
+        ["cargo", "build", "-q"] + (["--release"] if profile == "release" else []),
+        work,
+        henv,
+        writable,
+        cwd=hdir,
+    )
     r = launch.run(capture_output=True, text=True, timeout=3600)
     if r.returncode:
-        raise RustPathError("harness-build-failed", "the cargo harness did not build:\n"
-                            + clean_log(r.stderr)[-3000:])
-    exe = os.path.join(hdir, "target", "release" if profile == "release" else "debug",
-                       "autoform_rust_harness")
+        raise RustPathError(
+            "harness-build-failed",
+            "the cargo harness did not build:\n" + clean_log(r.stderr)[-3000:],
+        )
+    exe = os.path.join(
+        hdir, "target", "release" if profile == "release" else "debug", "autoform_rust_harness"
+    )
 
     def launch_for(start):
         return boxed([exe, str(start)], os.path.join(work, "run"), env, (), cwd=hdir)
+
     res, notes = run_harness(launch_for, len(cases))
     return res, notes, launch_for(0).record
 
 
 def eval_source(module_import, cases):
     """cases: [(lean fq name, lean arg literals, lean printer lambda)] -> (source, first case line)."""
-    lines = ["import %s" % module_import, "import AutoformRust.Eval",
-             "open Aeneas Aeneas.Std", "set_option maxRecDepth 100000", "set_option maxErrors 100000"]
+    lines = [
+        "import %s" % module_import,
+        "import AutoformRust.Eval",
+        "open Aeneas Aeneas.Std",
+        "set_option maxRecDepth 100000",
+        "set_option maxErrors 100000",
+    ]
     first = len(lines) + 1
     for i, (fq, args, printer) in enumerate(cases):
-        lines.append('#eval IO.println ("%d " ++ AutoformRust.rs %s (%s %s))' % (i, printer, fq, " ".join(args)))
+        lines.append(
+            '#eval IO.println ("%d " ++ AutoformRust.rs %s (%s %s))'
+            % (i, printer, fq, " ".join(args))
+        )
     return "\n".join(lines) + "\n", first
 
 
@@ -1074,13 +1248,19 @@ def parse_lean_errors(text):
         m2 = None if m else re.match(r"^(error|warning|info): (?:[^:\s]+):(\d+):(\d+): (.*)$", line)
         if m or m2:
             cur = None
-            kind, ln, msg = (m.group(3), int(m.group(1)), m.group(4)) if m else \
-                            (m2.group(1), int(m2.group(2)), m2.group(4))
+            kind, ln, msg = (
+                (m.group(3), int(m.group(1)), m.group(4))
+                if m
+                else (m2.group(1), int(m2.group(2)), m2.group(4))
+            )
             if kind == "error":
                 out.setdefault(ln, msg)
                 cur = ln
         elif cur is not None and line.strip() and len(out[cur]) < 300:
-            if re.match(r"^(\d+ (ok|fail|div)\b|error|warning|info|Some required|- |✖|⚠|'[^']+' (depends|does not))", line.strip()):
+            if re.match(
+                r"^(\d+ (ok|fail|div)\b|error|warning|info|Some required|- |✖|⚠|'[^']+' (depends|does not))",
+                line.strip(),
+            ):
                 cur = None
             else:
                 out[cur] += " " + line.strip()
@@ -1104,12 +1284,21 @@ def compare(rust, lean):
 
 # --------------------------------------------------------------------------- theorems
 
-STD_UNFOLD = ["Aeneas.Std.UScalar.saturating_add", "Aeneas.Std.UScalar.saturating_sub",
-              "Aeneas.Std.IScalar.saturating_add", "Aeneas.Std.IScalar.saturating_sub"]
+STD_UNFOLD = [
+    "Aeneas.Std.UScalar.saturating_add",
+    "Aeneas.Std.UScalar.saturating_sub",
+    "Aeneas.Std.IScalar.saturating_add",
+    "Aeneas.Std.IScalar.saturating_sub",
+]
 # Aeneas states integer bounds with `irreducible_def`, which the kernel cannot unfold; its
 # own `_def` equations (theorems) put the closed form back.
-STD_BOUNDS = ["Aeneas.Std.UScalar.max_def", "Aeneas.Std.IScalar.min_def", "Aeneas.Std.IScalar.max_def",
-              "Aeneas.Std.UScalar.size_def", "Aeneas.Std.IScalar.size_def"]
+STD_BOUNDS = [
+    "Aeneas.Std.UScalar.max_def",
+    "Aeneas.Std.IScalar.min_def",
+    "Aeneas.Std.IScalar.max_def",
+    "Aeneas.Std.UScalar.size_def",
+    "Aeneas.Std.IScalar.size_def",
+]
 
 
 def theorem_source(module_import, unfold, fuel, items, std_refs=()):
@@ -1118,16 +1307,34 @@ def theorem_source(module_import, unfold, fuel, items, std_refs=()):
     unfolding the std functions the model calls, and `rfl`. Every step but `rfl` is a `try`,
     so a step that does not apply cannot break another case. No native_decide, no axiom;
     `#print axioms` after each theorem is read back."""
-    simp = ", ".join(list(unfold) + ["AutoformRust.loop_eq_loopK _ %d" % fuel,
-                                     "AutoformRust.bind_eq_bindK", "AutoformRust.bindOp_eq_bindK"])
+    simp = ", ".join(
+        list(unfold)
+        + [
+            "AutoformRust.loop_eq_loopK _ %d" % fuel,
+            "AutoformRust.bind_eq_bindK",
+            "AutoformRust.bindOp_eq_bindK",
+        ]
+    )
     steps = ["(try simp only [%s])" % simp]
     steps += ["(try unfold %s)" % r for r in std_refs]
-    steps += ["(try simp only [%s])" % ", ".join(STD_UNFOLD), "(try simp only [%s])" % ", ".join(STD_BOUNDS), "rfl"]
-    lines = ["import %s" % module_import, "import AutoformRust.Eval",
-             "open Aeneas Aeneas.Std Result",
-             "set_option maxHeartbeats 4000000", "set_option maxRecDepth 100000", "set_option maxErrors 100000",
-             "set_option linter.unusedSimpArgs false", "set_option linter.unusedTactic false", "",
-             "macro \"rust_case\" : tactic => `(tactic| (%s))" % " <;> ".join(steps), ""]
+    steps += [
+        "(try simp only [%s])" % ", ".join(STD_UNFOLD),
+        "(try simp only [%s])" % ", ".join(STD_BOUNDS),
+        "rfl",
+    ]
+    lines = [
+        "import %s" % module_import,
+        "import AutoformRust.Eval",
+        "open Aeneas Aeneas.Std Result",
+        "set_option maxHeartbeats 4000000",
+        "set_option maxRecDepth 100000",
+        "set_option maxErrors 100000",
+        "set_option linter.unusedSimpArgs false",
+        "set_option linter.unusedTactic false",
+        "",
+        'macro "rust_case" : tactic => `(tactic| (%s))' % " <;> ".join(steps),
+        "",
+    ]
     spans = {}
     for name, lhs, rhs in items:
         start = len(lines) + 1
@@ -1164,7 +1371,9 @@ def lean_result_lit(ret_ty, rust_line, lean_line):
     """RHS of a case theorem: `ok <native value>`, or the Aeneas `fail <kind>` a panic agreed with."""
     if rust_line.startswith("ok "):
         return "(Aeneas.Std.Result.ok %s : Aeneas.Std.Result %s)" % (
-            lean_lit(ret_ty, parse_debug(ret_ty, rust_line[3:])), lean_type(ret_ty))
+            lean_lit(ret_ty, parse_debug(ret_ty, rust_line[3:])),
+            lean_type(ret_ty),
+        )
     kind = lean_line.split(" ", 1)[1]
     if not re.fullmatch(r"\w+", kind):
         raise ValueError("bad fail kind %r" % kind)
@@ -1174,12 +1383,23 @@ def lean_result_lit(ret_ty, rust_line, lean_line):
 def unfoldable(decls, ns):
     """Definitions the case tactic unfolds: the crate's own non-recursive, non-sorry defs.
     (`@[reducible]` ones unfold by themselves; partial_fixpoint ones cannot be unfolded.)"""
-    return sorted({fq_name(ns, d["lean"]) for d in decls
-                   if d["keyword"] == "def" and not d["partial_fixpoint"] and not d["reducible"] and not d.get("rejected")
-                   and not d["sorry"] and d["path"] and not d["path"].startswith(("core::", "alloc::", "std::"))})
+    return sorted(
+        {
+            fq_name(ns, d["lean"])
+            for d in decls
+            if d["keyword"] == "def"
+            and not d["partial_fixpoint"]
+            and not d["reducible"]
+            and not d.get("rejected")
+            and not d["sorry"]
+            and d["path"]
+            and not d["path"].startswith(("core::", "alloc::", "std::"))
+        }
+    )
 
 
 # --------------------------------------------------------------------------- provenance
+
 
 def tree_digest(root, skip=("target", ".git")):
     h = hashlib.sha256()
@@ -1197,13 +1417,16 @@ def provenance(env, toolchain, lp, crate_dir, meta, pins, llbc_version=None):
     def ver(cmd, **kw):
         x = run(cmd, timeout=120, **kw)
         return ((x.stdout or "") + (x.stderr or "")).strip()
+
     charon_v = ver([tool("charon", env), "version"], env=env)
     aeneas_v = ver([tool("aeneas", env), "-version"], env=env)
     rustc = ver(["rustc", "+" + toolchain, "-vV"], env=env).splitlines()
     manifest = {}
     try:
-        manifest = {p["name"]: p.get("rev")
-                    for p in json.load(open(os.path.join(lp, "lake-manifest.json")))["packages"]}
+        manifest = {
+            p["name"]: p.get("rev")
+            for p in json.load(open(os.path.join(lp, "lake-manifest.json")))["packages"]
+        }
     except (OSError, ValueError, KeyError):
         pass
     found = {
@@ -1220,8 +1443,11 @@ def provenance(env, toolchain, lp, crate_dir, meta, pins, llbc_version=None):
         "lean": ver(["lake", "env", "lean", "--version"], cwd=lp, env=env),
         "lake": ver(["lake", "--version"], cwd=lp, env=env),
         "lake_manifest_revs": manifest,
-        "crate": {"name": meta.get("name"), "version": meta.get("version"),
-                  "source_tree_sha256": tree_digest(crate_dir)},
+        "crate": {
+            "name": meta.get("name"),
+            "version": meta.get("version"),
+            "source_tree_sha256": tree_digest(crate_dir),
+        },
     }
     found["pins"] = {k: v for k, v in pins.items() if k not in ("comment", "assets")}
     found["matches_pins"] = {
@@ -1235,6 +1461,7 @@ def provenance(env, toolchain, lp, crate_dir, meta, pins, llbc_version=None):
 
 
 # --------------------------------------------------------------------------- pipeline
+
 
 def prune_until_builds(build, text, max_rounds=40):
     """Remove the declarations Lean rejects, and then whatever needed them, until the module
@@ -1254,12 +1481,19 @@ def prune_until_builds(build, text, max_rounds=40):
         for ln, msg in sorted(errs.items()):
             d = next((d for d in decls if d["line"] <= ln <= d["end"]), None)
             if d is None:
-                raise RustPathError("lean-build-failed", "the Aeneas output does not build, and the "
-                                    "error at line %d is outside any declaration: %s" % (ln, norm_message(msg, 300)))
+                raise RustPathError(
+                    "lean-build-failed",
+                    "the Aeneas output does not build, and the "
+                    "error at line %d is outside any declaration: %s"
+                    % (ln, norm_message(msg, 300)),
+                )
             hit.setdefault(d["lean"], (d, msg))
         if not hit or rounds > max_rounds:
-            raise RustPathError("lean-build-failed", "the Aeneas output does not build and pruning "
-                                "made no progress: " + norm_message(output[-600:], 600))
+            raise RustPathError(
+                "lean-build-failed",
+                "the Aeneas output does not build and pruning "
+                "made no progress: " + norm_message(output[-600:], 600),
+            )
         lines = text.splitlines()
         drop = set()
         for name, (d, msg) in sorted(hit.items(), key=lambda kv: kv[1][0]["line"]):
@@ -1270,8 +1504,14 @@ def prune_until_builds(build, text, max_rounds=40):
             if root is None:
                 m = re.search(r"Unknown (?:identifier|constant) `?'?([A-Za-z_][\w.']*)", msg)
                 if m:
-                    root = next((r for r in rejected if m.group(1) in (r, fq_name(ns, r))
-                                 or m.group(1).endswith("." + r)), None)
+                    root = next(
+                        (
+                            r
+                            for r in rejected
+                            if m.group(1) in (r, fq_name(ns, r)) or m.group(1).endswith("." + r)
+                        ),
+                        None,
+                    )
             if root:
                 cause = rejected[root][2]
                 rejected[name] = ("lean:depends-on-rejected:" + cause, d["path"] or name, cause)
@@ -1282,17 +1522,25 @@ def prune_until_builds(build, text, max_rounds=40):
         text = "\n".join(l for k, l in enumerate(lines) if k not in drop) + "\n"
 
 
-LAKE_LIB = ("\n-- autoform: Rust path modules (scripts/rust_aeneas.py)\n"
-            "lean_lib «AutoformRust» where\n  globs := #[.andSubmodules `AutoformRust]\n")
+LAKE_LIB = (
+    "\n-- autoform: Rust path modules (scripts/rust_aeneas.py)\n"
+    "lean_lib «AutoformRust» where\n  globs := #[.andSubmodules `AutoformRust]\n"
+)
 
 
 def ensure_lean_project(lp):
     if not os.path.isdir(lp) or not os.path.isfile(os.path.join(lp, "lakefile.lean")):
-        raise RustPathError("lean-project-missing", "no scratch Aeneas Lake project at %s" % lp,
-                            "create it with: bash scripts/rust_setup.sh \"$AENEAS_HOME\" %s" % lp)
+        raise RustPathError(
+            "lean-project-missing",
+            "no scratch Aeneas Lake project at %s" % lp,
+            'create it with: bash scripts/rust_setup.sh "$AENEAS_HOME" %s' % lp,
+        )
     if not os.path.isdir(os.path.join(lp, ".lake", "build", "lib", "lean", "Aeneas")):
-        raise RustPathError("lean-project-unbuilt", "the Aeneas Lean library is not built in %s" % lp,
-                            "run: (cd %s && lake exe cache get && lake build Aeneas)" % lp)
+        raise RustPathError(
+            "lean-project-unbuilt",
+            "the Aeneas Lean library is not built in %s" % lp,
+            "run: (cd %s && lake exe cache get && lake build Aeneas)" % lp,
+        )
     lake_file = os.path.join(lp, "lakefile.lean")
     if "lean_lib «AutoformRust»" not in open(lake_file).read():
         with open(lake_file, "a") as fh:
@@ -1306,32 +1554,59 @@ def ensure_lean_project(lp):
 
 
 def cargo_metadata(crate, env, toolchain):
-    r = run(["cargo", "+" + toolchain, "metadata", "--no-deps", "--format-version", "1",
-             "--manifest-path", os.path.join(crate, "Cargo.toml")], env=env, timeout=300)
+    r = run(
+        [
+            "cargo",
+            "+" + toolchain,
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--manifest-path",
+            os.path.join(crate, "Cargo.toml"),
+        ],
+        env=env,
+        timeout=300,
+    )
     if r.returncode:
-        raise RustPathError("cargo-metadata-failed", "cargo metadata failed: " + first_line(r.stderr))
+        raise RustPathError(
+            "cargo-metadata-failed", "cargo metadata failed: " + first_line(r.stderr)
+        )
     data = json.loads(r.stdout)
     want = os.path.realpath(os.path.join(crate, "Cargo.toml"))
     pkg = next((p for p in data["packages"] if os.path.realpath(p["manifest_path"]) == want), None)
     if pkg is None:
-        raise RustPathError("not-a-package", "%s is a workspace root, not a package; pass the "
-                            "member crate directory" % crate)
+        raise RustPathError(
+            "not-a-package",
+            "%s is a workspace root, not a package; pass the member crate directory" % crate,
+        )
     lib = next((t for t in pkg["targets"] if "lib" in t["kind"] or "rlib" in t["kind"]), None)
     if lib is None:
-        raise RustPathError("not-a-library", "crate %s has no library target; the Rust path "
-                            "models a library's public functions" % pkg["name"])
-    return {"name": pkg["name"], "version": pkg["version"], "lib": lib["name"].replace("-", "_"),
-            "edition": pkg.get("edition")}
+        raise RustPathError(
+            "not-a-library",
+            "crate %s has no library target; the Rust path "
+            "models a library's public functions" % pkg["name"],
+        )
+    return {
+        "name": pkg["name"],
+        "version": pkg["version"],
+        "lib": lib["name"].replace("-", "_"),
+        "edition": pkg.get("edition"),
+    }
 
 
 def boxed(cmd, work, env, writable=(), cwd=None):
     import sandbox
+
     try:
         return sandbox.sandboxed(cmd, cwd=cwd, env=env, work=work, writable=list(writable))
     except sandbox.SandboxUnavailable as exc:
-        raise RustPathError("sandbox-unavailable", str(exc),
-                            "install the sandbox (docs/trust-model.md) or set AUTOFORM_SANDBOX=off, "
-                            "which every artifact then records") from None
+        raise RustPathError(
+            "sandbox-unavailable",
+            str(exc),
+            "install the sandbox (docs/trust-model.md) or set AUTOFORM_SANDBOX=off, "
+            "which every artifact then records",
+        ) from None
 
 
 def default_module(lib):
@@ -1339,34 +1614,63 @@ def default_module(lib):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Rust path: Charon + Aeneas model, ledger, oracle, case theorems")
+    ap = argparse.ArgumentParser(
+        description="Rust path: Charon + Aeneas model, ledger, oracle, case theorems"
+    )
     ap.add_argument("--crate", required=True)
-    ap.add_argument("--module", default=None, help="Lean module name (default: from the crate's lib name)")
+    ap.add_argument(
+        "--module", default=None, help="Lean module name (default: from the crate's lib name)"
+    )
     ap.add_argument("--lean-project", default=os.environ.get("AUTOFORM_RUST_LEAN_PROJECT"))
     ap.add_argument("--out", default=".")
     ap.add_argument("--profile", choices=["debug", "release"], default="debug")
     ap.add_argument("--seed", type=int, default=20261010)
-    ap.add_argument("--cases", type=int, default=60, help="boundary-product cases per function (default 60)")
+    ap.add_argument(
+        "--cases", type=int, default=60, help="boundary-product cases per function (default 60)"
+    )
     ap.add_argument("--random", type=int, default=40, help="random cases per function (default 40)")
     ap.add_argument("--theorems-per-function", type=int, default=12)
-    ap.add_argument("--fuel", type=int, default=4096, help="loop iterations the kernel unrolls (default 4096)")
-    ap.add_argument("--assure", action="store_true", help="also write run.json/guarantee.json; exit 1 on any gap")
+    ap.add_argument(
+        "--fuel", type=int, default=4096, help="loop iterations the kernel unrolls (default 4096)"
+    )
+    ap.add_argument(
+        "--assure",
+        action="store_true",
+        help="also write run.json/guarantee.json; exit 1 on any gap",
+    )
     ap.add_argument("--keep-work", action="store_true")
-    ap.add_argument("--evidence", help="also write a condensed, trackable evidence summary here "
-                    "(the figures docs may bind; see evidence_summary)")
-    ap.add_argument("--crate-sha256", help="sha256 of the .crate archive the source was unpacked from, "
-                    "recorded in the evidence summary")
-    ap.add_argument("--cases-out", help="also write every oracle case (inputs, native and Aeneas "
-                    "results, verdict) as JSON here; scripts/rust_regress.py replays them")
+    ap.add_argument(
+        "--evidence",
+        help="also write a condensed, trackable evidence summary here "
+        "(the figures docs may bind; see evidence_summary)",
+    )
+    ap.add_argument(
+        "--crate-sha256",
+        help="sha256 of the .crate archive the source was unpacked from, "
+        "recorded in the evidence summary",
+    )
+    ap.add_argument(
+        "--cases-out",
+        help="also write every oracle case (inputs, native and Aeneas "
+        "results, verdict) as JSON here; scripts/rust_regress.py replays them",
+    )
     a = ap.parse_args(argv)
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     # Never leave a previous run's verdict where this run's would be read.
     stale = os.path.join(out, "rust-error.json")
     for name in os.listdir(out):
-        if name in ("rust-error.json", "conformance.json", "summary.md", "run.json", "guarantee.json",
-                    "rust-provenance.json", "rust-theorems.json", "charon.log", "aeneas.log") or \
-                re.fullmatch(r"(ledger-.*\.json|aeneas-.*\.lean|rust-cases-.*\.lean)", name):
+        if name in (
+            "rust-error.json",
+            "conformance.json",
+            "summary.md",
+            "run.json",
+            "guarantee.json",
+            "rust-provenance.json",
+            "rust-theorems.json",
+            "charon.log",
+            "aeneas.log",
+        ) or re.fullmatch(r"(ledger-.*\.json|aeneas-.*\.lean|rust-cases-.*\.lean)", name):
             os.remove(os.path.join(out, name))
     if a.cases_out and os.path.exists(a.cases_out):
         os.remove(a.cases_out)
@@ -1391,19 +1695,28 @@ def pipeline(a, out):
         env["PATH"] = env["AENEAS_HOME"] + os.pathsep + env.get("PATH", "")
     gone = missing(env)
     if gone:
-        raise RustPathError("tool-missing", "missing prerequisites: %s" % ", ".join(gone),
-                            "see `autoform doctor`; charon and aeneas come from the pinned Aeneas "
-                            "release %s (set AENEAS_HOME to its unpacked directory)" % pins["aeneas_release"])
+        raise RustPathError(
+            "tool-missing",
+            "missing prerequisites: %s" % ", ".join(gone),
+            "see `autoform doctor`; charon and aeneas come from the pinned Aeneas "
+            "release %s (set AENEAS_HOME to its unpacked directory)" % pins["aeneas_release"],
+        )
     toolchain = pinned_rust_toolchain(env, pins)
     if not toolchain_present(toolchain, env):
-        raise RustPathError("rust-toolchain-missing", "rust toolchain %s is not installed (or rustc/cargo "
-                            "on PATH are not rustup's proxies)" % toolchain,
-                            "rustup toolchain install %s --profile minimal -c rustc-dev -c llvm-tools -c rust-src"
-                            % toolchain)
+        raise RustPathError(
+            "rust-toolchain-missing",
+            "rust toolchain %s is not installed (or rustc/cargo "
+            "on PATH are not rustup's proxies)" % toolchain,
+            "rustup toolchain install %s --profile minimal -c rustc-dev -c llvm-tools -c rust-src"
+            % toolchain,
+        )
     if not a.lean_project:
-        raise RustPathError("lean-project-missing", "no scratch Aeneas Lake project given",
-                            "pass --lean-project or set AUTOFORM_RUST_LEAN_PROJECT; create one with "
-                            "bash scripts/rust_setup.sh \"$AENEAS_HOME\" <dir>")
+        raise RustPathError(
+            "lean-project-missing",
+            "no scratch Aeneas Lake project given",
+            "pass --lean-project or set AUTOFORM_RUST_LEAN_PROJECT; create one with "
+            'bash scripts/rust_setup.sh "$AENEAS_HOME" <dir>',
+        )
     lp = os.path.abspath(a.lean_project)
     ensure_lean_project(lp)
     crate_src = os.path.abspath(a.crate)
@@ -1411,10 +1724,18 @@ def pipeline(a, out):
         raise RustPathError("not-a-crate", "%s has no Cargo.toml" % crate_src)
     meta = cargo_metadata(crate_src, env, toolchain)
     module = a.module or default_module(meta["lib"])
-    if not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", module) or module == "Eval" or module.endswith("Cases"):
-        raise RustPathError("bad-module", "module %r must be a Lean identifier beginning with an "
-                            "uppercase letter, not `Eval` and not ending in `Cases`" % module)
+    if (
+        not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", module)
+        or module == "Eval"
+        or module.endswith("Cases")
+    ):
+        raise RustPathError(
+            "bad-module",
+            "module %r must be a Lean identifier beginning with an "
+            "uppercase letter, not `Eval` and not ending in `Cases`" % module,
+        )
     import fcntl
+
     lock = open(os.path.join(lp, ".autoform-rust.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1435,10 +1756,16 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     crate = os.path.join(work, "crate")
     shutil.copytree(crate_src, crate, ignore=shutil.ignore_patterns("target", ".git"))
     cenv = dict(env, RUSTUP_TOOLCHAIN=toolchain, CARGO_TARGET_DIR=os.path.join(work, "target"))
-    cargo_home = os.path.realpath(env.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo"))
+    cargo_home = os.path.realpath(
+        env.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+    )
     # Network first and outside the sandbox: fetching runs no crate code. Every later step
     # that compiles (build scripts, proc macros) or runs the crate is sandboxed and offline.
-    r = run(["cargo", "fetch", "--manifest-path", os.path.join(crate, "Cargo.toml")], env=cenv, timeout=900)
+    r = run(
+        ["cargo", "fetch", "--manifest-path", os.path.join(crate, "Cargo.toml")],
+        env=cenv,
+        timeout=900,
+    )
     if r.returncode:
         raise RustPathError("cargo-fetch-failed", "cargo fetch failed: " + first_line(r.stderr))
     stages["fetch"] = {"status": "ok"}
@@ -1448,12 +1775,21 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     # 1. the public API, from rustdoc
     doc, build_sandbox = rustdoc_json(crate, work, offline, writable, meta)
     funcs, decl_listing = public_functions(doc)
-    stages["rustdoc"] = {"status": "ok", "functions": len(funcs), "format_version": doc.get("format_version")}
+    stages["rustdoc"] = {
+        "status": "ok",
+        "functions": len(funcs),
+        "format_version": doc.get("format_version"),
+    }
 
     # 2. Charon -> LLBC, Aeneas -> Lean
     llbc = os.path.join(work, meta["lib"] + ".llbc")
-    launch = boxed([tool("charon", env), "cargo", "--preset=aeneas", "--dest-file", llbc],
-                   work, offline, writable, cwd=crate)
+    launch = boxed(
+        [tool("charon", env), "cargo", "--preset=aeneas", "--dest-file", llbc],
+        work,
+        offline,
+        writable,
+        cwd=crate,
+    )
     r = launch.run(capture_output=True, text=True, timeout=3600)
     charon_log = (r.stdout or "") + (r.stderr or "")
     with open(os.path.join(out, "charon.log"), "w") as fh:
@@ -1461,7 +1797,11 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     clog = parse_charon_log(charon_log)
     global_failure, llbc_version = None, None
     if r.returncode or not os.path.exists(llbc):
-        msg = clog["errors"][0] if clog["errors"] else first_line(r.stderr) or "exit %d" % r.returncode
+        msg = (
+            clog["errors"][0]
+            if clog["errors"]
+            else first_line(r.stderr) or "exit %d" % r.returncode
+        )
         global_failure = "charon:failed:" + norm_message(msg)
         stages["charon"] = {"status": "failed", "detail": msg}
     else:
@@ -1473,22 +1813,31 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     os.makedirs(leandir)
     gen_text, ns, decls, alog = "", None, [], parse_aeneas_log("")
     if not global_failure:
-        r = run([tool("aeneas", env), "-backend", "lean", llbc, "-dest", leandir], env=env, timeout=3600)
+        r = run(
+            [tool("aeneas", env), "-backend", "lean", llbc, "-dest", leandir], env=env, timeout=3600
+        )
         alog_text = (r.stdout or "") + (r.stderr or "")
         with open(os.path.join(out, "aeneas.log"), "w") as fh:
             fh.write(clean_log(alog_text))
         alog = parse_aeneas_log(alog_text)
         produced = sorted(n for n in os.listdir(leandir) if n.endswith(".lean"))
         if alog["crash"] or not produced:
-            global_failure = "aeneas:crash:" + norm_message(alog["crash"] or first_line(clean_log(alog_text)) or "no output")
+            global_failure = "aeneas:crash:" + norm_message(
+                alog["crash"] or first_line(clean_log(alog_text)) or "no output"
+            )
             stages["aeneas"] = {"status": "failed", "detail": alog["crash"]}
         elif len(produced) != 1:
-            raise RustPathError("aeneas-split-output", "Aeneas produced %d Lean files; expected one" % len(produced))
+            raise RustPathError(
+                "aeneas-split-output", "Aeneas produced %d Lean files; expected one" % len(produced)
+            )
         else:
             gen_text = open(os.path.join(leandir, produced[0])).read()
             ns, decls = parse_aeneas(gen_text)
-            stages["aeneas"] = {"status": "ok" if r.returncode == 0 else "partial (exit %d)" % r.returncode,
-                                "errors": len(alog["errors"]), "declarations": len(decls)}
+            stages["aeneas"] = {
+                "status": "ok" if r.returncode == 0 else "partial (exit %d)" % r.returncode,
+                "errors": len(alog["errors"]),
+                "declarations": len(decls),
+            }
 
     # 3. build the model in the scratch project; read every mapped function's axioms
     axioms, mod_import = {}, "AutoformRust." + module
@@ -1496,31 +1845,49 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     rejected = {}
     if not global_failure:
         dest = os.path.join(lp, "AutoformRust", module + ".lean")
-        shutil.copy(os.path.join(leandir, produced[0]), os.path.join(out, "aeneas-%s.lean" % module))
+        shutil.copy(
+            os.path.join(leandir, produced[0]), os.path.join(out, "aeneas-%s.lean" % module)
+        )
 
         def build(text):
             with open(dest, "w") as fh:
                 fh.write(text)
-            r = run(["lake", "build", "AutoformRust.Eval", mod_import], cwd=lp, env=env, timeout=7200)
+            r = run(
+                ["lake", "build", "AutoformRust.Eval", mod_import], cwd=lp, env=env, timeout=7200
+            )
             return r.returncode == 0, (r.stdout or "") + (r.stderr or "")
+
         built, rejected, rounds = prune_until_builds(build, gen_text)
-        stages["lean_build"] = {"status": "ok" if not rejected else "ok after removing %d rejected declarations"
-                                % len(rejected), "rounds": rounds,
-                                "rejected": {k: v[0] for k, v in sorted(rejected.items())}}
+        stages["lean_build"] = {
+            "status": "ok"
+            if not rejected
+            else "ok after removing %d rejected declarations" % len(rejected),
+            "rounds": rounds,
+            "rejected": {k: v[0] for k, v in sorted(rejected.items())},
+        }
         if rejected:
             with open(os.path.join(out, "aeneas-%s.built.lean" % module), "w") as fh:
                 fh.write(built)
-        fqs = sorted({fq_name(ns, d["lean"]) for d, _ in mapping.values()
-                      if d is not None and d["lean"] not in rejected})
+        fqs = sorted(
+            {
+                fq_name(ns, d["lean"])
+                for d, _ in mapping.values()
+                if d is not None and d["lean"] not in rejected
+            }
+        )
         audit = os.path.join(lp, ".autoform-rust-%s-axioms.lean" % module)
         with open(audit, "w") as fh:
             fh.write("import %s\n" % mod_import + "".join("#print axioms %s\n" % q for q in fqs))
         r = run(["lake", "env", "lean", audit], cwd=lp, env=env, timeout=1800)
         axioms = parse_print_axioms(r.stdout)
-        stages["axioms"] = {"status": "ok" if len(axioms) == len(fqs) else "partial",
-                            "read": len(axioms), "asked": len(fqs)}
-        decls = [d for d in decls if d["lean"] not in rejected] + \
-                [dict(d, rejected=rejected[d["lean"]][0]) for d in decls if d["lean"] in rejected]
+        stages["axioms"] = {
+            "status": "ok" if len(axioms) == len(fqs) else "partial",
+            "read": len(axioms),
+            "asked": len(fqs),
+        }
+        decls = [d for d in decls if d["lean"] not in rejected] + [
+            dict(d, rejected=rejected[d["lean"]][0]) for d in decls if d["lean"] in rejected
+        ]
         mapping = map_functions(funcs, decls, doc)
     classes = classify(funcs, mapping, decls, ns, axioms, alog, clog, doc, global_failure)
 
@@ -1537,16 +1904,38 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
             oracle[f["id"]] = {"status": "inconclusive", "reason": str(exc)}
             continue
         cs = cases_for(arg_tys, rng, cap=a.cases, nrand=a.random)
-        oracle[f["id"]] = {"status": "planned", "cases": len(cs), "agree": 0, "diverge": 0, "inconclusive": 0}
+        oracle[f["id"]] = {
+            "status": "planned",
+            "cases": len(cs),
+            "agree": 0,
+            "diverge": 0,
+            "inconclusive": 0,
+        }
         plan += [(f, arg_tys, ret_ty, callee, v) for v in cs]
     rust_res, rust_notes, lean_res, lean_notes, harness_sandbox = {}, {}, {}, {}, None
     if plan:
         rust_res, rust_notes, harness_sandbox = native_results(
-            [(callee, [rust_lit(t, x) for t, x in zip(arg_tys, v)]) for _, arg_tys, _, callee, v in plan],
-            crate, meta, os.path.join(work, "harness"), work, env, offline, writable, a.profile)
-        lcases = [(classes[f["id"]]["lean"], [lean_lit(t, x) for t, x in zip(arg_tys, v)],
-                   "(fun (v : %s) => %s)" % (lean_type(ret_ty), lean_show(ret_ty, "v")))
-                  for f, arg_tys, ret_ty, _, v in plan]
+            [
+                (callee, [rust_lit(t, x) for t, x in zip(arg_tys, v)])
+                for _, arg_tys, _, callee, v in plan
+            ],
+            crate,
+            meta,
+            os.path.join(work, "harness"),
+            work,
+            env,
+            offline,
+            writable,
+            a.profile,
+        )
+        lcases = [
+            (
+                classes[f["id"]]["lean"],
+                [lean_lit(t, x) for t, x in zip(arg_tys, v)],
+                "(fun (v : %s) => %s)" % (lean_type(ret_ty), lean_show(ret_ty, "v")),
+            )
+            for f, arg_tys, ret_ty, _, v in plan
+        ]
         lean_res, lean_notes = eval_cases(lp, env, mod_import, lcases, plan)
 
     agree = div = inconc = 0
@@ -1563,8 +1952,14 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
         elif verdict == "diverge":
             div += 1
             o["diverge"] += 1
-            detail.append({"function": classes[f["id"]]["rust"],
-                           "args": [rust_lit(t, x) for t, x in zip(arg_tys, v)], "rust": rv, "aeneas": lv})
+            detail.append(
+                {
+                    "function": classes[f["id"]]["rust"],
+                    "args": [rust_lit(t, x) for t, x in zip(arg_tys, v)],
+                    "rust": rv,
+                    "aeneas": lv,
+                }
+            )
         else:
             inconc += 1
             o["inconclusive"] += 1
@@ -1580,45 +1975,97 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
         # Every planned case with both sides' results: what `rust_regress.py` replays at
         # another revision of the crate against this (base) model.
         with open(a.cases_out, "w") as fh:
-            json.dump({"crate": meta["name"], "profile": a.profile, "seed": a.seed,
-                       "cases": [{"function": classes[f["id"]]["rust"], "callee": callee,
-                                  "arg_types": arg_tys, "ret_type": ret_ty, "args": list(v),
-                                  "rust": rust_res.get(i), "aeneas": lean_res.get(i),
-                                  "verdict": per_case[i][1]}
-                                 for i, (f, arg_tys, ret_ty, callee, v) in enumerate(plan)]}, fh, indent=1)
+            json.dump(
+                {
+                    "crate": meta["name"],
+                    "profile": a.profile,
+                    "seed": a.seed,
+                    "cases": [
+                        {
+                            "function": classes[f["id"]]["rust"],
+                            "callee": callee,
+                            "arg_types": arg_tys,
+                            "ret_type": ret_ty,
+                            "args": list(v),
+                            "rust": rust_res.get(i),
+                            "aeneas": lean_res.get(i),
+                            "verdict": per_case[i][1],
+                        }
+                        for i, (f, arg_tys, ret_ty, callee, v) in enumerate(plan)
+                    ],
+                },
+                fh,
+                indent=1,
+            )
 
     # 5. kernel-checked case theorems for every compared function
     partial = reaches_partial_fixpoint(decls, ns)
-    theorems = prove_cases(a, lp, env, mod_import, module, unfoldable(decls, ns), plan,
-                           rust_res, lean_res, per_case, classes, out,
-                           std_refs=std_references(gen_text, decls), partial=partial)
+    theorems = prove_cases(
+        a,
+        lp,
+        env,
+        mod_import,
+        module,
+        unfoldable(decls, ns),
+        plan,
+        rust_res,
+        lean_res,
+        per_case,
+        classes,
+        out,
+        std_refs=std_references(gen_text, decls),
+        partial=partial,
+    )
 
     # 6. artifacts
     prov = provenance(env, toolchain, lp, crate_src, meta, pins, llbc_version)
     prov["sandbox"] = {"build": build_sandbox, "harness": harness_sandbox}
     with open(os.path.join(out, "rust-provenance.json"), "w") as fh:
         json.dump(prov, fh, indent=1)
-    led = ledger_json(module, funcs, classes, decl_listing,
-                      {k: prov[k] for k in ("aeneas", "charon", "rust_toolchain", "lean_toolchain", "crate")})
+    led = ledger_json(
+        module,
+        funcs,
+        classes,
+        decl_listing,
+        {k: prov[k] for k in ("aeneas", "charon", "rust_toolchain", "lean_toolchain", "crate")},
+    )
     for fd in led["functionsDetail"]:
-        fd["oracle"] = oracle.get(fd["id"], {"status": "not run", "reason": "not translated (hole)"})
+        fd["oracle"] = oracle.get(
+            fd["id"], {"status": "not run", "reason": "not translated (hole)"}
+        )
         fd["theorems"] = theorems["by_function"].get(fd["id"])
     with open(os.path.join(out, "ledger-%s.json" % module), "w") as fh:
         json.dump(led, fh, indent=1)
     compared = [fid for fid, o in oracle.items() if o["status"] == "compared"]
-    inconclusive_functions = {classes[fid]["rust"]: o.get("reason") for fid, o in oracle.items()
-                              if o["status"] == "inconclusive"}
+    inconclusive_functions = {
+        classes[fid]["rust"]: o.get("reason")
+        for fid, o in oracle.items()
+        if o["status"] == "inconclusive"
+    }
     conformance = {
-        "language": "rust", "module": module, "crate": meta["name"], "crate_version": meta["version"],
+        "language": "rust",
+        "module": module,
+        "crate": meta["name"],
+        "crate_version": meta["version"],
         "oracle": "native Rust (cargo harness, %s profile) vs Aeneas Lean #eval" % a.profile,
-        "profile": a.profile, "seed": a.seed,
-        "agree": agree, "total": agree + div, "divergences": div, "inconclusive": inconc,
+        "profile": a.profile,
+        "seed": a.seed,
+        "agree": agree,
+        "total": agree + div,
+        "divergences": div,
+        "inconclusive": inconc,
         "rate": ("%d/%d" % (agree, agree + div)) if agree + div else "n/a",
         "cases": len(plan),
-        "functions_total": len(funcs), "functions_hole_free": led["holeFree"],
+        "functions_total": len(funcs),
+        "functions_hole_free": led["holeFree"],
         "functions_covered": len(compared),
-        "coverage": {"population": len(funcs), "population_kind": "public functions (rustdoc)",
-                     "hole_free": led["holeFree"], "compared": len(compared), "covered_metric": "compared"},
+        "coverage": {
+            "population": len(funcs),
+            "population_kind": "public functions (rustdoc)",
+            "hole_free": led["holeFree"],
+            "compared": len(compared),
+            "covered_metric": "compared",
+        },
         "inconclusive_functions": inconclusive_functions,
         "inconclusive_cases_by_reason": inconclusive_detail,
         "divergence_detail": detail,
@@ -1632,7 +2079,9 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
             "usize/isize are 64-bit (the harness host)",
             "encoded values: integers, bool, tuples and fixed-size arrays of them, and shared "
             "references to them as arguments; anything else is inconclusive with a reason",
-            "inputs: boundary-value product (cap %d) plus %d seeded random per function" % (a.cases, a.random)],
+            "inputs: boundary-value product (cap %d) plus %d seeded random per function"
+            % (a.cases, a.random),
+        ],
         "stages": stages,
         "provenance": prov,
         "wall_clock_seconds": round(time.time() - t0, 1),
@@ -1642,22 +2091,48 @@ def run_stages(a, out, pins, env, toolchain, lp, crate_src, meta, module, work):
     write_summary(out, module, meta, led, conformance)
     if a.evidence:
         with open(a.evidence, "w") as fh:
-            json.dump(evidence_summary(module, meta, led, conformance, prov, a), fh, indent=1, sort_keys=True)
+            json.dump(
+                evidence_summary(module, meta, led, conformance, prov, a),
+                fh,
+                indent=1,
+                sort_keys=True,
+            )
             fh.write("\n")
     if a.assure:
         write_assure(out, module, led, conformance, theorems)
     for d in detail[:10]:
-        print("DIVERGENCE %s(%s): rust=%s aeneas=%s" % (d["function"], ", ".join(d["args"]), d["rust"], d["aeneas"]))
+        print(
+            "DIVERGENCE %s(%s): rust=%s aeneas=%s"
+            % (d["function"], ", ".join(d["args"]), d["rust"], d["aeneas"])
+        )
     kc = conformance["kernel_checked"]
-    print("rust_aeneas [%s, %s %s]: %d public functions, %d translated, %d hole occurrences under %d labels; "
-          "%d compared, %d/%d cases agree, %d divergences, %d inconclusive cases, %d translated functions "
-          "inconclusive; %d/%d case theorems proved"
-          % (a.profile, meta["name"], meta["version"], len(funcs), led["holeFree"], led["holes"],
-             len(led["holesByLabel"]), len(compared), agree, agree + div, div, inconc,
-             len(inconclusive_functions), kc["proved"], kc["emitted"]))
+    print(
+        "rust_aeneas [%s, %s %s]: %d public functions, %d translated, %d hole occurrences under %d labels; "
+        "%d compared, %d/%d cases agree, %d divergences, %d inconclusive cases, %d translated functions "
+        "inconclusive; %d/%d case theorems proved"
+        % (
+            a.profile,
+            meta["name"],
+            meta["version"],
+            len(funcs),
+            led["holeFree"],
+            led["holes"],
+            len(led["holesByLabel"]),
+            len(compared),
+            agree,
+            agree + div,
+            div,
+            inconc,
+            len(inconclusive_functions),
+            kc["proved"],
+            kc["emitted"],
+        )
+    )
     if div:
         return 1
-    if a.assure and (led["holes"] or inconc or inconclusive_functions or kc["proved"] < kc["emitted"]):
+    if a.assure and (
+        led["holes"] or inconc or inconclusive_functions or kc["proved"] < kc["emitted"]
+    ):
         return 1
     return 0
 
@@ -1684,7 +2159,9 @@ def eval_cases(lp, env, mod_import, lcases, plan, timeout=1800):
             if k in got:
                 res[i] = got[k]
             else:
-                notes[i] = got_notes.get(k) or ("lean #eval timeout" if rr.returncode == 124 else "no Lean output")
+                notes[i] = got_notes.get(k) or (
+                    "lean #eval timeout" if rr.returncode == 124 else "no Lean output"
+                )
     return res, notes
 
 
@@ -1702,8 +2179,15 @@ def _read_eval(r, first, n):
             notes[k] = "lean error: " + norm_message(msg, 200)
     for k in range(n):
         if k not in res and k not in notes:
-            notes[k] = ("lean error before the cases: " + norm_message(header, 200)) if header else \
-                       ("lean #eval timeout" if r.returncode == 124 else "no Lean output (exit %s)" % r.returncode)
+            notes[k] = (
+                ("lean error before the cases: " + norm_message(header, 200))
+                if header
+                else (
+                    "lean #eval timeout"
+                    if r.returncode == 124
+                    else "no Lean output (exit %s)" % r.returncode
+                )
+            )
     return res, notes
 
 
@@ -1719,8 +2203,22 @@ def reaches_partial_fixpoint(decls, ns):
     return out
 
 
-def prove_cases(a, lp, env, mod_import, module, unfold, plan, rust_res, lean_res, per_case, classes, out,
-                std_refs=(), partial=frozenset()):
+def prove_cases(
+    a,
+    lp,
+    env,
+    mod_import,
+    module,
+    unfold,
+    plan,
+    rust_res,
+    lean_res,
+    per_case,
+    classes,
+    out,
+    std_refs=(),
+    partial=frozenset(),
+):
     items, owner, budget = [], {}, {}
     for i, verdict in per_case:
         if verdict != "agree":
@@ -1734,12 +2232,22 @@ def prove_cases(a, lp, env, mod_import, module, unfold, plan, rust_res, lean_res
             continue
         budget[f["id"]] = budget.get(f["id"], 0) + 1
         name = "case_%d" % i
-        lhs = ("%s %s" % (classes[f["id"]]["lean"], " ".join(lean_lit(t, x) for t, x in zip(arg_tys, v)))).strip()
+        lhs = (
+            "%s %s"
+            % (classes[f["id"]]["lean"], " ".join(lean_lit(t, x) for t, x in zip(arg_tys, v)))
+        ).strip()
         items.append((name, lhs, rhs))
         owner[name] = f["id"]
-    result = {"emitted": len(items), "proved": 0, "failed": 0, "fuel": a.fuel,
-              "per_function_cap": a.theorems_per_function, "failure_reasons": {},
-              "file": "rust-cases-%s.lean" % module, "by_function": {}}
+    result = {
+        "emitted": len(items),
+        "proved": 0,
+        "failed": 0,
+        "fuel": a.fuel,
+        "per_function_cap": a.theorems_per_function,
+        "failure_reasons": {},
+        "file": "rust-cases-%s.lean" % module,
+        "by_function": {},
+    }
     if not items:
         return result
     src, spans = theorem_source(mod_import, unfold, a.fuel, items, std_refs)
@@ -1765,7 +2273,9 @@ def prove_cases(a, lp, env, mod_import, module, unfold, plan, rust_res, lean_res
         else:
             statuses[name] = (True, None)
     for name, (ok, why) in statuses.items():
-        bf = result["by_function"].setdefault(owner[name], {"emitted": 0, "proved": 0, "failed": []})
+        bf = result["by_function"].setdefault(
+            owner[name], {"emitted": 0, "proved": 0, "failed": []}
+        )
         bf["emitted"] += 1
         if ok:
             result["proved"] += 1
@@ -1775,12 +2285,29 @@ def prove_cases(a, lp, env, mod_import, module, unfold, plan, rust_res, lean_res
             key = failure_class(why, classes[owner[name]]["lean"] in partial)
             result["failure_reasons"][key] = result["failure_reasons"].get(key, 0) + 1
             if len(bf["failed"]) < 3:
-                bf["failed"].append({"theorem": name, "reason": why,
-                                     "class": failure_class(why, classes[owner[name]]["lean"] in partial)})
+                bf["failed"].append(
+                    {
+                        "theorem": name,
+                        "reason": why,
+                        "class": failure_class(why, classes[owner[name]]["lean"] in partial),
+                    }
+                )
     with open(os.path.join(out, "rust-theorems.json"), "w") as fh:
-        json.dump({n: {"proved": s[0], "reason": s[1], "function": classes[owner[n]]["rust"],
-                       "class": None if s[0] else failure_class(s[1], classes[owner[n]]["lean"] in partial)}
-                   for n, s in statuses.items()}, fh, indent=1)
+        json.dump(
+            {
+                n: {
+                    "proved": s[0],
+                    "reason": s[1],
+                    "function": classes[owner[n]]["rust"],
+                    "class": None
+                    if s[0]
+                    else failure_class(s[1], classes[owner[n]]["lean"] in partial),
+                }
+                for n, s in statuses.items()
+            },
+            fh,
+            indent=1,
+        )
     return result
 
 
@@ -1792,45 +2319,83 @@ def evidence_summary(module, meta, led, conf, prov, a):
     return {
         "producer": "scripts/rust_aeneas.py --evidence",
         "module": module,
-        "crate": {"name": meta["name"], "version": meta["version"], "crate_sha256": a.crate_sha256,
-                  "source_tree_sha256": prov["crate"]["source_tree_sha256"]},
+        "crate": {
+            "name": meta["name"],
+            "version": meta["version"],
+            "crate_sha256": a.crate_sha256,
+            "source_tree_sha256": prov["crate"]["source_tree_sha256"],
+        },
         "pins": prov["pins"],
-        "profile": a.profile, "seed": a.seed, "cases_cap": a.cases, "random": a.random,
-        "fuel": a.fuel, "theorems_per_function": a.theorems_per_function,
-        "ledger": {k: led[k] for k in ("functions", "holeFree", "verifiableCore", "holes", "holesByLabel",
-                                       "holeFunctionsByCategory", "traitMethodDeclarations")},
-        "oracle": {"compared": conf["functions_covered"], "agree": conf["agree"], "total": conf["total"],
-                   "divergences": conf["divergences"], "inconclusive_cases": conf["inconclusive"],
-                   "inconclusive_functions": conf["inconclusive_functions"],
-                   "divergence_detail": conf["divergence_detail"]},
-        "kernel_checked": {"emitted": kc["emitted"], "proved": kc["proved"], "failed": kc["failed"],
-                           "failure_reasons": kc["failure_reasons"]},
+        "profile": a.profile,
+        "seed": a.seed,
+        "cases_cap": a.cases,
+        "random": a.random,
+        "fuel": a.fuel,
+        "theorems_per_function": a.theorems_per_function,
+        "ledger": {
+            k: led[k]
+            for k in (
+                "functions",
+                "holeFree",
+                "verifiableCore",
+                "holes",
+                "holesByLabel",
+                "holeFunctionsByCategory",
+                "traitMethodDeclarations",
+            )
+        },
+        "oracle": {
+            "compared": conf["functions_covered"],
+            "agree": conf["agree"],
+            "total": conf["total"],
+            "divergences": conf["divergences"],
+            "inconclusive_cases": conf["inconclusive"],
+            "inconclusive_functions": conf["inconclusive_functions"],
+            "divergence_detail": conf["divergence_detail"],
+        },
+        "kernel_checked": {
+            "emitted": kc["emitted"],
+            "proved": kc["proved"],
+            "failed": kc["failed"],
+            "failure_reasons": kc["failure_reasons"],
+        },
         "assumptions": conf["assumptions"],
     }
 
 
 def write_summary(out, module, meta, led, conf):
     kc = conf["kernel_checked"]
-    lines = ["# Rust path: %s %s (module %s)" % (meta["name"], meta["version"], module), "",
-             "| | |", "|---|---|",
-             "| public functions (rustdoc) | %d |" % led["functions"],
-             "| translated (closed Aeneas model) | %d |" % led["holeFree"],
-             "| hole occurrences | %d under %d labels |" % (led["holes"], len(led["holesByLabel"])),
-             "| compared by the oracle | %d |" % conf["functions_covered"],
-             "| cases agree | %d/%d |" % (conf["agree"], conf["total"]),
-             "| divergences | %d |" % conf["divergences"],
-             "| inconclusive cases | %d |" % conf["inconclusive"],
-             "| translated functions inconclusive | %d |" % len(conf["inconclusive_functions"]),
-             "| case theorems proved by the kernel | %d/%d |" % (kc["proved"], kc["emitted"]), "",
-             "## Holes by label", ""]
+    lines = [
+        "# Rust path: %s %s (module %s)" % (meta["name"], meta["version"], module),
+        "",
+        "| | |",
+        "|---|---|",
+        "| public functions (rustdoc) | %d |" % led["functions"],
+        "| translated (closed Aeneas model) | %d |" % led["holeFree"],
+        "| hole occurrences | %d under %d labels |" % (led["holes"], len(led["holesByLabel"])),
+        "| compared by the oracle | %d |" % conf["functions_covered"],
+        "| cases agree | %d/%d |" % (conf["agree"], conf["total"]),
+        "| divergences | %d |" % conf["divergences"],
+        "| inconclusive cases | %d |" % conf["inconclusive"],
+        "| translated functions inconclusive | %d |" % len(conf["inconclusive_functions"]),
+        "| case theorems proved by the kernel | %d/%d |" % (kc["proved"], kc["emitted"]),
+        "",
+        "## Holes by label",
+        "",
+    ]
     lines += ["* `%s` x %d" % (h["label"], h["count"]) for h in led["holesByLabel"]] or ["none"]
     lines += ["", "## Inconclusive functions", ""]
-    lines += ["* `%s`: %s" % kv for kv in sorted(conf["inconclusive_functions"].items())] or ["none"]
+    lines += ["* `%s`: %s" % kv for kv in sorted(conf["inconclusive_functions"].items())] or [
+        "none"
+    ]
     lines += ["", "## Unproved case theorems", ""]
     lines += ["* %s x %d" % kv for kv in sorted(kc.get("failure_reasons", {}).items())] or ["none"]
     lines += ["", "## Divergences", ""]
-    lines += ["* `%s(%s)`: rust=%s aeneas=%s" % (d["function"], ", ".join(d["args"]), d["rust"], d["aeneas"])
-              for d in conf["divergence_detail"][:50]] or ["none"]
+    lines += [
+        "* `%s(%s)`: rust=%s aeneas=%s"
+        % (d["function"], ", ".join(d["args"]), d["rust"], d["aeneas"])
+        for d in conf["divergence_detail"][:50]
+    ] or ["none"]
     lines += ["", "Assumptions: " + "; ".join(conf["assumptions"]), ""]
     with open(os.path.join(out, "summary.md"), "w") as fh:
         fh.write("\n".join(lines))
@@ -1838,27 +2403,54 @@ def write_summary(out, module, meta, led, conf):
 
 def write_assure(out, module, led, conf, theorems, failure=None):
     if failure:
-        run_json = dict(module=module, language="rust", execution_status="failed",
-                        verification_complete=False, error=failure)
-        guarantee = dict(status="unverified", whole_program_correctness=False, claims=[],
-                         reason="Rust path failed: %s" % failure["error"])
+        run_json = dict(
+            module=module,
+            language="rust",
+            execution_status="failed",
+            verification_complete=False,
+            error=failure,
+        )
+        guarantee = dict(
+            status="unverified",
+            whole_program_correctness=False,
+            claims=[],
+            reason="Rust path failed: %s" % failure["error"],
+        )
     else:
-        gaps = {"holes": led["holes"], "divergences": conf["divergences"],
-                "inconclusive_cases": conf["inconclusive"],
-                "inconclusive_functions": len(conf["inconclusive_functions"]),
-                "unproved_case_theorems": theorems["emitted"] - theorems["proved"]}
+        gaps = {
+            "holes": led["holes"],
+            "divergences": conf["divergences"],
+            "inconclusive_cases": conf["inconclusive"],
+            "inconclusive_functions": len(conf["inconclusive_functions"]),
+            "unproved_case_theorems": theorems["emitted"] - theorems["proved"],
+        }
         complete = not any(gaps.values())
-        run_json = dict(module=module, language="rust", execution_status="completed",
-                        verification_complete=complete, gaps=gaps)
+        run_json = dict(
+            module=module,
+            language="rust",
+            execution_status="completed",
+            verification_complete=complete,
+            gaps=gaps,
+        )
         guarantee = dict(
             status="verified-cases" if complete else "unverified",
             whole_program_correctness=False,
-            claims=[{"kind": "kernel-checked case", "count": theorems["proved"],
-                     "statement": "the Aeneas model returns, on the recorded input, what the native "
-                                  "Rust function returned (debug profile)"},
-                    {"kind": "differential agreement (TEST)", "count": conf["agree"], "of": conf["total"]}],
+            claims=[
+                {
+                    "kind": "kernel-checked case",
+                    "count": theorems["proved"],
+                    "statement": "the Aeneas model returns, on the recorded input, what the native "
+                    "Rust function returned (debug profile)",
+                },
+                {
+                    "kind": "differential agreement (TEST)",
+                    "count": conf["agree"],
+                    "of": conf["total"],
+                },
+            ],
             reason="Rust faithfulness is tested on sampled inputs and proved only per recorded case; "
-                   "no theorem here quantifies over all inputs.")
+            "no theorem here quantifies over all inputs.",
+        )
     with open(os.path.join(out, "run.json"), "w") as fh:
         json.dump(run_json, fh, indent=1)
     with open(os.path.join(out, "guarantee.json"), "w") as fh:

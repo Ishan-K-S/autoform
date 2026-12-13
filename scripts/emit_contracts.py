@@ -7,15 +7,16 @@ difference is invisible unless the assurance case is told. This writes the regis
 
 Usage: scripts/emit_contracts.py [Module] [--out PATH]
 """
+
 from __future__ import annotations
 import json, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-DRIVER = '''import Autoform.Contracts
+DRIVER = """import Autoform.Contracts
 def main : IO Unit :=
   IO.println (Autoform.Contracts.Demo.contractRecordsJson %s).compress
-'''
+"""
 
 
 def emit(module: str) -> dict:
@@ -27,8 +28,13 @@ def emit(module: str) -> dict:
         fh.write(DRIVER % json.dumps(module))
         path = fh.name
     try:
-        r = subprocess.run(["lake", "env", "lean", "--run", path],
-                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        r = subprocess.run(
+            ["lake", "env", "lean", "--run", path],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=1800,
+        )
     finally:
         os.unlink(path)
     if r.returncode != 0:
@@ -43,7 +49,9 @@ def main():
     argv = sys.argv[1:]
     out = None
     if "--out" in argv:
-        i = argv.index("--out"); out = argv[i + 1]; del argv[i:i + 2]
+        i = argv.index("--out")
+        out = argv[i + 1]
+        del argv[i : i + 2]
     module = argv[0] if argv else "Cachetools"
     doc = emit(module)
     out = out or os.path.join(ROOT, f"contracts-{module}.json")
@@ -51,8 +59,10 @@ def main():
         json.dump(doc, fh, indent=1)
     ths = doc.get("theorems", [])
     unsat = [t["theorem"] for t in ths if not t.get("satisfiable")]
-    print(f"contracts-{module}: {len(ths)} contract-relative theorems, "
-          f"{len(unsat)} with no satisfiability proof -> {out}")
+    print(
+        f"contracts-{module}: {len(ths)} contract-relative theorems, "
+        f"{len(unsat)} with no satisfiability proof -> {out}"
+    )
     for t in unsat:
         print(f"  DISQUALIFIED (no Satisfiable proof): {t}")
 

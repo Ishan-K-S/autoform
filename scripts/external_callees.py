@@ -26,6 +26,7 @@ Two counts per callee: `sites` (how many call sites) and `blocks` (how many HOLE
 functions have this callee as their only external one -- contracting it alone would move
 them into the core). The second is the number that says what a contract is worth.
 """
+
 from __future__ import annotations
 import argparse, collections, json, os, re, sys
 
@@ -49,8 +50,7 @@ def _lean_string_list(src: str, name: str, path: str) -> list[str]:
 
 def python_free_names() -> set[str]:
     names = set()
-    for path, definitions in [(STDLIB, ("excNames", "freeNames")),
-                              (ITERATION, ("freeNames",))]:
+    for path, definitions in [(STDLIB, ("excNames", "freeNames")), (ITERATION, ("freeNames",))]:
         with open(path, encoding="utf-8") as stream:
             src = stream.read()
         for definition in definitions:
@@ -63,6 +63,7 @@ def dialect_of(ast: list[dict]) -> str:
     rather than re-implemented, so the two cannot vote differently on the same files."""
     sys.path.insert(0, os.path.join(ROOT, "cartographer"))
     from render_lean import infer_dialect  # noqa: E402
+
     return infer_dialect(ast).lstrip(".")
 
 
@@ -107,8 +108,12 @@ def analyse(path: str) -> dict:
     ast = analysis_functions(deep_json.load(path))
     dialect = dialect_of(ast)
     # Program.table includes auxiliary frame functions; Program.funcs does not.
-    helpers = [helper for f in ast for kind in ("generatorHelpers", "decoratedEntries")
-               for helper in f.get(kind, [])]
+    helpers = [
+        helper
+        for f in ast
+        for kind in ("generatorHelpers", "decoratedEntries")
+        for helper in f.get(kind, [])
+    ]
     names = [f["name"] for f in ast + helpers]
     res = Resolver(names, dialect)
     sites = collections.Counter()
@@ -156,22 +161,35 @@ def aggregate(reports: list[dict]) -> list[dict]:
             row = rows.setdefault(k, {"callee": k, "sites": 0, "blocks": 0, "corpora": []})
             row["sites"] += v["sites"]
             row["blocks"] += v["blocks"]
-            row["corpora"].append("%s(%s)" % (r["artifact"].replace("ast-", "").replace(".json", ""), r["dialect"]))
+            row["corpora"].append(
+                "%s(%s)" % (r["artifact"].replace("ast-", "").replace(".json", ""), r["dialect"])
+            )
     return sorted(rows.values(), key=lambda r: (-r["blocks"], -r["sites"], r["callee"]))
 
 
 def render(reports: list[dict], top: int) -> str:
     out = []
     for r in reports:
-        out.append("%s  (%s): %d functions, %d hole-free but call-open, %d distinct external callees"
-                   % (r["artifact"], r["dialect"], r["functions"], r["hole_free_but_open"],
-                      len(r["external_callees"])))
+        out.append(
+            "%s  (%s): %d functions, %d hole-free but call-open, %d distinct external callees"
+            % (
+                r["artifact"],
+                r["dialect"],
+                r["functions"],
+                r["hole_free_but_open"],
+                len(r["external_callees"]),
+            )
+        )
     out.append("")
-    out.append("| # | external callee | sites | blocks (hole-free functions it alone keeps out of the core) | corpora |")
+    out.append(
+        "| # | external callee | sites | blocks (hole-free functions it alone keeps out of the core) | corpora |"
+    )
     out.append("|--:|---|--:|--:|---|")
     for i, row in enumerate(aggregate(reports)[:top], 1):
-        out.append("| %d | `%s` | %d | %d | %s |" % (i, row["callee"], row["sites"], row["blocks"],
-                                                  ", ".join(row["corpora"])))
+        out.append(
+            "| %d | `%s` | %d | %d | %s |"
+            % (i, row["callee"], row["sites"], row["blocks"], ", ".join(row["corpora"]))
+        )
     return "\n".join(out)
 
 

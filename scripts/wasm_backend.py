@@ -40,6 +40,7 @@ to the linker with `--allow-undefined` turns any missing compiler-rt helper into
 import instead of a hard link failure, and `wasm_run.mjs` records a call that actually
 needs one as `unsupported-import` rather than faking a return value.
 """
+
 import json, os, re, shutil, subprocess
 
 import sandbox
@@ -50,13 +51,19 @@ RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wasm_run.mjs"
 # not put it on PATH. Apple's own clang has NO wasm target at all (`clang
 # -print-targets` lists none), so `cc` is deliberately absent from this list: picking it
 # up would produce native objects and a confusing link failure.
-_CLANG_HINTS = ["/opt/homebrew/opt/llvm/bin", "/usr/local/opt/llvm/bin",
-                "/opt/homebrew/opt/llvm@18/bin", "/usr/local/opt/llvm@18/bin"]
+_CLANG_HINTS = [
+    "/opt/homebrew/opt/llvm/bin",
+    "/usr/local/opt/llvm/bin",
+    "/opt/homebrew/opt/llvm@18/bin",
+    "/usr/local/opt/llvm@18/bin",
+]
 _LD_HINTS = _CLANG_HINTS + ["/opt/homebrew/opt/lld/bin", "/usr/local/opt/lld/bin"]
-_SYSROOT_HINTS = ["/opt/homebrew/opt/wasi-libc/share/wasi-sysroot",
-                  "/usr/local/opt/wasi-libc/share/wasi-sysroot",
-                  "/opt/wasi-sdk/share/wasi-sysroot",
-                  "/usr/share/wasi-sysroot"]
+_SYSROOT_HINTS = [
+    "/opt/homebrew/opt/wasi-libc/share/wasi-sysroot",
+    "/usr/local/opt/wasi-libc/share/wasi-sysroot",
+    "/opt/wasi-sdk/share/wasi-sysroot",
+    "/usr/share/wasi-sysroot",
+]
 
 
 def _find_sysroot():
@@ -69,7 +76,8 @@ def _find_sysroot():
     cands = [os.environ["WASI_SYSROOT"]] if os.environ.get("WASI_SYSROOT") else []
     cands += _SYSROOT_HINTS
     for s in cands:
-        if not os.path.isdir(s): continue
+        if not os.path.isdir(s):
+            continue
         for v in ("wasm32-wasip1", "wasm32-wasi", "wasm32-wasip2"):
             libdir = os.path.join(s, "lib", v)
             if os.path.isfile(os.path.join(libdir, "libc.a")):
@@ -92,9 +100,8 @@ def _find(names, hints, check=None):
 
 def _has_wasm_target(clang):
     try:
-        r = subprocess.run([clang, "-print-targets"], capture_output=True, text=True,
-                           timeout=30)
-    except Exception:                                          # noqa: BLE001
+        r = subprocess.run([clang, "-print-targets"], capture_output=True, text=True, timeout=30)
+    except Exception:  # noqa: BLE001
         return False
     return "wasm32" in r.stdout
 
@@ -109,26 +116,40 @@ def toolchain():
     """
     clang = _find(["clang", "clang-22", "clang-18"], _CLANG_HINTS, _has_wasm_target)
     if not clang:
-        return {"ok": False,
-                "reason": "no clang with a wasm32 target (Apple clang has none; "
-                          "try `brew install llvm`)"}
+        return {
+            "ok": False,
+            "reason": "no clang with a wasm32 target (Apple clang has none; "
+            "try `brew install llvm`)",
+        }
     wasm_ld = _find(["wasm-ld"], _LD_HINTS)
     if not wasm_ld:
-        return {"ok": False,
-                "reason": "clang has a wasm32 target but wasm-ld is absent "
-                          "(try `brew install lld`)"}
+        return {
+            "ok": False,
+            "reason": "clang has a wasm32 target but wasm-ld is absent (try `brew install lld`)",
+        }
     node = shutil.which("node")
     if not node:
-        return {"ok": False, "reason": "no wasm runtime: node not on PATH "
-                                       "(wasmtime/wasmer/wasm3 also absent)"}
+        return {
+            "ok": False,
+            "reason": "no wasm runtime: node not on PATH (wasmtime/wasmer/wasm3 also absent)",
+        }
     sysroot, libdir = _find_sysroot()
-    return {"ok": True, "clang": clang, "wasm_ld": wasm_ld, "node": node,
-            "sysroot": sysroot, "libdir": libdir,
-            "target": "wasm32-wasi" if sysroot else "wasm32-freestanding",
-            "note": (None if sysroot else
-                     "no wasi sysroot (`brew install wasi-libc`): freestanding only, so "
-                     "any source that includes a libc header will NOT compile and its "
-                     "functions are reported as build failures, not as passes")}
+    return {
+        "ok": True,
+        "clang": clang,
+        "wasm_ld": wasm_ld,
+        "node": node,
+        "sysroot": sysroot,
+        "libdir": libdir,
+        "target": "wasm32-wasi" if sysroot else "wasm32-freestanding",
+        "note": (
+            None
+            if sysroot
+            else "no wasi sysroot (`brew install wasi-libc`): freestanding only, so "
+            "any source that includes a libc header will NOT compile and its "
+            "functions are reported as build failures, not as passes"
+        ),
+    }
 
 
 def compile_wasm(srcs, work, tc):
@@ -149,22 +170,28 @@ def compile_wasm(srcs, work, tc):
     # second-implementation oracle is to compare a *realistically optimised* build
     # against the native one, since UB is exactly what optimisers exploit differently.
     if tc.get("sysroot"):
-        cflags = ["--target=wasm32-wasi", "--sysroot=" + tc["sysroot"], "-O1",
-                  "-Wno-everything"]
+        cflags = ["--target=wasm32-wasi", "--sysroot=" + tc["sysroot"], "-O1", "-Wno-everything"]
     else:
-        cflags = ["--target=wasm32", "-O1", "-nostdlib", "-fno-builtin",
-                  "-Wno-everything"]
+        cflags = ["--target=wasm32", "-O1", "-nostdlib", "-fno-builtin", "-Wno-everything"]
     for s in srcs:
-        o = os.path.join(work, re.sub(r'[^A-Za-z0-9_]', '_', os.path.basename(s)) + ".o")
-        r = subprocess.run([tc["clang"]] + cflags + ["-c", s, "-o", o],
-                           capture_output=True, text=True, env=env, timeout=180)
+        o = os.path.join(work, re.sub(r"[^A-Za-z0-9_]", "_", os.path.basename(s)) + ".o")
+        r = subprocess.run(
+            [tc["clang"]] + cflags + ["-c", s, "-o", o],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=180,
+        )
         if r.returncode == 0 and os.path.exists(o):
             objs.append(o)
         else:
             failed[os.path.basename(s)] = (r.stderr or "")[-200:]
-    info = {"sources": len(srcs), "compiled": len(objs),
-            "compile_failed": len(failed),
-            "compile_failed_detail": dict(list(failed.items())[:10])}
+    info = {
+        "sources": len(srcs),
+        "compiled": len(objs),
+        "compile_failed": len(failed),
+        "compile_failed_detail": dict(list(failed.items())[:10]),
+    }
     if not objs:
         info["error"] = "no C source compiled to wasm32"
         return None, info
@@ -210,19 +237,20 @@ class WasmCaller:
             try:
                 # The wasm module is the code under test: node runs it with no network and
                 # writes only under `self.work` (which already holds the module and requests).
-                r = sandbox.sandboxed([self.tc["node"], RUNNER, self.wasm, req],
-                                      work=self.work).run(
-                    capture_output=True, text=True,
-                    timeout=self.timeout + 2 * len(pending))
+                r = sandbox.sandboxed(
+                    [self.tc["node"], RUNNER, self.wasm, req], work=self.work
+                ).run(capture_output=True, text=True, timeout=self.timeout + 2 * len(pending))
                 out, timed_out = r.stdout, False
             except subprocess.TimeoutExpired as e:
-                out = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) \
-                    else (e.stdout or "")
+                out = (
+                    (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+                )
                 timed_out = True
             got = set()
             for line in out.splitlines():
                 line = line.strip()
-                if not line.startswith("{"): continue
+                if not line.startswith("{"):
+                    continue
                 try:
                     d = json.loads(line)
                 except ValueError:
@@ -235,8 +263,11 @@ class WasmCaller:
             if not timed_out and len(rest) == len(pending):
                 # node died without answering anything: stop rather than spin.
                 for c in rest:
-                    results[c["id"]] = {"id": c["id"], "status": "error",
-                                        "reason": "runner produced no output"}
+                    results[c["id"]] = {
+                        "id": c["id"],
+                        "status": "error",
+                        "reason": "runner produced no output",
+                    }
                 break
             # the first unanswered call is the one that hung (or crashed node).
             results[rest[0]["id"]] = {"id": rest[0]["id"], "status": "timeout"}
@@ -245,6 +276,7 @@ class WasmCaller:
 
 
 # ------------------------------------------------------------------- UB adjudication
+
 
 def adjudicate(native, wasm, native2=None):
     """Compare one native result with one wasm result for the same call.
@@ -284,8 +316,7 @@ def adjudicate(native, wasm, native2=None):
             return "agree", None
         # Discriminator 1: the native side is not even self-consistent.
         if native2 is not None and native2 != nv:
-            return "nondeterministic", {"native": nv, "native_again": native2,
-                                        "wasm": wv}
+            return "nondeterministic", {"native": nv, "native_again": native2, "wasm": wv}
         # Discriminator 2: both values look like addresses in their own address space.
         # A wasm pointer lands inside linear memory; a native heap/static address is far
         # larger than any value this harness's small integer inputs can compute.
@@ -294,8 +325,7 @@ def adjudicate(native, wasm, native2=None):
             return "address-valued", {"native": nv, "wasm": wv, "wasm_mem": mem}
         return "ub-suspected", {"native": nv, "wasm": wv}
     if ws == "trap":
-        return "trap", {"kind": wasm.get("kind"), "message": wasm.get("message"),
-                        "native": native}
+        return "trap", {"kind": wasm.get("kind"), "message": wasm.get("message"), "native": native}
     if ws == "val" and native is None:
         return "native-crash", {"wasm": int(wasm["value"])}
     if ws in ("unsupported", "missing"):
@@ -305,8 +335,7 @@ def adjudicate(native, wasm, native2=None):
     return "incomparable", {"wasm": ws, "native": native}
 
 
-_WIDTH_TYPES = re.compile(
-    r'\b(long|size_t|ssize_t|uintptr_t|intptr_t|ptrdiff_t|off_t|time_t)\b')
+_WIDTH_TYPES = re.compile(r"\b(long|size_t|ssize_t|uintptr_t|intptr_t|ptrdiff_t|off_t|time_t)\b")
 
 
 def width_sensitive_functions(src_root):
@@ -324,23 +353,26 @@ def width_sensitive_functions(src_root):
     matters is claiming UB where there is none.
     """
     import glob as _glob
+
     names = set()
-    for p in _glob.glob(os.path.join(src_root, "**", "*.c"), recursive=True) + \
-            _glob.glob(os.path.join(src_root, "**", "*.h"), recursive=True):
+    for p in _glob.glob(os.path.join(src_root, "**", "*.c"), recursive=True) + _glob.glob(
+        os.path.join(src_root, "**", "*.h"), recursive=True
+    ):
         try:
             text = open(p, encoding="utf-8", errors="replace").read()
         except OSError:
             continue
         # crude brace-matched slice per top-level definition
-        for m in re.finditer(r'^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*\)\s*\{',
-                             text, re.M):
+        for m in re.finditer(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*\)\s*\{", text, re.M):
             name, i, depth = m.group(1), m.end() - 1, 0
             for j in range(i, min(len(text), i + 20000)):
-                if text[j] == '{': depth += 1
-                elif text[j] == '}':
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
                     depth -= 1
-                    if depth == 0: break
-            sig_and_body = text[m.start():j + 1]
+                    if depth == 0:
+                        break
+            sig_and_body = text[m.start() : j + 1]
             if _WIDTH_TYPES.search(sig_and_body):
                 names.add(name)
     return names
@@ -356,18 +388,26 @@ def classify_ub(fname, args, native, wasmv):
     I32 = 1 << 31
     hints = []
     if native is not None and (native - wasmv) % (1 << 32) == 0 and native != wasmv:
-        hints.append("width: values agree mod 2^32 -- native `long`/pointer is 64-bit, "
-                     "wasm32 is 32-bit (a NumConfig difference, not necessarily UB)")
+        hints.append(
+            "width: values agree mod 2^32 -- native `long`/pointer is 64-bit, "
+            "wasm32 is 32-bit (a NumConfig difference, not necessarily UB)"
+        )
     if any(abs(a) >= 1 << 16 for a in args if isinstance(a, int)):
         hints.append("large operands: signed overflow in a multiply/add is plausible")
-    if any(0 <= a < 64 for a in args if isinstance(a, int)) and \
-            any(a >= 32 for a in args if isinstance(a, int)):
-        hints.append("shift-past-width: an argument in [32,64) used as a shift count "
-                     "is UB for a 32-bit type and differs by target")
+    if any(0 <= a < 64 for a in args if isinstance(a, int)) and any(
+        a >= 32 for a in args if isinstance(a, int)
+    ):
+        hints.append(
+            "shift-past-width: an argument in [32,64) used as a shift count "
+            "is UB for a 32-bit type and differs by target"
+        )
     if native is not None and (native >= I32 or native < -I32):
-        hints.append("native result exceeds int32 -- the C returns a wider type than "
-                     "the harness's int model")
+        hints.append(
+            "native result exceeds int32 -- the C returns a wider type than the harness's int model"
+        )
     if not hints:
-        hints.append("unattributed: could be uninitialised read, strict aliasing, or "
-                     "an argument that is really a pointer (layout differs by target)")
+        hints.append(
+            "unattributed: could be uninitialised read, strict aliasing, or "
+            "an argument that is really a pointer (layout differs by target)"
+        )
     return hints

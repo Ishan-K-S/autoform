@@ -45,6 +45,7 @@ What the output is: `functions`, `nodes`, `holes`, `holeFree`, `verifiableCore`
 `holesByLabel` is sorted by count then label; Lean's order among equal counts is
 hash-map order, so compare the two as a map, not as a list.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -60,8 +61,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "cartographer"))
-import deep_json                      # noqa: E402
-import render_lean as R               # noqa: E402  (the renderer's own node tables)
+import deep_json  # noqa: E402
+import render_lean as R  # noqa: E402  (the renderer's own node tables)
 
 # ---------------------------------------------------------------------------
 # Name lists copied from the Lean sources. tests/test_ledger_py.py parses the Lean files
@@ -70,44 +71,143 @@ import render_lean as R               # noqa: E402  (the renderer's own node tab
 
 # `Stdlib.excNames` (Autoform/Lang/Core/Stdlib.lean)
 STDLIB_EXC_NAMES = [
-    "Exception", "BaseException", "ArithmeticError", "AssertionError", "AttributeError",
-    "EOFError", "FloatingPointError", "ImportError", "IndentationError", "IndexError",
-    "KeyError", "KeyboardInterrupt", "LookupError", "MemoryError", "NameError",
-    "NotImplementedError", "OverflowError", "RecursionError", "ReferenceError",
-    "RuntimeError", "StopIteration", "StopAsyncIteration", "SyntaxError", "SystemError",
-    "SystemExit", "TypeError", "UnboundLocalError", "ValueError", "ZeroDivisionError"]
+    "Exception",
+    "BaseException",
+    "ArithmeticError",
+    "AssertionError",
+    "AttributeError",
+    "EOFError",
+    "FloatingPointError",
+    "ImportError",
+    "IndentationError",
+    "IndexError",
+    "KeyError",
+    "KeyboardInterrupt",
+    "LookupError",
+    "MemoryError",
+    "NameError",
+    "NotImplementedError",
+    "OverflowError",
+    "RecursionError",
+    "ReferenceError",
+    "RuntimeError",
+    "StopIteration",
+    "StopAsyncIteration",
+    "SyntaxError",
+    "SystemError",
+    "SystemExit",
+    "TypeError",
+    "UnboundLocalError",
+    "ValueError",
+    "ZeroDivisionError",
+]
 # `Stdlib.freeNames` = excNames ++ these
 STDLIB_FREE_NAMES = STDLIB_EXC_NAMES + [
-    "len", "abs", "sum", "min", "max", "sorted", "bool", "str", "repr", "format", "int",
-    "ord", "chr", "callable", "isinstance", "getattr", "hasattr",
-    "list", "tuple", "dict", "<python-range>"]
+    "len",
+    "abs",
+    "sum",
+    "min",
+    "max",
+    "sorted",
+    "bool",
+    "str",
+    "repr",
+    "format",
+    "int",
+    "ord",
+    "chr",
+    "callable",
+    "isinstance",
+    "getattr",
+    "hasattr",
+    "list",
+    "tuple",
+    "dict",
+    "<python-range>",
+]
 # `Iteration.freeNames` (Autoform/Lang/Core/Iteration.lean)
 ITERATION_FREE_NAMES = [
-    "iter", "next", "<python-iter>", "<python-next>", "<iterator-next>", "<sequence-iter>",
-    "<iterator-identical>", "<iterator-tuple>", "<iterator-sum-add>", "<iterator-length-hint>",
-    "any", "all", "<python-bool>"]
+    "iter",
+    "next",
+    "<python-iter>",
+    "<python-next>",
+    "<iterator-next>",
+    "<sequence-iter>",
+    "<iterator-identical>",
+    "<iterator-tuple>",
+    "<iterator-sum-add>",
+    "<iterator-length-hint>",
+    "any",
+    "all",
+    "<python-bool>",
+]
 # `Stdlib.methodNames`
 STDLIB_METHOD_NAMES = [
-    "get", "keys", "values", "items", "copy", "count", "index",
-    "append", "insert", "extend", "clear", "remove", "pop", "popitem",
-    "setdefault", "update", "add", "discard",
-    "lower", "upper", "strip", "lstrip", "rstrip", "split", "startswith", "endswith",
-    "replace", "join"]
+    "get",
+    "keys",
+    "values",
+    "items",
+    "copy",
+    "count",
+    "index",
+    "append",
+    "insert",
+    "extend",
+    "clear",
+    "remove",
+    "pop",
+    "popitem",
+    "setdefault",
+    "update",
+    "add",
+    "discard",
+    "lower",
+    "upper",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "split",
+    "startswith",
+    "endswith",
+    "replace",
+    "join",
+]
 # `contractedCallees` (Autoform/Ledger.lean), per dialect
 CONTRACTED_CALLEES = {
     ".python": ["." + m for m in STDLIB_METHOD_NAMES] + ["functools.update_wrapper"],
-    ".cLike": ["strlen", "Objects.requireNonNull", "requireNonNull",
-               "Math.max", "Math.min", "Math.abs",
-               "fmt.Sprintf", "Sprintf",
-               "strings.ToUpper", "strings.ToLower", "strings.TrimSpace"],
+    ".cLike": [
+        "strlen",
+        "Objects.requireNonNull",
+        "requireNonNull",
+        "Math.max",
+        "Math.min",
+        "Math.abs",
+        "fmt.Sprintf",
+        "Sprintf",
+        "strings.ToUpper",
+        "strings.ToLower",
+        "strings.TrimSpace",
+    ],
     ".java": ["Objects.requireNonNull", "requireNonNull", "Math.max", "Math.min", "Math.abs"],
     ".go": ["fmt.Sprintf", "Sprintf", "strings.ToUpper", "strings.ToLower", "strings.TrimSpace"],
-    ".javascript": ["Math.floor", "Math.ceil", "Math.max", "Math.min", "Math.abs",
-                    "Number.isInteger", "JSON.stringify"],
+    ".javascript": [
+        "Math.floor",
+        "Math.ceil",
+        "Math.max",
+        "Math.min",
+        "Math.abs",
+        "Number.isInteger",
+        "JSON.stringify",
+    ],
 }
 # `Dialect.name`
-DIALECT_NAME = {".python": "python", ".cLike": "c-like", ".javascript": "javascript",
-                ".java": "java", ".go": "go"}
+DIALECT_NAME = {
+    ".python": "python",
+    ".cLike": "c-like",
+    ".javascript": "javascript",
+    ".java": "java",
+    ".go": "go",
+}
 
 
 def knows_free(dialect: str, name: str) -> bool:
@@ -128,8 +228,22 @@ ITERATION_FREE_SET = frozenset(ITERATION_FREE_NAMES)
 # ---------------------------------------------------------------------------
 
 # Expression constructors whose `eRisk` arm adds 1 (Ledger.lean, `eRisk`).
-_EXPR_RISK_1 = {"field", "index", "mcall", "binop", "call", "callV", "alloc", "inOp",
-                "irefIndex", "irefField", "derefIref", "strByte", "strFrom", "slice"}
+_EXPR_RISK_1 = {
+    "field",
+    "index",
+    "mcall",
+    "binop",
+    "call",
+    "callV",
+    "alloc",
+    "inOp",
+    "irefIndex",
+    "irefField",
+    "derefIref",
+    "strByte",
+    "strFrom",
+    "slice",
+}
 # Statement constructors whose `sRisk` arm adds 1 (and recurses) ...
 _STMT_RISK_1 = {"setField", "delIndex", "setSlice", "delSlice", "setDerefIref", "forIn"}
 # ... and the one arm that is a constant: `| .setIndex _ _ _ => 1`, no recursion.
@@ -147,21 +261,31 @@ def _children(node, kind):
         if k in _LITERALS:
             return "lit", []
         if k == "boxFields":
-            return "boxFields", [("ps", [[{"k": "str", "v": key}, val]
-                                         for key, val in R._field(node, "fields", "expr")])]
+            return "boxFields", [
+                (
+                    "ps",
+                    [
+                        [{"k": "str", "v": key}, val]
+                        for key, val in R._field(node, "fields", "expr")
+                    ],
+                )
+            ]
         if k == "boxFieldsRange":
             n = R._field(node, "n", "expr")
             if not isinstance(n, int) or n < 0:
                 raise ValueError(f"boxFieldsRange node has invalid n: {n!r}")
             # `(List.range n).map (fun i => (lit (str i), lit unit))`: n literal pairs.
-            return "boxFields", [("ps", [[{"k": "str", "v": str(i)}, {"k": "unit"}]
-                                         for i in range(n)])]
+            return "boxFields", [
+                ("ps", [[{"k": "str", "v": str(i)}, {"k": "unit"}] for i in range(n)])
+            ]
         table = R._EXPR_FIELDS
     else:
         table = R._STMT_FIELDS
     if k not in table:
-        raise ValueError(f"unknown {'expression' if kind == 'e' else 'statement'} node kind "
-                         f"{k!r} (node: {json.dumps(node)[:200]})")
+        raise ValueError(
+            f"unknown {'expression' if kind == 'e' else 'statement'} node kind "
+            f"{k!r} (node: {json.dumps(node)[:200]})"
+        )
     out = []
     for spec in table[k].split():
         tag, key = spec.split(":")
@@ -196,14 +320,14 @@ class Analysis:
 
     def stmt(self, node):
         k, children = _children(node, "s")
-        if k == "holeS":                       # `.hole l => [l]`; size 1; no calls; risk 0
+        if k == "holeS":  # `.hole l => [l]`; size 1; no calls; risk 0
             self.holes.append(R._field(node, "label", "stmt"))
             self.size += 1
             return
         # `Stmt.size`: `seq a b => a.size + b.size`, every other constructor 1 + children.
         if k != "seq":
             self.size += 1
-        if k in _STMT_RISK_CONST:              # `.setIndex _ _ _ => 1`
+        if k in _STMT_RISK_CONST:  # `.setIndex _ _ _ => 1`
             self.risk += _STMT_RISK_CONST[k]
             # holes/size/calls still descend (Stmt.holes, Stmt.size and sCalls do).
             saved = self.risk
@@ -218,19 +342,22 @@ class Analysis:
 
     def expr(self, node):
         k, children = _children(node, "e")
-        self.size += 1                         # `Expr.size`: every constructor is 1 + ...
-        if k == "hole":                        # `.hole l => [l]`
+        self.size += 1  # `Expr.size`: every constructor is 1 + ...
+        if k == "hole":  # `.hole l => [l]`
             self.holes.append(R._field(node, "label", "expr"))
             return
-        if k == "call":                        # `(false, f) :: eCallsL as`
+        if k == "call":  # `(false, f) :: eCallsL as`
             f = R._field(node, "f", "expr")
             self.calls.append((False, f))
             self.callees.append((False, f, f))
-        elif k == "mcall":                     # `(true, m) :: eCalls r ++ eCallsL as`
+        elif k == "mcall":  # `(true, m) :: eCalls r ++ eCallsL as`
             m = R._field(node, "m", "expr")
             recv = R._field(node, "recv", "expr")
-            key = (recv["v"] + "." + m) if isinstance(recv, dict) and recv.get("k") == "name" \
+            key = (
+                (recv["v"] + "." + m)
+                if isinstance(recv, dict) and recv.get("k") == "name"
                 else "." + m
+            )
             self.calls.append((True, m))
             self.callees.append((True, m, key))
         if k in _EXPR_RISK_1:
@@ -249,6 +376,7 @@ def analyze(f):
 # ---------------------------------------------------------------------------
 # `ResolveIndex` (Ledger.lean)
 # ---------------------------------------------------------------------------
+
 
 def dotted_tails(k: str):
     """`dottedTails`: every string `k` ends with immediately after a `.`, longest first."""
@@ -285,8 +413,10 @@ class ResolveIndex:
         if n in self.exact:
             return True
         if self.suffix_count.get(n, 0) == 1 and not (
-                self.dialect == ".python" and "." not in n
-                and self.suffix_key.get(n, "") in self.method_keys):
+            self.dialect == ".python"
+            and "." not in n
+            and self.suffix_key.get(n, "") in self.method_keys
+        ):
             return True
         return knows_free(self.dialect, n)
 
@@ -295,15 +425,19 @@ class ResolveIndex:
 # `Program.coverage` / `Program.ledgerJson`
 # ---------------------------------------------------------------------------
 
+
 def load_program(ast_path):
     """The lowered functions exactly as `render_lean._run_main` sees them."""
     funcs = R.lower_generators(deep_json.load(ast_path))
     dialect = R.infer_dialect(funcs)
     if dialect == ".python":
         funcs = R.lower_truth_values(R.lower_truth_conditions(funcs))
-    auxiliary = [helper for function in funcs
-                 for kind in ("generatorHelpers", "truthHelpers", "decoratedEntries")
-                 for helper in function.get(kind, [])]
+    auxiliary = [
+        helper
+        for function in funcs
+        for kind in ("generatorHelpers", "truthHelpers", "decoratedEntries")
+        for helper in function.get(kind, [])
+    ]
     return funcs, auxiliary, dialect
 
 
@@ -321,16 +455,16 @@ def ledger(funcs, auxiliary, dialect, classes, module):
 
     holes = [l for a in analyses for l in a.holes]
     nodes = sum(a.size for a in analyses)
-    core = [(f, a) for f, a in zip(funcs, analyses) if not a.holes]      # verifiableCore
-    closed = [f for f, a in core
-              if all(idx.resolvable(m, n) for m, n in a.calls)]          # callClosed
-    closed_with = [f for f, a in core
-                   if all(idx.resolvable(m, n) or key in contracts
-                          for m, n, key in a.callees)]                   # callClosedWith
+    core = [(f, a) for f, a in zip(funcs, analyses) if not a.holes]  # verifiableCore
+    closed = [f for f, a in core if all(idx.resolvable(m, n) for m, n in a.calls)]  # callClosed
+    closed_with = [
+        f
+        for f, a in core
+        if all(idx.resolvable(m, n) or key in contracts for m, n, key in a.callees)
+    ]  # callClosedWith
     by_translation = {f["name"] for f in closed}
     by_contract = [f for f in closed_with if f["name"] not in by_translation]
-    used = collections.Counter(key for a in analyses for _, _, key in a.callees
-                               if key in contracts)
+    used = collections.Counter(key for a in analyses for _, _, key in a.callees if key in contracts)
     risk = sum(a.risk for a in analyses)
     by_label = collections.Counter(holes)
 
@@ -374,7 +508,7 @@ def compute(ast_path, module, part=None, shard=0):
         lo = (part - 1) * shard
         if lo >= len(funcs):
             raise SystemExit(f"ledger: part {part} is beyond the {len(funcs)} functions")
-        funcs, auxiliary = funcs[lo:lo + shard], []
+        funcs, auxiliary = funcs[lo : lo + shard], []
         # `classes` stays the module's whole table, as in `lean_part_check`.
     out, core_names = ledger(funcs, auxiliary, dialect, classes, module)
     out["producer"] = "scripts/ledger.py"
@@ -408,38 +542,43 @@ def lean_part_check(ast_path, module, part, shard, out_json):
         raise SystemExit(f"ledger: part {part} is beyond the {len(funcs)} functions")
     classes = R.program_classes(funcs)
     name = f"Part{part:04d}"
-    agree_msg = (f"call-closure index agrees with Ctx.resolvable on {module} {name} "
-                 f"({{partProgram.callClosed.length}} functions)")
-    return "\n".join([
-        f"import Autoform.Generated.{module}.{name}",
-        "import Autoform.Ledger",
-        f"open Autoform.Core Autoform.Generated.{module}",
-        "set_option maxRecDepth 100000",
-        "set_option maxHeartbeats 0",
-        "",
-        f"/-- The program `{name}` defines on its own: its slice of `funcs`, no auxiliary",
-        "functions, the module's class table. `scripts/ledger.py --part` computes the same",
-        "program's ledger from the AST; tests/test_ledger_py.py compares the two. -/",
-        "def partProgram : Program :=",
-        f"  {{ dialect := {dialect}, classDecls := [{classes}], funcs := {name}.partFuncs }}",
-        "",
-        "#eval do",
-        "  if partProgram.callClosureAgrees then",
-        f'    IO.println s!"{agree_msg}"',
-        "  else",
-        "    throw (IO.userError",
-        f'      "{module} {name}: ResolveIndex disagrees with Ctx.resolvable -- the ledger is NOT trustworthy")',
-        "",
-        "#eval do",
-        f'  IO.FS.writeFile "{out_json}" (partProgram.ledgerJson "{module}").pretty',
-        f'  IO.println "wrote {out_json}"',
-        "",
-    ])
+    agree_msg = (
+        f"call-closure index agrees with Ctx.resolvable on {module} {name} "
+        f"({{partProgram.callClosed.length}} functions)"
+    )
+    return "\n".join(
+        [
+            f"import Autoform.Generated.{module}.{name}",
+            "import Autoform.Ledger",
+            f"open Autoform.Core Autoform.Generated.{module}",
+            "set_option maxRecDepth 100000",
+            "set_option maxHeartbeats 0",
+            "",
+            f"/-- The program `{name}` defines on its own: its slice of `funcs`, no auxiliary",
+            "functions, the module's class table. `scripts/ledger.py --part` computes the same",
+            "program's ledger from the AST; tests/test_ledger_py.py compares the two. -/",
+            "def partProgram : Program :=",
+            f"  {{ dialect := {dialect}, classDecls := [{classes}], funcs := {name}.partFuncs }}",
+            "",
+            "#eval do",
+            "  if partProgram.callClosureAgrees then",
+            f'    IO.println s!"{agree_msg}"',
+            "  else",
+            "    throw (IO.userError",
+            f'      "{module} {name}: ResolveIndex disagrees with Ctx.resolvable -- the ledger is NOT trustworthy")',
+            "",
+            "#eval do",
+            f'  IO.FS.writeFile "{out_json}" (partProgram.ledgerJson "{module}").pretty',
+            f'  IO.println "wrote {out_json}"',
+            "",
+        ]
+    )
 
 
 def render_text(out, core_names):
     def pct(a, b):
         return "n/a" if b == 0 else f"{(a * 100) // b}%"
+
     lines = [
         f"╭─ autoform trust ledger ─ {out['module']} (scripts/ledger.py, from the AST)",
         f"│ functions translated : {out['functions']}",
@@ -477,9 +616,13 @@ def main(argv=None):
     ap.add_argument("--part", type=int, default=None)
     ap.add_argument("--shard-functions", type=int, default=0)
     ap.add_argument("--quiet", action="store_true")
-    ap.add_argument("--emit-lean-check", metavar="FILE", default=None,
-                    help="with --part: also write the Lean file that computes the same "
-                         "part's ledger with Program.ledgerJson (run it with `lake env lean`)")
+    ap.add_argument(
+        "--emit-lean-check",
+        metavar="FILE",
+        default=None,
+        help="with --part: also write the Lean file that computes the same "
+        "part's ledger with Program.ledgerJson (run it with `lake env lean`)",
+    )
     a = ap.parse_args(argv)
     if a.emit_lean_check:
         if a.part is None:
@@ -516,7 +659,7 @@ def _on_big_stack(fn):
     def go():
         try:
             box["r"] = fn()
-        except BaseException as e:        # noqa: BLE001 - re-raised on the main thread
+        except BaseException as e:  # noqa: BLE001 - re-raised on the main thread
             box["e"] = e
 
     t = threading.Thread(target=go)

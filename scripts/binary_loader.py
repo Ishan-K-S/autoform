@@ -3,6 +3,7 @@
 Relocatable objects are accepted as analysis inputs, but relocation sites remain
 explicit gaps: a pre-link instruction is not the instruction a CPU will execute.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -66,14 +67,20 @@ def load_elf(path: Path) -> Image:
             # separately as an environment obligation until a runtime loader exists.
             image.data.append(Region("PT_LOAD", int(segment["p_vaddr"]), segment.data()))
             if segment["p_memsz"] > segment["p_filesz"]:
-                image.gaps.append(f"uninitialized-bss:{segment['p_vaddr']}:{segment['p_memsz'] - segment['p_filesz']}")
+                image.gaps.append(
+                    f"uninitialized-bss:{segment['p_vaddr']}:{segment['p_memsz'] - segment['p_filesz']}"
+                )
         if not image.code:
             # Stripped section headers do not remove executable load segments.
-            image.code = [Region("PT_LOAD:X", int(s["p_vaddr"]), s.data())
-                          for s in elf.iter_segments()
-                          if s["p_type"] == "PT_LOAD" and s["p_flags"] & 1 and s["p_filesz"]]
+            image.code = [
+                Region("PT_LOAD:X", int(s["p_vaddr"]), s.data())
+                for s in elf.iter_segments()
+                if s["p_type"] == "PT_LOAD" and s["p_flags"] & 1 and s["p_filesz"]
+            ]
         if elf["e_type"] == "ET_REL":
-            image.assumptions.append("relocatable object: code uses section addresses; equivalence after linking is not proved")
+            image.assumptions.append(
+                "relocatable object: code uses section addresses; equivalence after linking is not proved"
+            )
             image.data = list(image.code)
             if any(s["sh_flags"] & 2 and not s["sh_flags"] & 4 and s["sh_size"] for s in sections):
                 image.gaps.append("unlinked-data-section-layout")
@@ -91,8 +98,11 @@ def load_macho(path: Path) -> Image:
     if len(obj.headers) != 1:
         raise ValueError("fat Mach-O has multiple ISAs; extract one slice with lipo first")
     header = obj.headers[0]
-    language = {0x1000007: "x86:LE:64:default", 0x100000C: "AARCH64:LE:64:v8A",
-                7: "x86:LE:32:default"}.get(header.header.cputype)
+    language = {
+        0x1000007: "x86:LE:64:default",
+        0x100000C: "AARCH64:LE:64:v8A",
+        7: "x86:LE:32:default",
+    }.get(header.header.cputype)
     image = Image("mach-o", language, None, [])
     raw = path.read_bytes()
     main_offset = None
@@ -104,8 +114,11 @@ def load_macho(path: Path) -> Image:
             continue
         segments.append(info)
         if info.filesize:
-            image.data.append(Region("segment", int(info.vmaddr),
-                                     raw[info.fileoff:info.fileoff + info.filesize]))
+            image.data.append(
+                Region(
+                    "segment", int(info.vmaddr), raw[info.fileoff : info.fileoff + info.filesize]
+                )
+            )
         if info.vmsize > info.filesize and info.initprot:
             image.gaps.append(f"uninitialized-zerofill:{info.vmaddr}:{info.vmsize - info.filesize}")
         for section in sections:
@@ -114,11 +127,17 @@ def load_macho(path: Path) -> Image:
                 if section.offset + section.size > len(raw):
                     raise ValueError("truncated Mach-O executable section")
                 name = section.sectname.rstrip(b"\0").decode("utf-8", "replace")
-                image.code.append(Region(name, int(section.addr),
-                                         raw[section.offset:section.offset + section.size]))
+                image.code.append(
+                    Region(
+                        name, int(section.addr), raw[section.offset : section.offset + section.size]
+                    )
+                )
             if section.nreloc:
-                kind = ("unapplied-relocations" if section.flags & 0x80000400
-                        else "unapplied-data-relocations")
+                kind = (
+                    "unapplied-relocations"
+                    if section.flags & 0x80000400
+                    else "unapplied-data-relocations"
+                )
                 image.gaps.append(f"{kind}:{section.addr}:{section.nreloc}")
     if main_offset is not None:
         for segment in segments:
@@ -126,7 +145,9 @@ def load_macho(path: Path) -> Image:
                 image.entry = int(segment.vmaddr + main_offset - segment.fileoff)
                 break
     if header.header.filetype == 1:
-        image.assumptions.append("relocatable object: code uses section addresses; equivalence after linking is not proved")
+        image.assumptions.append(
+            "relocatable object: code uses section addresses; equivalence after linking is not proved"
+        )
     else:
         # Loading dyld fixups/imports would be a distinct semantics layer.
         image.gaps.append("mach-o-loader-fixups-and-imports-not-modelled")
@@ -139,23 +160,34 @@ def load_pe(path: Path) -> Image:
     pe = pefile.PE(str(path))
     try:
         base = int(pe.OPTIONAL_HEADER.ImageBase)
-        language = {0x8664: "x86:LE:64:default", 0x14C: "x86:LE:32:default",
-                    0xAA64: "AARCH64:LE:64:v8A"}.get(pe.FILE_HEADER.Machine)
+        language = {
+            0x8664: "x86:LE:64:default",
+            0x14C: "x86:LE:32:default",
+            0xAA64: "AARCH64:LE:64:v8A",
+        }.get(pe.FILE_HEADER.Machine)
         image = Image("pe", language, base + pe.OPTIONAL_HEADER.AddressOfEntryPoint, [])
         for section in pe.sections:
-            if section.SizeOfRawData and section.PointerToRawData + section.SizeOfRawData > path.stat().st_size:
+            if (
+                section.SizeOfRawData
+                and section.PointerToRawData + section.SizeOfRawData > path.stat().st_size
+            ):
                 raise ValueError("truncated PE section")
             data = section.get_data()
             size = int(section.Misc_VirtualSize)
             if size:
                 data = data[:size]
-            region = Region(section.Name.rstrip(b"\0").decode("utf-8", "replace"),
-                            base + section.VirtualAddress, data)
+            region = Region(
+                section.Name.rstrip(b"\0").decode("utf-8", "replace"),
+                base + section.VirtualAddress,
+                data,
+            )
             image.data.append(region)
             if section.Characteristics & 0x20000000:
                 image.code.append(region)
             if size > len(data):
-                image.gaps.append(f"uninitialized-zerofill:{region.address + len(data)}:{size - len(data)}")
+                image.gaps.append(
+                    f"uninitialized-zerofill:{region.address + len(data)}:{size - len(data)}"
+                )
         if hasattr(pe, "DIRECTORY_ENTRY_IMPORT") or hasattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT"):
             image.gaps.append("external-imports-not-modelled")
         if hasattr(pe, "DIRECTORY_ENTRY_TLS"):
@@ -165,8 +197,13 @@ def load_pe(path: Path) -> Image:
         pe.close()
 
 
-def load_image(path: Path, fmt: str = "auto", language: str | None = None,
-               base: int = 0, entry: int | None = None) -> Image:
+def load_image(
+    path: Path,
+    fmt: str = "auto",
+    language: str | None = None,
+    base: int = 0,
+    entry: int | None = None,
+) -> Image:
     with path.open("rb") as stream:
         magic = stream.read(4)
     if fmt == "auto":
@@ -174,11 +211,19 @@ def load_image(path: Path, fmt: str = "auto", language: str | None = None,
             fmt = "elf"
         elif magic[:2] == b"MZ":
             fmt = "pe"
-        elif magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe",
-                       b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+        elif magic in (
+            b"\xcf\xfa\xed\xfe",
+            b"\xfe\xed\xfa\xcf",
+            b"\xce\xfa\xed\xfe",
+            b"\xfe\xed\xfa\xce",
+            b"\xca\xfe\xba\xbe",
+            b"\xbe\xba\xfe\xca",
+        ):
             fmt = "mach-o"
         else:
-            raise ValueError("unrecognized executable format; use --format raw --language <SLEIGH-ID> for raw bytes")
+            raise ValueError(
+                "unrecognized executable format; use --format raw --language <SLEIGH-ID> for raw bytes"
+            )
     if fmt == "raw":
         if not language:
             raise ValueError("raw bytes require --language; assembly text is not machine code")
@@ -202,5 +247,7 @@ def load_image(path: Path, fmt: str = "auto", language: str | None = None,
         raise ValueError("no executable bytes found")
     ranges = sorted((r.address, r.address + len(r.data)) for r in image.code if r.data)
     if any(a[1] > b[0] for a, b in zip(ranges, ranges[1:])):
-        raise ValueError("overlapping executable sections; link the object or select a raw region first")
+        raise ValueError(
+            "overlapping executable sections; link the object or select a raw region first"
+        )
     return image

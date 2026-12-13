@@ -8,6 +8,7 @@ a digest of the root alone would let a part change without the evidence noticing
 The root's own import list is the authority, not a directory listing, so a stale part left
 on disk is never mistaken for part of the model.
 """
+
 from pathlib import Path
 import re
 
@@ -41,8 +42,9 @@ def build_files(repo, module: str, exts=(".olean", ".ilean")) -> list[Path]:
     """Compiled artifacts of the root and its parts under `.lake/build/lib/lean`."""
     repo = Path(repo)
     lib = repo / ".lake" / "build" / "lib" / "lean" / GENERATED
-    names = [Path(module)] + [Path(module) / p for p in
-                              part_names(repo / GENERATED / (module + ".lean"), module)]
+    names = [Path(module)] + [
+        Path(module) / p for p in part_names(repo / GENERATED / (module + ".lean"), module)
+    ]
     return [lib / (str(n) + ext) for n in names for ext in exts]
 
 
@@ -54,8 +56,9 @@ def model_files(generated) -> list[Path]:
     """`lean_files` addressed by the root module's path instead of (repo, module)."""
     generated = Path(generated)
     module = generated.stem
-    return [generated] + [generated.parent / module / (p + ".lean")
-                          for p in part_names(generated, module)]
+    return [generated] + [
+        generated.parent / module / (p + ".lean") for p in part_names(generated, module)
+    ]
 
 
 def model_digest(generated) -> str:
@@ -63,13 +66,18 @@ def model_digest(generated) -> str:
     before sharding existed, so recorded evidence stays valid. Sharded: the SHA-256 of
     each file's name and digest in import order, so changing any part changes it."""
     import hashlib
+
     files = model_files(generated)
     if len(files) == 1:
         return hashlib.sha256(files[0].read_bytes()).hexdigest()
     h = hashlib.sha256()
     for path in files:
-        h.update(("%s/%s\0%s\n" % (path.parent.name, path.name,
-                                   hashlib.sha256(path.read_bytes()).hexdigest())).encode())
+        h.update(
+            (
+                "%s/%s\0%s\n"
+                % (path.parent.name, path.name, hashlib.sha256(path.read_bytes()).hexdigest())
+            ).encode()
+        )
     return h.hexdigest()
 
 
@@ -94,7 +102,9 @@ def spec_part_names(umbrella: Path, module: str) -> list[str]:
         return []
     # `Autoform.SpecsGen.<M>` (generated) and `Autoform.Specs.<M>` (hand-written, split
     # the same way) both qualify; the umbrella's own directory decides which.
-    pattern = re.compile(r"import Autoform\.(?:SpecsGen|Specs)\.%s\.(Base|Part\d+)\s*$" % re.escape(module))
+    pattern = re.compile(
+        r"import Autoform\.(?:SpecsGen|Specs)\.%s\.(Base|Part\d+)\s*$" % re.escape(module)
+    )
     parts = []
     for line in umbrella.read_text(encoding="utf-8").splitlines():
         if not line.startswith("import "):
@@ -124,11 +134,16 @@ def spec_digest(spec) -> str:
     before splitting existed. Split: the SHA-256 of each file's name and digest in import
     order, so changing any part changes it."""
     import hashlib
+
     files = spec_files(spec)
     if len(files) == 1:
         return hashlib.sha256(files[0].read_bytes()).hexdigest()
     h = hashlib.sha256()
     for path in files:
-        h.update(("%s/%s\0%s\n" % (path.parent.name, path.name,
-                                   hashlib.sha256(path.read_bytes()).hexdigest())).encode())
+        h.update(
+            (
+                "%s/%s\0%s\n"
+                % (path.parent.name, path.name, hashlib.sha256(path.read_bytes()).hexdigest())
+            ).encode()
+        )
     return h.hexdigest()

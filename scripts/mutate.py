@@ -65,6 +65,7 @@ impossible and means the tree is not what the baseline built) from one that TIME
 build state is unverified until the operator runs `lake build <module>`). Neither lets
 the gate exit 0.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -85,8 +86,8 @@ import vacuity_rank
 # ---------------------------------------------------------------------------
 
 DECL_RE = re.compile(
-    r'^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|partial\s+|noncomputable\s+|unsafe\s+)*'
-    r'(theorem|lemma|example|def|abbrev|instance|inductive|structure|class)\b\s*([A-Za-z_][A-Za-z0-9_\'!?.₀-₉]*)?'
+    r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|partial\s+|noncomputable\s+|unsafe\s+)*"
+    r"(theorem|lemma|example|def|abbrev|instance|inductive|structure|class)\b\s*([A-Za-z_][A-Za-z0-9_\'!?.₀-₉]*)?"
 )
 
 THEOREM_KINDS = {"theorem", "lemma"}
@@ -95,8 +96,10 @@ DEF_KINDS = {"def", "abbrev", "instance"}
 # thing the theorem is stated against, which proves nothing. They are parsed only so
 # their lines are not misattributed to the preceding definition.
 SPEC_KINDS = {"inductive", "structure", "class"}
-COMMAND_RE = re.compile(r'^\s*(?:#\w+|(?:import|open|namespace|section|end|variable|universe|'
-                        r'set_option|attribute|run_cmd|initialize|syntax|macro|elab)\b)')
+COMMAND_RE = re.compile(
+    r"^\s*(?:#\w+|(?:import|open|namespace|section|end|variable|universe|"
+    r"set_option|attribute|run_cmd|initialize|syntax|macro|elab)\b)"
+)
 
 
 class Decl:
@@ -110,15 +113,16 @@ class Decl:
 def parse_decls(lines):
     """Return declarations with 1-based inclusive line ranges."""
     from audit_all import strip_lean_comments
+
     decls = []
-    for i, line in enumerate(strip_lean_comments(''.join(lines)).splitlines(), start=1):
+    for i, line in enumerate(strip_lean_comments("".join(lines)).splitlines(), start=1):
         m = DECL_RE.match(line)
         if m:
             decls.append(Decl(m.group(1), m.group(2) or f"<anon@{i}>", i))
         elif COMMAND_RE.match(line):
             # An audit command or output pin after a theorem is not part of its
             # proof. Its diagnostic cannot establish that the theorem failed.
-            decls.append(Decl('command', f'<command@{i}>', i))
+            decls.append(Decl("command", f"<command@{i}>", i))
     for j, d in enumerate(decls):
         d.end = (decls[j + 1].start - 1) if j + 1 < len(decls) else len(lines)
     return decls
@@ -135,6 +139,7 @@ def decl_at(decls, line):
 # mutation operators
 # ---------------------------------------------------------------------------
 
+
 class Mutant:
     def __init__(self, op, line, old, new, decl):
         self.op, self.line, self.old, self.new, self.decl = op, line, old, new, decl
@@ -144,8 +149,13 @@ class Mutant:
         return f"{self.decl} L{self.line} [{self.op}]\n  - {self.old.rstrip()}\n  + {self.new.rstrip()}"
 
     def to_json(self):
-        record = {"op": self.op, "line": self.line, "decl": self.decl,
-                  "before": self.old.rstrip(), "after": self.new.rstrip()}
+        record = {
+            "op": self.op,
+            "line": self.line,
+            "decl": self.decl,
+            "before": self.old.rstrip(),
+            "after": self.new.rstrip(),
+        }
         if getattr(self, "part", None):
             record["part"] = self.part
         return record
@@ -173,17 +183,17 @@ def _token_mutations(op_name, text, swaps, word=False):
     results = []
     for src, dst in swaps:
         if word:
-            pat = re.compile(r'(?<![A-Za-z0-9_])' + re.escape(src) + r'(?![A-Za-z0-9_])')
+            pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(src) + r"(?![A-Za-z0-9_])")
         else:
-            pat = re.compile(r'(?<=\s)' + re.escape(src) + r'(?=\s)')
+            pat = re.compile(r"(?<=\s)" + re.escape(src) + r"(?=\s)")
         for m in pat.finditer(text):
-            results.append((text[:m.start()] + dst + text[m.end():], f"{op_name}:{src}->{dst}"))
+            results.append((text[: m.start()] + dst + text[m.end() :], f"{op_name}:{src}->{dst}"))
     return results
 
 
-INT_LIT = re.compile(r'(?<![A-Za-z0-9_.])(\d+)(?![A-Za-z0-9_.])')
-ITE = re.compile(r'\bif\s+(.+?)\s+then\s+(.+?)\s+else\s+(.+)$')
-ARM = re.compile(r'^(\s*\|\s*.+?=>)(\s*)(\S.*)$')
+INT_LIT = re.compile(r"(?<![A-Za-z0-9_.])(\d+)(?![A-Za-z0-9_.])")
+ITE = re.compile(r"\bif\s+(.+?)\s+then\s+(.+?)\s+else\s+(.+)$")
+ARM = re.compile(r"^(\s*\|\s*.+?=>)(\s*)(\S.*)$")
 
 
 def gen_mutants(lines, decls):
@@ -219,19 +229,27 @@ def gen_mutants(lines, decls):
                     v = int(m.group(1)) + delta
                     if v < 0:
                         continue
-                    cand.append((raw[:m.start()] + str(v) + raw[m.end():],
-                                 f"offbyone:{m.group(1)}->{v}"))
+                    cand.append(
+                        (raw[: m.start()] + str(v) + raw[m.end() :], f"offbyone:{m.group(1)}->{v}")
+                    )
 
             # swap the branches of an if-then-else
             m = ITE.search(code)
             if m:
-                swapped = code[:m.start()] + f"if {m.group(1)} then {m.group(3).rstrip()} else {m.group(2)}"
+                swapped = (
+                    code[: m.start()]
+                    + f"if {m.group(1)} then {m.group(3).rstrip()} else {m.group(2)}"
+                )
                 cand.append((swapped + "\n", "ite-swap"))
 
             # delete a match arm's body: replace it with the definition's default RHS
             m = ARM.match(raw)
-            if m and d.name in default_rhs and m.group(3).strip() != default_rhs[d.name] \
-                    and "=>" not in m.group(3):
+            if (
+                m
+                and d.name in default_rhs
+                and m.group(3).strip() != default_rhs[d.name]
+                and "=>" not in m.group(3)
+            ):
                 cand.append((m.group(1) + m.group(2) + default_rhs[d.name] + "\n", "arm-delete"))
 
             for new, op in cand:
@@ -262,10 +280,19 @@ def gen_mutants(lines, decls):
 # (arithmetic for arithmetic, comparison for comparison) so the mutant remains
 # type-correct in the object language and the failure is behavioural, not syntactic.
 AST_BINOP_SWAPS = {
-    "+": "-", "-": "+", "*": "+", "/": "*", "%": "/",
-    "<": "<=", "<=": "<", ">": ">=", ">=": ">",
-    "==": "!=", "!=": "==",
-    "&&": "||", "||": "&&",
+    "+": "-",
+    "-": "+",
+    "*": "+",
+    "/": "*",
+    "%": "/",
+    "<": "<=",
+    "<=": "<",
+    ">": ">=",
+    ">=": ">",
+    "==": "!=",
+    "!=": "==",
+    "&&": "||",
+    "||": "&&",
 }
 AST_BINOP = re.compile(r'(\.binop\s+")([^"]+)(")')
 AST_UNOP = re.compile(r'(\.unop\s+")([^"]+)(")')
@@ -285,7 +312,7 @@ AST_UNOP = re.compile(r'(\.unop\s+")([^"]+)(")')
 # such a continuation line, and it is only applied when the *previous* non-blank line
 # ends in `.binop`/`.unop`, so it cannot fire on an ordinary string literal.
 AST_OP_ALONE = re.compile(r'^(\s*")([^"]+)(")\s*$')
-AST_OP_HEAD = re.compile(r'\.(binop|unop)\s*$')
+AST_OP_HEAD = re.compile(r"\.(binop|unop)\s*$")
 AST_UNOP_SWAPS = {"-": "+", "!": "-", "~": "-"}
 
 
@@ -297,19 +324,20 @@ def swapped_operator(operator, swaps):
         return prefix + separator + changed if changed else None
     return swaps.get(operator)
 
+
 # `.inOp neg` / `.isOp neg` — the negation flag. Flipping it inverts every membership or
 # identity test, which is a silent wrong answer rather than a crash.
-AST_POLARITY = re.compile(r'(\.(?:inOp|isOp)\s+)(true|false)\b')
+AST_POLARITY = re.compile(r"(\.(?:inOp|isOp)\s+)(true|false)\b")
 
 # `.ret e` vs `.expr e`: evaluate-and-return versus evaluate-and-discard. The classic
 # "forgot the return statement" bug, and invisible to any specification that only talks
 # about the shape of the AST.
-AST_RET = re.compile(r'\(\.ret\b')
-AST_EXPR = re.compile(r'\(\.expr\b')
+AST_RET = re.compile(r"\(\.ret\b")
+AST_EXPR = re.compile(r"\(\.expr\b")
 
 # literals inside the embedded program
-AST_INT = re.compile(r'\(\.int\s+(-?\d+)\)')
-AST_BOOL = re.compile(r'\(\.bool\s+(true|false)\)')
+AST_INT = re.compile(r"\(\.int\s+(-?\d+)\)")
+AST_BOOL = re.compile(r"\(\.bool\s+(true|false)\)")
 
 # field access / mutation: `(.field (.name "self") "F")`, `(.setField _ "F" _)`
 AST_FIELD = re.compile(r'(\.field\s+\([^()]*\)\s+")([^"]+)(")')
@@ -319,8 +347,7 @@ AST_ASSIGN = re.compile(r'(\.assign\s+")([^"]+)(")')
 
 # a line that is a self-contained, balanced statement term — the unit the `seq`-deletion
 # operator can remove without disturbing the surrounding parenthesis structure.
-STMT_HEADS = ("(.assign ", "(.setField ", "(.expr ", "(.ret ", "(.raise ", "(.del ",
-              "(.setIndex ")
+STMT_HEADS = ("(.assign ", "(.setField ", "(.expr ", "(.ret ", "(.raise ", "(.del ", "(.setIndex ")
 
 
 def _balanced(text):
@@ -356,7 +383,7 @@ def gen_mutants_generated(lines, decls):
         # same declaration so the mutant stays plausible rather than obviously broken.
         params = []
         for ln in range(d.start, d.end + 1):
-            m = re.search(r'params := \[(.*?)\]', lines[ln - 1])
+            m = re.search(r"params := \[(.*?)\]", lines[ln - 1])
             if m:
                 params = re.findall(r'"([^"]*)"', m.group(1))
         fields = _decl_strings(lines, d, AST_FIELD) + _decl_strings(lines, d, AST_SETFIELD)
@@ -369,7 +396,7 @@ def gen_mutants_generated(lines, decls):
             cand = []
 
             def sub_at(m, repl, op):
-                cand.append((raw[:m.start()] + repl + raw[m.end():], op))
+                cand.append((raw[: m.start()] + repl + raw[m.end() :], op))
 
             for m in AST_BINOP.finditer(raw):
                 nw = swapped_operator(m.group(2), AST_BINOP_SWAPS)
@@ -386,8 +413,12 @@ def gen_mutants_generated(lines, decls):
                     swaps = AST_BINOP_SWAPS if head.group(1) == "binop" else AST_UNOP_SWAPS
                     nw = swapped_operator(m.group(2), swaps)
                     if nw:
-                        cand.append((m.group(1) + nw + m.group(3) + "\n",
-                                     f"ast-{head.group(1)}:{m.group(2)}->{nw}"))
+                        cand.append(
+                            (
+                                m.group(1) + nw + m.group(3) + "\n",
+                                f"ast-{head.group(1)}:{m.group(2)}->{nw}",
+                            )
+                        )
             for m in AST_UNOP.finditer(raw):
                 nw = swapped_operator(m.group(2), AST_UNOP_SWAPS)
                 if nw:
@@ -421,13 +452,15 @@ def gen_mutants_generated(lines, decls):
             for m in AST_NAME.finditer(raw):
                 pool = [n for n in (params + names) if n != m.group(2)]
                 if pool:
-                    sub_at(m, m.group(1) + pool[0] + m.group(3),
-                           f"ast-name:{m.group(2)}->{pool[0]}")
+                    sub_at(
+                        m, m.group(1) + pool[0] + m.group(3), f"ast-name:{m.group(2)}->{pool[0]}"
+                    )
             for m in AST_ASSIGN.finditer(raw):
                 pool = [n for n in (params + names) if n != m.group(2)]
                 if pool:
-                    sub_at(m, m.group(1) + pool[0] + m.group(3),
-                           f"ast-assign:{m.group(2)}->{pool[0]}")
+                    sub_at(
+                        m, m.group(1) + pool[0] + m.group(3), f"ast-assign:{m.group(2)}->{pool[0]}"
+                    )
 
             # `seq`-branch deletion: a whole statement on its own line, replaced by `.skip`.
             body = raw.strip().rstrip(",")
@@ -435,7 +468,7 @@ def gen_mutants_generated(lines, decls):
             while body.endswith(")") and not _balanced(body):
                 body, trail = body[:-1], ")" + trail
             if any(body.startswith(hd) for hd in STMT_HEADS) and _balanced(body):
-                indent = raw[:len(raw) - len(raw.lstrip())]
+                indent = raw[: len(raw) - len(raw.lstrip())]
                 comma = "," if raw.rstrip().endswith(",") else ""
                 cand.append((indent + ".skip" + trail + comma + "\n", "ast-seq-delete"))
 
@@ -449,7 +482,7 @@ def gen_mutants_generated(lines, decls):
 # build harness
 # ---------------------------------------------------------------------------
 
-ERR_RE = re.compile(r'^(?:.*?):(\d+):(\d+):\s*(error|warning)', re.M)
+ERR_RE = re.compile(r"^(?:.*?):(\d+):(\d+):\s*(error|warning)", re.M)
 
 
 def lake_env():
@@ -462,9 +495,15 @@ def run_build(root, module, timeout):
     process = None
     timed_out = False
     try:
-        process = subprocess.Popen(["lake", "build", module], cwd=root, env=lake_env(),
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, start_new_session=True)
+        process = subprocess.Popen(
+            ["lake", "build", module],
+            cwd=root,
+            env=lake_env(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
         try:
             out, err = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
@@ -477,10 +516,10 @@ def run_build(root, module, timeout):
                 out, err = process.communicate(timeout=5)
             except subprocess.TimeoutExpired:
                 # A detached descendant may retain the pipe. Keep cleanup bounded.
-                out, err = exc.stdout or b'', exc.stderr or b''
-                out = out.decode('utf-8', 'replace') if isinstance(out, bytes) else out
-                err = err.decode('utf-8', 'replace') if isinstance(err, bytes) else err
-        return (1 if timed_out else process.returncode), (out or '') + (err or ''), timed_out
+                out, err = exc.stdout or b"", exc.stderr or b""
+                out = out.decode("utf-8", "replace") if isinstance(out, bytes) else out
+                err = err.decode("utf-8", "replace") if isinstance(err, bytes) else err
+        return (1 if timed_out else process.returncode), (out or "") + (err or ""), timed_out
     except OSError as exc:
         return 127, str(exc), timed_out
     finally:
@@ -505,8 +544,8 @@ def run_build(root, module, timeout):
 # toolchain, which collapses every mutant onto the coarse whole-build fallback and makes
 # per-theorem attribution meaningless while still printing a plausible score. Both are
 # matched, and `error_lines_sanity` below refuses to let the failure be silent.
-_ERR_POS_FIRST = re.compile(r'^(.*?):(\d+):(\d+):\s*error', re.M)
-_ERR_SEV_FIRST = re.compile(r'^error:\s*(\S.*?):(\d+):(\d+):', re.M)
+_ERR_POS_FIRST = re.compile(r"^(.*?):(\d+):(\d+):\s*error", re.M)
+_ERR_SEV_FIRST = re.compile(r"^error:\s*(\S.*?):(\d+):(\d+):", re.M)
 
 
 def all_error_lines(output, root=None):
@@ -515,7 +554,11 @@ def all_error_lines(output, root=None):
     for pat in (_ERR_POS_FIRST, _ERR_SEV_FIRST):
         for m in pat.finditer(output):
             path = m.group(1).strip()
-            name = os.path.realpath(os.path.join(root, path)) if root is not None else os.path.basename(path)
+            name = (
+                os.path.realpath(os.path.join(root, path))
+                if root is not None
+                else os.path.basename(path)
+            )
             out.append((name, int(m.group(2))))
     return out
 
@@ -552,35 +595,40 @@ def error_lines_sanity(outputs):
     # Deliberately looser than the real patterns: something that mentions a .lean file
     # and a line number is a diagnostic, whatever punctuation the toolchain puts around
     # it. If this matches and the strict patterns did not, they have drifted.
-    loose = re.compile(r'([^\s:]+\.lean)\D{0,20}?(\d+)', re.M)
+    loose = re.compile(r"([^\s:]+\.lean)\D{0,20}?(\d+)", re.M)
     saw_diagnostic_shape = False
     for out in outputs:
         if not out:
             continue
         if all_error_lines(out):
             return "ok", "diagnostics from this run parsed into file/line positions"
-        if 'error' in out.lower() and loose.search(out):
+        if "error" in out.lower() and loose.search(out):
             saw_diagnostic_shape = True
     if saw_diagnostic_shape:
-        sample = next((o for o in outputs if o and 'error' in o.lower()), '')
+        sample = next((o for o in outputs if o and "error" in o.lower()), "")
         return "broken", (
             "build output names a .lean file and a line next to an error, but neither "
             "diagnostic pattern could attribute it. Per-theorem attribution is therefore "
             "broken on this toolchain and every mutant would score INCONCLUSIVE.\n"
-            f"  sample:\n{sample[-800:]}")
-    return "unavailable", ("the failing builds produced no diagnostic-shaped output at "
-                           "all, so there is nothing to calibrate against here")
+            f"  sample:\n{sample[-800:]}"
+        )
+    return "unavailable", (
+        "the failing builds produced no diagnostic-shaped output at "
+        "all, so there is nothing to calibrate against here"
+    )
 
 
 # ---------------------------------------------------------------------------
 # driver
 # ---------------------------------------------------------------------------
 
+
 def find_root(path):
     d = os.path.dirname(os.path.abspath(path))
     while d != "/":
-        if os.path.exists(os.path.join(d, "lakefile.toml")) or \
-           os.path.exists(os.path.join(d, "lakefile.lean")):
+        if os.path.exists(os.path.join(d, "lakefile.toml")) or os.path.exists(
+            os.path.join(d, "lakefile.lean")
+        ):
             return d
         d = os.path.dirname(d)
     return os.getcwd()
@@ -674,7 +722,8 @@ def rank_survivors(report, args, root, file_lines, file_decls, path):
     kept, with `difference_rate: null` and the reason."""
     domains, sources = vacuity_rank.load_domains(args.rank_domain)
     domain_note = "recorded cases: " + ", ".join(
-        f"{s['file']} ({s['cases']} cases)" for s in sources)
+        f"{s['file']} ({s['cases']} cases)" for s in sources
+    )
     env = lake_env()
     has_inits = any("moduleInits" in "".join(ls) for ls in file_lines.values())
     deadline = time.monotonic() + args.rank_timeout
@@ -689,29 +738,55 @@ def rank_survivors(report, args, root, file_lines, file_decls, path):
         part = sv.get("part")
         fpath = os.path.join(root, part) if part else path
         lines, decls = file_lines.get(fpath), file_decls.get(fpath)
-        item = {"decl": sv["decl"], "line": sv["line"], "op": sv["op"], "part": part,
-                "theorems": entry["theorems"], "before": sv["before"], "after": sv["after"]}
+        item = {
+            "decl": sv["decl"],
+            "line": sv["line"],
+            "op": sv["op"],
+            "part": part,
+            "theorems": entry["theorems"],
+            "before": sv["before"],
+            "after": sv["after"],
+        }
         try:
             if lines is None:
                 raise ValueError(f"mutated file {fpath} is not part of the model")
             if lines[sv["line"] - 1].rstrip() != sv["before"]:
-                raise ValueError("the report's `before` text is not at that line of the "
-                                 "current source (stale report)")
+                raise ValueError(
+                    "the report's `before` text is not at that line of the "
+                    "current source (stale report)"
+                )
             decl = next(d for d in decls if d.name == sv["decl"])
             orig_text = vacuity_rank.decl_text(lines, decl)
             fname = vacuity_rank.func_name(orig_text)
             mut_text = vacuity_rank.rename_def(
-                vacuity_rank.decl_text(lines, decl, sv["line"], sv["after"] + "\n"), sv["decl"])
+                vacuity_rank.decl_text(lines, decl, sv["line"], sv["after"] + "\n"), sv["decl"]
+            )
             remaining = int(deadline - time.monotonic())
             if remaining <= 0:
                 raise ValueError(f"wall-time cap {args.rank_timeout}s reached before this survivor")
             res = vacuity_rank.estimate(
-                root, args.module, args.rank_fuel, has_inits, sv["decl"], mut_text, fname,
-                domains, domain_note, args.rank_max_samples, remaining, env, args.seed)
+                root,
+                args.module,
+                args.rank_fuel,
+                has_inits,
+                sv["decl"],
+                mut_text,
+                fname,
+                domains,
+                domain_note,
+                args.rank_max_samples,
+                remaining,
+                env,
+                args.seed,
+            )
         except (ValueError, StopIteration) as exc:
-            res = {"domain": domain_note, "sample": {"cap": args.rank_max_samples},
-                   "vacuity": "not-estimable", "difference_rate": None,
-                   "reason": str(exc) or "declaration not found"}
+            res = {
+                "domain": domain_note,
+                "sample": {"cap": args.rank_max_samples},
+                "vacuity": "not-estimable",
+                "difference_rate": None,
+                "reason": str(exc) or "declaration not found",
+            }
         item.update(res)
         items.append(item)
     ordered = vacuity_rank.rank(items)
@@ -727,20 +802,31 @@ def rank_survivors(report, args, root, file_lines, file_decls, path):
             rec.update({k: it[k] for k in fields if k in it})
     report["survivor_ranking"] = {
         "order": "ascending difference_rate; lowest = survived while changing the result on the "
-                 "fewest inputs = highest vacuity risk; not-estimable last",
-        "domain": domain_note, "max_samples": args.rank_max_samples,
-        "wall_time_cap_s": args.rank_timeout, "fuel": args.rank_fuel, "seed": args.seed,
+        "fewest inputs = highest vacuity risk; not-estimable last",
+        "domain": domain_note,
+        "max_samples": args.rank_max_samples,
+        "wall_time_cap_s": args.rank_timeout,
+        "fuel": args.rank_fuel,
+        "seed": args.seed,
         "survivors": ordered,
         "untested_theorems": [
-            {"theorem": t, "reason": "no mutant of its subject ran (verdict UNTESTED), so there "
-                                      "is no survivor to rank"}
-            for t, th in report["theorems"].items() if th.get("verdict") == "UNTESTED"]}
+            {
+                "theorem": t,
+                "reason": "no mutant of its subject ran (verdict UNTESTED), so there "
+                "is no survivor to rank",
+            }
+            for t, th in report["theorems"].items()
+            if th.get("verdict") == "UNTESTED"
+        ],
+    }
     print("\n" + vacuity_rank.table(ordered))
     for u in report["survivor_ranking"]["untested_theorems"]:
         print(f"  --  NOT ESTIMABLE  theorem {u['theorem']}: {u['reason']}")
-    print(f"  (domain: {domain_note}; cap {args.rank_max_samples} cases/survivor, "
-          f"wall-time cap {args.rank_timeout}s, fuel {args.rank_fuel}; "
-          f"a rate is over this domain only. No verdict or score was changed.)")
+    print(
+        f"  (domain: {domain_note}; cap {args.rank_max_samples} cases/survivor, "
+        f"wall-time cap {args.rank_timeout}s, fuel {args.rank_fuel}; "
+        f"a rate is over this domain only. No verdict or score was changed.)"
+    )
     return ordered
 
 
@@ -758,65 +844,113 @@ def main():
 def _main():
     ap = argparse.ArgumentParser(description="Lean source-level mutation gate")
     ap.add_argument("lean_file")
-    ap.add_argument("module", nargs="?", default=None,
-                    help="module that was mutated (required unless --recover)")
-    ap.add_argument("--recover", action="store_true",
-                    help="no mutation: copy each <file>.mutate-backup left by an interrupted "
-                         "run back over its file, remove the marker, and exit 0 (1 if there "
-                         "is nothing to recover). Rebuild afterwards.")
-    ap.add_argument("--restore-timeout", type=int, default=None,
-                    help="seconds allowed for the restore build of the original source after "
-                         "the last mutant (default: 3x --timeout). A timeout is reported as "
-                         "status RESTORE_TIMEOUT, not RESTORE_FAILED.")
+    ap.add_argument(
+        "module",
+        nargs="?",
+        default=None,
+        help="module that was mutated (required unless --recover)",
+    )
+    ap.add_argument(
+        "--recover",
+        action="store_true",
+        help="no mutation: copy each <file>.mutate-backup left by an interrupted "
+        "run back over its file, remove the marker, and exit 0 (1 if there "
+        "is nothing to recover). Rebuild afterwards.",
+    )
+    ap.add_argument(
+        "--restore-timeout",
+        type=int,
+        default=None,
+        help="seconds allowed for the restore build of the original source after "
+        "the last mutant (default: 3x --timeout). A timeout is reported as "
+        "status RESTORE_TIMEOUT, not RESTORE_FAILED.",
+    )
     ap.add_argument("--theorems", default=None, help="comma-separated theorem names")
-    ap.add_argument("--spec-file", default=None,
-                    help="file holding the THEOREMS, if different from the file being "
-                         "mutated (the translated-module case: mutate "
-                         "Autoform/Generated/X.lean, gate Autoform/Specs/XSpec.lean)")
-    ap.add_argument("--spec-module", default=None,
-                    help="module to rebuild; defaults to <module>. With --spec-file this "
-                         "must be the module that CONTAINS the theorems, so that a "
-                         "surviving mutant means the theorem really did not notice.")
-    ap.add_argument("--decls", default=None,
-                    help="comma-separated definition names to restrict the mutation "
-                         "population to. Use it to point the gate at the functions the "
-                         "theorems are ABOUT: mutants of other functions survive by "
-                         "construction and measure coverage, not vacuity.")
-    ap.add_argument("--subject", default=None,
-                    help="theorem-to-subject map, 'thm=decl[+decl];thm=decl'. A theorem's "
-                         "mutation score is then computed over mutants of the functions it "
-                         "is ABOUT — the vacuity question — while the score over the whole "
-                         "mutant population is reported separately as coverage. Without "
-                         "this the two are conflated and every theorem looks weak simply "
-                         "because most mutants are in functions it never mentions.")
+    ap.add_argument(
+        "--spec-file",
+        default=None,
+        help="file holding the THEOREMS, if different from the file being "
+        "mutated (the translated-module case: mutate "
+        "Autoform/Generated/X.lean, gate Autoform/Specs/XSpec.lean)",
+    )
+    ap.add_argument(
+        "--spec-module",
+        default=None,
+        help="module to rebuild; defaults to <module>. With --spec-file this "
+        "must be the module that CONTAINS the theorems, so that a "
+        "surviving mutant means the theorem really did not notice.",
+    )
+    ap.add_argument(
+        "--decls",
+        default=None,
+        help="comma-separated definition names to restrict the mutation "
+        "population to. Use it to point the gate at the functions the "
+        "theorems are ABOUT: mutants of other functions survive by "
+        "construction and measure coverage, not vacuity.",
+    )
+    ap.add_argument(
+        "--subject",
+        default=None,
+        help="theorem-to-subject map, 'thm=decl[+decl];thm=decl'. A theorem's "
+        "mutation score is then computed over mutants of the functions it "
+        "is ABOUT — the vacuity question — while the score over the whole "
+        "mutant population is reported separately as coverage. Without "
+        "this the two are conflated and every theorem looks weak simply "
+        "because most mutants are in functions it never mentions.",
+    )
     ap.add_argument("--spec-report", help="use proved specification subjects from synth_specs.py")
-    ap.add_argument("--generated", action="store_true",
-                    help="force the translated-module operators (auto-enabled for files "
-                         "under Autoform/Generated/)")
-    ap.add_argument("--targeted-parts", action="store_true",
-                    help="per mutant of decl F, build only the spec part module(s) holding the "
-                         "theorems whose --subject is F (serially, one `lake build` each) "
-                         "instead of --spec-module. Measures the on-subject score only; "
-                         "cross-subject coverage is not measured. Baseline and restore still "
-                         "build --spec-module. Needs --subject or --spec-report.")
+    ap.add_argument(
+        "--generated",
+        action="store_true",
+        help="force the translated-module operators (auto-enabled for files "
+        "under Autoform/Generated/)",
+    )
+    ap.add_argument(
+        "--targeted-parts",
+        action="store_true",
+        help="per mutant of decl F, build only the spec part module(s) holding the "
+        "theorems whose --subject is F (serially, one `lake build` each) "
+        "instead of --spec-module. Measures the on-subject score only; "
+        "cross-subject coverage is not measured. Baseline and restore still "
+        "build --spec-module. Needs --subject or --spec-report.",
+    )
     ap.add_argument("--max-mutants", type=int, default=20)
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--json", dest="json_path", default="mutation.json")
     ap.add_argument("--seed", type=int, default=20260819)
-    ap.add_argument("--rank-survivors", action="store_true",
-                    help="after the gate, rank each surviving mutant by the fraction of a "
-                         "stated input domain on which its result differs from the original's "
-                         "(lowest = most alarming). Needs --rank-domain. Changes no verdict.")
-    ap.add_argument("--rank-existing", metavar="REPORT",
-                    help="rank the survivors of a finished report (no build, no mutation); "
-                         "writes the augmented report to --json, which must differ from REPORT")
-    ap.add_argument("--rank-domain", action="append", default=[], metavar="CASES.json",
-                    help="case file(s) in scripts/differential.py record format "
-                         "(conformance.json qualifies); repeatable")
-    ap.add_argument("--rank-max-samples", type=int, default=vacuity_rank.DEFAULT_MAX_SAMPLES,
-                    help="cap on cases per survivor (default %(default)s)")
-    ap.add_argument("--rank-timeout", type=int, default=vacuity_rank.DEFAULT_TIMEOUT,
-                    help="total wall-clock cap in seconds for all ranking (default %(default)s)")
+    ap.add_argument(
+        "--rank-survivors",
+        action="store_true",
+        help="after the gate, rank each surviving mutant by the fraction of a "
+        "stated input domain on which its result differs from the original's "
+        "(lowest = most alarming). Needs --rank-domain. Changes no verdict.",
+    )
+    ap.add_argument(
+        "--rank-existing",
+        metavar="REPORT",
+        help="rank the survivors of a finished report (no build, no mutation); "
+        "writes the augmented report to --json, which must differ from REPORT",
+    )
+    ap.add_argument(
+        "--rank-domain",
+        action="append",
+        default=[],
+        metavar="CASES.json",
+        help="case file(s) in scripts/differential.py record format "
+        "(conformance.json qualifies); repeatable",
+    )
+    ap.add_argument(
+        "--rank-max-samples",
+        type=int,
+        default=vacuity_rank.DEFAULT_MAX_SAMPLES,
+        help="cap on cases per survivor (default %(default)s)",
+    )
+    ap.add_argument(
+        "--rank-timeout",
+        type=int,
+        default=vacuity_rank.DEFAULT_TIMEOUT,
+        help="total wall-clock cap in seconds for all ranking (default %(default)s)",
+    )
     ap.add_argument("--rank-fuel", type=int, default=vacuity_rank.DEFAULT_FUEL)
     args = ap.parse_args()
     if (args.rank_survivors or args.rank_existing) and not args.rank_domain:
@@ -841,13 +975,18 @@ def _main():
     if args.recover:
         done = recover(model)
         for p, action in done:
-            print(f"restored {p} from its .mutate-backup" if action == "restored" else
-                  f"{p} already matched its .mutate-backup; removed the stale marker")
+            print(
+                f"restored {p} from its .mutate-backup"
+                if action == "restored"
+                else f"{p} already matched its .mutate-backup; removed the stale marker"
+            )
         if not done:
             print("nothing to recover: no .mutate-backup beside " + ", ".join(model))
             return 1
-        print("recovered. Any .olean built while the mutant was live is suspect: run "
-              "`lake build <module>` before trusting the tree.")
+        print(
+            "recovered. Any .olean built while the mutant was live is suspect: run "
+            "`lake build <module>` before trusting the tree."
+        )
         return 0
 
     originals = {}
@@ -861,7 +1000,9 @@ def _main():
 
     if args.rank_existing:
         if os.path.abspath(args.json_path) == os.path.abspath(args.rank_existing):
-            ap.error("--json must differ from --rank-existing: the finished report is not rewritten")
+            ap.error(
+                "--json must differ from --rank-existing: the finished report is not rewritten"
+            )
         with open(args.rank_existing, encoding="utf-8") as stream:
             prior = json.load(stream)
         rank_survivors(prior, args, root, file_lines, file_decls, path)
@@ -891,8 +1032,9 @@ def _main():
     build_module = args.spec_module or args.module
     generated = args.generated or ("Autoform/Generated/" in path.replace(os.sep, "/"))
     # Which file holds each theorem, so a targeted run can name the part module to build.
-    thm_file = {d.name: sp for sp, ds in spec_file_decls.items()
-                for d in ds if d.kind in THEOREM_KINDS}
+    thm_file = {
+        d.name: sp for sp, ds in spec_file_decls.items() for d in ds if d.kind in THEOREM_KINDS
+    }
     # Part module names are derived from file paths; if the umbrella's own derived name
     # is not the module the baseline builds, the derived part names cannot be trusted
     # either, and every targeted build would fail as an unattributable missing module.
@@ -902,14 +1044,17 @@ def _main():
     if args.spec_report:
         with open(args.spec_report, encoding="utf-8") as stream:
             evidence = json.load(stream)
-        if (not evidence.get("build_clean") or
-                args.module != "Autoform.Generated." + evidence.get("module", "") or
-                build_module != "Autoform.SpecsGen." + evidence.get("module", "")):
+        if (
+            not evidence.get("build_clean")
+            or args.module != "Autoform.Generated." + evidence.get("module", "")
+            or build_module != "Autoform.SpecsGen." + evidence.get("module", "")
+        ):
             ap.error("specification report does not match the built subject and proof module")
-        bindings = evidence.get('artifact_hashes', {})
-        if (bindings.get('model') != generated_module.model_digest(path)
-                or bindings.get('proof') != generated_module.spec_digest(spec_path)):
-            ap.error('specification report does not match the current model and proof source')
+        bindings = evidence.get("artifact_hashes", {})
+        if bindings.get("model") != generated_module.model_digest(path) or bindings.get(
+            "proof"
+        ) != generated_module.spec_digest(spec_path):
+            ap.error("specification report does not match the current model and proof source")
         proven = [s for s in evidence.get("specs", []) if s.get("proved") and s.get("definition")]
         if not proven:
             ap.error("specification report has no proved subjects")
@@ -926,7 +1071,8 @@ def _main():
     else:
         targets = [d.name for d in spec_decls if d.kind in THEOREM_KINDS]
     if not targets:
-        print("no theorems found; nothing to gate."); return 2
+        print("no theorems found; nothing to gate.")
+        return 2
 
     tmap = {d.name: d for d in spec_decls if d.kind in THEOREM_KINDS and d.name in targets}
     missing = [t for t in targets if t not in tmap]
@@ -943,8 +1089,10 @@ def _main():
                 t, ds = entry.split("=", 1)
                 subject[t.strip()] = [d.strip() for d in ds.split("+") if d.strip()]
     if args.targeted_parts and not subject:
-        ap.error("--targeted-parts needs --subject or --spec-report: without a subject map "
-                 "there is no way to know which part a mutant's theorems live in")
+        ap.error(
+            "--targeted-parts needs --subject or --spec-report: without a subject map "
+            "there is no way to know which part a mutant's theorems live in"
+        )
     # Targeted mode builds, for a mutant of F, exactly the part modules holding a theorem
     # about F, in spec import order, each once. Every part's theorems evaluate callees
     # through the full program table, so a mutant of G CAN kill a theorem about F in
@@ -983,7 +1131,10 @@ def _main():
         except FileExistsError:
             for owned in backups:
                 os.remove(owned)
-            print('REFUSING TO MUTATE: existing backup may belong to an active or interrupted run: ' + backup)
+            print(
+                "REFUSING TO MUTATE: existing backup may belong to an active or interrupted run: "
+                + backup
+            )
             return 2
         backups.append(backup)
 
@@ -1005,8 +1156,11 @@ def _main():
     try:
         all_mutants = []
         for p in model:
-            for mutant in (gen_mutants_generated(file_lines[p], file_decls[p]) if generated
-                           else gen_mutants(file_lines[p], file_decls[p])):
+            for mutant in (
+                gen_mutants_generated(file_lines[p], file_decls[p])
+                if generated
+                else gen_mutants(file_lines[p], file_decls[p])
+            ):
                 mutant.file = p
                 if sharded:
                     mutant.part = os.path.relpath(p, root)
@@ -1022,8 +1176,10 @@ def _main():
             # targeted mode, so it would survive by construction and say nothing.
             unbuilt = sorted({m.decl for m in all_mutants if m.decl not in modules_of})
             for d in unbuilt:
-                print(f"warning: --targeted-parts: no gated theorem has subject {d!r}; "
-                      f"its mutants are dropped")
+                print(
+                    f"warning: --targeted-parts: no gated theorem has subject {d!r}; "
+                    f"its mutants are dropped"
+                )
             all_mutants = [m for m in all_mutants if m.decl in modules_of]
         random.shuffle(all_mutants)
         # Spend the first round on distinct subjects. A global shuffle let a large
@@ -1035,17 +1191,26 @@ def _main():
                 seen_subjects.add(mutant.decl)
             else:
                 rest.append(mutant)
-        mutants = (first + rest)[:args.max_mutants]
+        mutants = (first + rest)[: args.max_mutants]
 
         print(f"file      : {path}")
         print(f"module    : {args.module}")
-        print(f"operators : {'translated-module (AST literal)' if generated else 'Lean definition'}")
+        print(
+            f"operators : {'translated-module (AST literal)' if generated else 'Lean definition'}"
+        )
         if spec_path != path:
-            print(f"spec file : {spec_path}" + (
-                f" (+ {len(spec_paths) - 1} split part file(s))" if len(spec_paths) > 1 else ""))
-            print(f"built     : {build_module}" + (
-                " (baseline and restore; each mutant builds only its subject's parts)"
-                if args.targeted_parts else ""))
+            print(
+                f"spec file : {spec_path}"
+                + (f" (+ {len(spec_paths) - 1} split part file(s))" if len(spec_paths) > 1 else "")
+            )
+            print(
+                f"built     : {build_module}"
+                + (
+                    " (baseline and restore; each mutant builds only its subject's parts)"
+                    if args.targeted_parts
+                    else ""
+                )
+            )
         print(f"theorems  : {', '.join(targets)}")
         print(f"mutants   : {len(mutants)} of {len(all_mutants)} generated\n")
 
@@ -1060,14 +1225,22 @@ def _main():
             # not compile". The report is written with an explicit failure status and no
             # theorem scores at all, so nothing can mistake it for evidence.
             with open(args.json_path, "w", encoding="utf-8") as f:
-                json.dump({"file": path, "module": args.module,
-                           "spec_file": spec_path if spec_path != path else None,
-                           "spec_module": build_module,
-                           "status": "BASELINE_FAILED",
-                           "reason": "the module under test does not build before any "
-                                     "mutation is applied; no mutation verdict is possible",
-                           "build_tail": out[-4000:],
-                           "theorems": {}, "mutants": []}, f, indent=2)
+                json.dump(
+                    {
+                        "file": path,
+                        "module": args.module,
+                        "spec_file": spec_path if spec_path != path else None,
+                        "spec_module": build_module,
+                        "status": "BASELINE_FAILED",
+                        "reason": "the module under test does not build before any "
+                        "mutation is applied; no mutation verdict is possible",
+                        "build_tail": out[-4000:],
+                        "theorems": {},
+                        "mutants": [],
+                    },
+                    f,
+                    indent=2,
+                )
             print(f"wrote {os.path.abspath(args.json_path)} (status BASELINE_FAILED)")
             restore_source()
             return 3
@@ -1118,8 +1291,12 @@ def _main():
                 log_dir = os.environ.get("AUTOFORM_MUTATE_LOG_DIR")
                 if log_dir:
                     os.makedirs(log_dir, exist_ok=True)
-                    with open(os.path.join(log_dir, f"mutant-{i:03d}.log"), "w", encoding="utf-8") as f:
-                        f.write(f"# {mut.op} L{mut.line} ({mut.decl}) rc={rc} timed_out={timed_out}\n")
+                    with open(
+                        os.path.join(log_dir, f"mutant-{i:03d}.log"), "w", encoding="utf-8"
+                    ) as f:
+                        f.write(
+                            f"# {mut.op} L{mut.line} ({mut.decl}) rc={rc} timed_out={timed_out}\n"
+                        )
                         f.write(f"# old: {mut.old.rstrip()}\n# new: {mut.new.rstrip()}\n\n")
                         f.write(out)
                 # Errors in the *mutated* file mean the mutant is not well-typed; errors in
@@ -1129,8 +1306,11 @@ def _main():
                 with open(mut.file, "w", encoding="utf-8") as f:
                     f.write(originals[mut.file])
                 errs = error_lines(out, mut.file, root)
-                spec_hits = ([(mut.file, l) for l in errs] if spec_path == mut.file else
-                             [(sp, l) for sp in spec_paths for l in error_lines(out, sp, root)])
+                spec_hits = (
+                    [(mut.file, l) for l in errs]
+                    if spec_path == mut.file
+                    else [(sp, l) for sp in spec_paths for l in error_lines(out, sp, root)]
+                )
                 spec_errs = [l for _, l in spec_hits]
                 # Errors in files that are neither the mutated file nor the spec file are
                 # somebody else's problem: a broken dependency, a concurrent edit, a stale
@@ -1140,12 +1320,18 @@ def _main():
                 # out of the score entirely.
                 own = {os.path.realpath(mut.file)} | {os.path.realpath(sp) for sp in spec_paths}
                 foreign = [l for l in all_error_lines(out, root) if l[0] not in own]
-                hit_defs = {decl_at(file_decls[mut.file], l).name for l in errs
-                            if decl_at(file_decls[mut.file], l)
-                            and decl_at(file_decls[mut.file], l).kind in DEF_KINDS}
-                hit_thms = {decl_at(spec_file_decls[sp], l).name for sp, l in spec_hits
-                            if decl_at(spec_file_decls[sp], l)
-                            and decl_at(spec_file_decls[sp], l).kind in THEOREM_KINDS}
+                hit_defs = {
+                    decl_at(file_decls[mut.file], l).name
+                    for l in errs
+                    if decl_at(file_decls[mut.file], l)
+                    and decl_at(file_decls[mut.file], l).kind in DEF_KINDS
+                }
+                hit_thms = {
+                    decl_at(spec_file_decls[sp], l).name
+                    for sp, l in spec_hits
+                    if decl_at(spec_file_decls[sp], l)
+                    and decl_at(spec_file_decls[sp], l).kind in THEOREM_KINDS
+                }
                 # An error in the spec file that lands on no theorem is (almost always) a
                 # `#guard_msgs` pin: the mutant WAS caught, but not by a theorem. Crediting it
                 # to every theorem would be the coarse fallback wearing a disguise, so it is
@@ -1157,22 +1343,31 @@ def _main():
                 if timed_out or (rc != 0 and (foreign or not hit_defs and not hit_thms)):
                     rec["verdict"] = "inconclusive"
                     rec["timeout"] = timed_out
-                    rec["reason"] = ("build timed out" if timed_out else
-                                     "dependency failed" if foreign else "unattributed build failure")
+                    rec["reason"] = (
+                        "build timed out"
+                        if timed_out
+                        else "dependency failed"
+                        if foreign
+                        else "unattributed build failure"
+                    )
                     rec["foreign_errors"] = sorted({f for f, _ in foreign})
                     rec["build_tail"] = out[-600:]
                     if not foreign and not timed_out:
                         coarse += 1
                         rec["attribution"] = "unattributed"
                     inconclusive += 1
-                    print(f"[{i}/{len(mutants)}] INCONCL. {mut.op:22s} L{mut.line} ({mut.decl}) "
-                          f"— {rec['reason']}; no theorem credited")
+                    print(
+                        f"[{i}/{len(mutants)}] INCONCL. {mut.op:22s} L{mut.line} ({mut.decl}) "
+                        f"— {rec['reason']}; no theorem credited"
+                    )
                 elif rc != 0 and hit_defs:
                     # the mutation broke the definition itself: not a behavioural bug
                     rec["verdict"] = "invalid"
                     invalid += 1
-                    print(f"[{i}/{len(mutants)}] INVALID  {mut.op:22s} L{mut.line} ({mut.decl}) "
-                          f"— mutant does not typecheck")
+                    print(
+                        f"[{i}/{len(mutants)}] INVALID  {mut.op:22s} L{mut.line} ({mut.decl}) "
+                        f"— mutant does not typecheck"
+                    )
                 else:
                     rec["verdict"] = {}
                     rec["timeout"] = timed_out
@@ -1181,8 +1376,11 @@ def _main():
                         pinned += 1
                     # A theorem whose module was not built neither noticed nor missed the
                     # mutant; it is recorded as such and counted in neither column.
-                    built_thms = {t for t in targets if not args.targeted_parts
-                                  or lean_module(root, thm_file[t]) in built}
+                    built_thms = {
+                        t
+                        for t in targets
+                        if not args.targeted_parts or lean_module(root, thm_file[t]) in built
+                    }
                     for t in targets:
                         if t not in built_thms:
                             rec["verdict"][t] = "not-built"
@@ -1196,8 +1394,9 @@ def _main():
                             stats[t]["survived"] += 1
                             stats[t]["survivors"].append(mut.to_json())
                         rec["verdict"][t] = "killed" if dead else "survived"
-                    tag = ",".join(f"{t}={v}" for t, v in rec["verdict"].items()
-                                   if v != "not-built")
+                    tag = ",".join(
+                        f"{t}={v}" for t, v in rec["verdict"].items() if v != "not-built"
+                    )
                     # With a subject map the gate holds theorems about OTHER subjects,
                     # which a mutant of this one is not expected to kill; the mark says
                     # whether the mutant's own gate caught it, as the on-subject score
@@ -1206,11 +1405,19 @@ def _main():
                     # against it.) This applies whenever a subject map exists, not only
                     # under --targeted-parts: the default umbrella build with --subject
                     # printed the same misleading mark for the same reason.
-                    gated = ([t for t in built_thms if mut.decl in subject.get(t, [])]
-                             if subject else built_thms)
-                    mark = "KILLED " if gated and all(rec["verdict"][t] == "killed"
-                                                      for t in gated) else "SURVIVED"
-                    print(f"[{i}/{len(mutants)}] {mark} {mut.op:22s} L{mut.line} ({mut.decl}) {tag}")
+                    gated = (
+                        [t for t in built_thms if mut.decl in subject.get(t, [])]
+                        if subject
+                        else built_thms
+                    )
+                    mark = (
+                        "KILLED "
+                        if gated and all(rec["verdict"][t] == "killed" for t in gated)
+                        else "SURVIVED"
+                    )
+                    print(
+                        f"[{i}/{len(mutants)}] {mark} {mut.op:22s} L{mut.line} ({mut.decl}) {tag}"
+                    )
                 records.append(rec)
         finally:
             restore_source()
@@ -1222,35 +1429,54 @@ def _main():
                 # a cold cache, which with --targeted-parts no mutant build ever did, so the
                 # per-mutant --timeout is the wrong yardstick for it.
                 restored_code, restored_output, restored_timeout = run_build(
-                    root, build_module, args.restore_timeout)
+                    root, build_module, args.restore_timeout
+                )
 
         print("\n=== mutation score ===")
         # `module` is the module that was MUTATED, not the one that was rebuilt: scripts/sacm.py
         # attributes G4 (specification non-vacuity) by this field, and the claim being supported
         # is a claim about the subject of the mutations.
         status = restore_status(restored_code, restored_timeout, inconclusive)
-        report = {"file": path, "module": args.module, "seed": args.seed,
-                  "status": status,
-                  "restored_build": {"exit_code": restored_code, "timeout": restored_timeout,
-                                     "timeout_s": args.restore_timeout,
-                                     "status": status if status.startswith("RESTORE_") else "OK",
-                                     "build_tail": restored_output[-2000:] if restored_code else ""},
-                  "operators": "generated-ast" if generated else "lean-def",
-                  "spec_file": spec_path if spec_path != path else None,
-                  "spec_module": build_module,
-                  "build_scope": "targeted-parts" if args.targeted_parts else "spec-module",
-                  "decls": sorted({m.decl for m in mutants}),
-                  "mutants_generated": len(all_mutants), "mutants_run": len(mutants),
-                  "invalid": invalid, "inconclusive": inconclusive,
-                  "theorems": {}, "mutants": records}
+        report = {
+            "file": path,
+            "module": args.module,
+            "seed": args.seed,
+            "status": status,
+            "restored_build": {
+                "exit_code": restored_code,
+                "timeout": restored_timeout,
+                "timeout_s": args.restore_timeout,
+                "status": status if status.startswith("RESTORE_") else "OK",
+                "build_tail": restored_output[-2000:] if restored_code else "",
+            },
+            "operators": "generated-ast" if generated else "lean-def",
+            "spec_file": spec_path if spec_path != path else None,
+            "spec_module": build_module,
+            "build_scope": "targeted-parts" if args.targeted_parts else "spec-module",
+            "decls": sorted({m.decl for m in mutants}),
+            "mutants_generated": len(all_mutants),
+            "mutants_run": len(mutants),
+            "invalid": invalid,
+            "inconclusive": inconclusive,
+            "theorems": {},
+            "mutants": records,
+        }
         if args.targeted_parts:
-            report["targeted_modules"] = {d: modules_of[d] for d in sorted({m.decl for m in mutants})}
+            report["targeted_modules"] = {
+                d: modules_of[d] for d in sorted({m.decl for m in mutants})
+            }
         if args.subject:
             report["subject_map"] = subject
         # Cross-subject kills were never observed in targeted mode (see `modules_of`), so a
         # coverage figure would be a lower bound passed off as a measurement.
-        coverage_note = ("not measured (build_scope targeted-parts: only the mutated "
-                         "subject's own part(s) were built)") if args.targeted_parts else None
+        coverage_note = (
+            (
+                "not measured (build_scope targeted-parts: only the mutated "
+                "subject's own part(s) were built)"
+            )
+            if args.targeted_parts
+            else None
+        )
         if coverage_note:
             print(f"(coverage {coverage_note})")
 
@@ -1261,13 +1487,22 @@ def _main():
             if t in subject:
                 # "not-built" is excluded so that a record can only count against a theorem
                 # whose module actually saw the mutant (default mode never writes it).
-                on = [r for r in records if isinstance(r.get("verdict"), dict)
-                      and r["decl"] in subject[t] and r["verdict"][t] != "not-built"]
+                on = [
+                    r
+                    for r in records
+                    if isinstance(r.get("verdict"), dict)
+                    and r["decl"] in subject[t]
+                    and r["verdict"][t] != "not-built"
+                ]
                 ok = sum(1 for r in on if r["verdict"][t] == "killed")
                 k, s = ok, len(on) - ok
             score = (k / (k + s)) if (k + s) else 0.0
-            unknown = sum(1 for r in records if r.get("verdict") == "inconclusive"
-                          and (t not in subject or r["decl"] in subject[t]))
+            unknown = sum(
+                1
+                for r in records
+                if r.get("verdict") == "inconclusive"
+                and (t not in subject or r["decl"] in subject[t])
+            )
             if unknown:
                 verdict = "INCONCLUSIVE"
                 exit_code = 2
@@ -1277,20 +1512,29 @@ def _main():
             else:
                 verdict = "HAS TEETH" if score == 1.0 else ("WEAK" if score > 0 else "VACUOUS")
             scope = "on-subject" if t in subject else "all-mutants"
-            print(f"{t}: killed {k}, survived {s}  score {score:.2%} ({scope})  "
-                  f"[{verdict}]" + (f"  coverage {coverage:.2%}" if t in subject
-                                    and coverage is not None else ""))
+            print(
+                f"{t}: killed {k}, survived {s}  score {score:.2%} ({scope})  "
+                f"[{verdict}]"
+                + (f"  coverage {coverage:.2%}" if t in subject and coverage is not None else "")
+            )
             if t in subject:
-                stats[t]["survivors"] = [r for r in stats[t]["survivors"]
-                                         if r["decl"] in subject[t]]
+                stats[t]["survivors"] = [
+                    r for r in stats[t]["survivors"] if r["decl"] in subject[t]
+                ]
             for sv in stats[t]["survivors"]:
                 print(f"    survivor: {sv['decl']} L{sv['line']} [{sv['op']}]")
                 print(f"      - {sv['before']}")
                 print(f"      + {sv['after']}")
-            report["theorems"][t] = {"killed": k, "survived": s, "score": score,
-                                     "inconclusive": unknown,
-                                     "scope": scope, "coverage_score": coverage,
-                                     "verdict": verdict, "survivors": stats[t]["survivors"]}
+            report["theorems"][t] = {
+                "killed": k,
+                "survived": s,
+                "score": score,
+                "inconclusive": unknown,
+                "scope": scope,
+                "coverage_score": coverage,
+                "verdict": verdict,
+                "survivors": stats[t]["survivors"],
+            }
             if coverage_note:
                 report["theorems"][t]["coverage_reason"] = coverage_note
             if s:
@@ -1298,40 +1542,50 @@ def _main():
         if invalid:
             print(f"({invalid} mutants discarded: they broke the definition's own typechecking)")
         if inconclusive:
-            print(f"({inconclusive} mutants INCONCLUSIVE: timeout or unattributed/dependency "
-                  f"failure. They are excluded from the score and prevent this gate passing.)")
+            print(
+                f"({inconclusive} mutants INCONCLUSIVE: timeout or unattributed/dependency "
+                f"failure. They are excluded from the score and prevent this gate passing.)"
+            )
         if coarse:
-            print(f"WARNING: {coarse} mutant(s) failed without an attributable diagnostic; "
-                  f"no theorem was credited.")
+            print(
+                f"WARNING: {coarse} mutant(s) failed without an attributable diagnostic; "
+                f"no theorem was credited."
+            )
             # Two very different things produce that warning: mutants that genuinely
             # failed without a position, or a diagnostic format this gate can no longer
             # read. Only the second invalidates the whole run, and it is only worth the
             # cost of a probe once something has actually gone unattributed -- when every
             # mutant was attributed, attribution demonstrably works.
             status, detail = error_lines_sanity(
-                [r.get("build_tail", "") for r in records
-                 if r.get("attribution") == "unattributed"])
+                [r.get("build_tail", "") for r in records if r.get("attribution") == "unattributed"]
+            )
             report["attribution_calibration"] = {"status": status, "detail": detail}
             if status == "broken":
                 print(f"DIAGNOSTIC ATTRIBUTION IS BROKEN: {detail}")
                 report["status"] = "ATTRIBUTION_BROKEN"
-                report["reason"] = ("the error-line regexes do not match this toolchain's "
-                                    "diagnostics, so no mutant could be credited to a "
-                                    "theorem; any score here is an artifact of the harness")
+                report["reason"] = (
+                    "the error-line regexes do not match this toolchain's "
+                    "diagnostics, so no mutant could be credited to a "
+                    "theorem; any score here is an artifact of the harness"
+                )
                 exit_code = 3
             elif status == "unavailable":
                 print(f"(could not calibrate the diagnostic format: {detail.splitlines()[0]})")
         if restored_timeout:
-            print(f"RESTORE TIMED OUT: the original source was restored, but its build did not "
-                  f"finish within --restore-timeout {args.restore_timeout}s. The verdicts above "
-                  f"stand; the tree's build state is unverified until you run "
-                  f"`lake build {build_module}`.")
+            print(
+                f"RESTORE TIMED OUT: the original source was restored, but its build did not "
+                f"finish within --restore-timeout {args.restore_timeout}s. The verdicts above "
+                f"stand; the tree's build state is unverified until you run "
+                f"`lake build {build_module}`."
+            )
         elif restored_code:
             print("RESTORE FAILED: the original source was restored, but its build did not pass.")
         if pinned:
-            print(f"({pinned} mutant(s) were caught by a `#guard_msgs` pin rather than by any "
-                  f"theorem. Pins are real detection, but they are not proofs, so they are "
-                  f"reported here and credited to NO theorem's score.)")
+            print(
+                f"({pinned} mutant(s) were caught by a `#guard_msgs` pin rather than by any "
+                f"theorem. Pins are real detection, but they are not proofs, so they are "
+                f"reported here and credited to NO theorem's score.)"
+            )
         report["coarse_attributions"] = coarse
         report["caught_by_pins_only"] = pinned
         if args.rank_survivors:
@@ -1346,14 +1600,17 @@ def _main():
         restore_source()
 
 
-
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt as exc:
         # `_interrupt_on` names the signal; a real Ctrl-C carries no argument.
         name = exc.args[0] if exc.args and isinstance(exc.args[0], str) else None
-        print("\ninterrupted" + (f" ({name})" if name else "") +
-              ": a live mutant, if any, was put back from its .mutate-backup", file=sys.stderr)
+        print(
+            "\ninterrupted"
+            + (f" ({name})" if name else "")
+            + ": a live mutant, if any, was put back from its .mutate-backup",
+            file=sys.stderr,
+        )
         signum = getattr(signal, name, None) if name else None
         sys.exit(128 + int(signum) if signum is not None else 130)

@@ -7,6 +7,7 @@ tree, build outputs, generated sources and test source sets are omitted; every
 omission is listed under ``excluded`` with its reason. A failed or unstable read
 remains visible in the inventory and makes ``scan_complete`` false.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,59 +35,191 @@ ADAPTERS = {
 _LANGUAGE_EXTENSIONS = {
     "python": (".py", ".pyi", ".pyw", ".pyx", ".pxd"),
     "c": (".c", ".h", ".cpp", ".cc", ".cxx", ".hh", ".hpp", ".hxx", ".ipp", ".tpp", ".cu", ".cuh"),
-    "java": (".java",), "go": (".go",),
+    "java": (".java",),
+    "go": (".go",),
     "js": (".js", ".jsx", ".mjs", ".cjs"),
     "ts": (".ts", ".tsx", ".mts", ".cts"),
-    "kotlin": (".kt", ".kts"), "scala": (".scala", ".sc", ".sbt"),
-    "r": (".r", ".rmd"), "rust": (".rs",), "csharp": (".cs", ".csx"),
-    "fsharp": (".fs", ".fsi", ".fsx"), "swift": (".swift",),
-    "ruby": (".rb", ".rake", ".gemspec"), "php": (".php", ".phtml", ".php3", ".php4", ".php5"),
+    "kotlin": (".kt", ".kts"),
+    "scala": (".scala", ".sc", ".sbt"),
+    "r": (".r", ".rmd"),
+    "rust": (".rs",),
+    "csharp": (".cs", ".csx"),
+    "fsharp": (".fs", ".fsi", ".fsx"),
+    "swift": (".swift",),
+    "ruby": (".rb", ".rake", ".gemspec"),
+    "php": (".php", ".phtml", ".php3", ".php4", ".php5"),
     "shell": (".sh", ".bash", ".zsh", ".fish", ".ksh"),
-    "powershell": (".ps1", ".psm1", ".psd1"), "batch": (".bat", ".cmd"),
-    "sql": (".sql",), "notebook": (".ipynb",), "lean": (".lean",),
-    "haskell": (".hs", ".lhs"), "ocaml": (".ml", ".mli"),
-    "elixir": (".ex", ".exs"), "erlang": (".erl", ".hrl"),
-    "clojure": (".clj", ".cljs", ".cljc", ".edn"), "lua": (".lua",),
-    "perl": (".pl", ".pm", ".t"), "julia": (".jl",),
-    "objective_c": (".m", ".mm"), "dart": (".dart",), "elm": (".elm",),
+    "powershell": (".ps1", ".psm1", ".psd1"),
+    "batch": (".bat", ".cmd"),
+    "sql": (".sql",),
+    "notebook": (".ipynb",),
+    "lean": (".lean",),
+    "haskell": (".hs", ".lhs"),
+    "ocaml": (".ml", ".mli"),
+    "elixir": (".ex", ".exs"),
+    "erlang": (".erl", ".hrl"),
+    "clojure": (".clj", ".cljs", ".cljc", ".edn"),
+    "lua": (".lua",),
+    "perl": (".pl", ".pm", ".t"),
+    "julia": (".jl",),
+    "objective_c": (".m", ".mm"),
+    "dart": (".dart",),
+    "elm": (".elm",),
     "fortran": (".f", ".for", ".f77", ".f90", ".f95", ".f03", ".f08"),
-    "assembly": (".s", ".asm"), "verilog": (".v", ".vh", ".sv", ".svh"),
-    "vhdl": (".vhd", ".vhdl"), "zig": (".zig",), "d": (".d",),
-    "groovy": (".groovy", ".gradle"), "pascal": (".pas", ".pp"),
-    "solidity": (".sol",), "move": (".move",), "nix": (".nix",),
-    "terraform": (".tf", ".tfvars"), "cmake": (".cmake",),
-    "make": (".mk",), "bazel": (".bzl", ".bazel"),
-    "protobuf": (".proto",), "graphql": (".graphql", ".gql"),
-    "html": (".html", ".htm", ".xhtml"), "css": (".css", ".scss", ".sass", ".less"),
-    "vue": (".vue",), "svelte": (".svelte",), "webassembly": (".wat", ".wasm"),
+    "assembly": (".s", ".asm"),
+    "verilog": (".v", ".vh", ".sv", ".svh"),
+    "vhdl": (".vhd", ".vhdl"),
+    "zig": (".zig",),
+    "d": (".d",),
+    "groovy": (".groovy", ".gradle"),
+    "pascal": (".pas", ".pp"),
+    "solidity": (".sol",),
+    "move": (".move",),
+    "nix": (".nix",),
+    "terraform": (".tf", ".tfvars"),
+    "cmake": (".cmake",),
+    "make": (".mk",),
+    "bazel": (".bzl", ".bazel"),
+    "protobuf": (".proto",),
+    "graphql": (".graphql", ".gql"),
+    "html": (".html", ".htm", ".xhtml"),
+    "css": (".css", ".scss", ".sass", ".less"),
+    "vue": (".vue",),
+    "svelte": (".svelte",),
+    "webassembly": (".wat", ".wasm"),
 }
-_LANGUAGE_BY_EXTENSION = {ext: language for language, exts in _LANGUAGE_EXTENSIONS.items() for ext in exts}
+_LANGUAGE_BY_EXTENSION = {
+    ext: language for language, exts in _LANGUAGE_EXTENSIONS.items() for ext in exts
+}
 _SOURCE_NAMES = {
-    "makefile": "make", "gnumakefile": "make", "dockerfile": "dockerfile",
-    "containerfile": "dockerfile", "cmakelists.txt": "cmake", "jenkinsfile": "groovy",
-    "gemfile": "ruby", "rakefile": "ruby", "build": "bazel", "workspace": "bazel",
+    "makefile": "make",
+    "gnumakefile": "make",
+    "dockerfile": "dockerfile",
+    "containerfile": "dockerfile",
+    "cmakelists.txt": "cmake",
+    "jenkinsfile": "groovy",
+    "gemfile": "ruby",
+    "rakefile": "ruby",
+    "build": "bazel",
+    "workspace": "bazel",
 }
-_AUXILIARY_EXTENSIONS = frozenset({
-    ".md", ".markdown", ".rst", ".txt", ".adoc", ".org", ".pdf", ".tex", ".bib",
-    ".json", ".jsonl", ".jsonc", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
-    ".xml", ".xsd", ".dtd", ".properties", ".env", ".lock", ".csv", ".tsv",
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp", ".tif", ".tiff",
-    ".mp3", ".wav", ".ogg", ".flac", ".mp4", ".webm", ".mov", ".avi",
-    ".ttf", ".otf", ".woff", ".woff2", ".zip", ".gz", ".bz2", ".xz", ".tar", ".7z",
-    ".jar", ".war", ".class", ".pyc", ".pyo", ".o", ".a", ".so", ".dylib", ".dll",
-    ".exe", ".bin", ".dat", ".db", ".sqlite", ".sqlite3", ".olean", ".ilean",
-    ".map", ".sum", ".mod", ".pem", ".crt", ".cer", ".key", ".patch", ".diff",
-})
-_AUXILIARY_NAMES = frozenset({
-    "license", "licence", "copying", "notice", "authors", "contributors", "changelog",
-    "readme", ".gitignore", ".gitattributes", ".gitmodules", ".editorconfig", ".dockerignore",
-    ".npmrc", ".nvmrc", ".python-version", "lean-toolchain", "codeowners",
-})
+_AUXILIARY_EXTENSIONS = frozenset(
+    {
+        ".md",
+        ".markdown",
+        ".rst",
+        ".txt",
+        ".adoc",
+        ".org",
+        ".pdf",
+        ".tex",
+        ".bib",
+        ".json",
+        ".jsonl",
+        ".jsonc",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".conf",
+        ".xml",
+        ".xsd",
+        ".dtd",
+        ".properties",
+        ".env",
+        ".lock",
+        ".csv",
+        ".tsv",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".svg",
+        ".ico",
+        ".bmp",
+        ".tif",
+        ".tiff",
+        ".mp3",
+        ".wav",
+        ".ogg",
+        ".flac",
+        ".mp4",
+        ".webm",
+        ".mov",
+        ".avi",
+        ".ttf",
+        ".otf",
+        ".woff",
+        ".woff2",
+        ".zip",
+        ".gz",
+        ".bz2",
+        ".xz",
+        ".tar",
+        ".7z",
+        ".jar",
+        ".war",
+        ".class",
+        ".pyc",
+        ".pyo",
+        ".o",
+        ".a",
+        ".so",
+        ".dylib",
+        ".dll",
+        ".exe",
+        ".bin",
+        ".dat",
+        ".db",
+        ".sqlite",
+        ".sqlite3",
+        ".olean",
+        ".ilean",
+        ".map",
+        ".sum",
+        ".mod",
+        ".pem",
+        ".crt",
+        ".cer",
+        ".key",
+        ".patch",
+        ".diff",
+    }
+)
+_AUXILIARY_NAMES = frozenset(
+    {
+        "license",
+        "licence",
+        "copying",
+        "notice",
+        "authors",
+        "contributors",
+        "changelog",
+        "readme",
+        ".gitignore",
+        ".gitattributes",
+        ".gitmodules",
+        ".editorconfig",
+        ".dockerignore",
+        ".npmrc",
+        ".nvmrc",
+        ".python-version",
+        "lean-toolchain",
+        "codeowners",
+    }
+)
 _VCS_NAMES = frozenset({".git", ".hg", ".svn"})
 # A directory holding one of these files makes its subtree a JVM build tree. Gradle
 # subprojects configured from the root build need no build file of their own.
-BUILD_FILES = {"settings.gradle": "gradle", "settings.gradle.kts": "gradle",
-               "build.gradle": "gradle", "build.gradle.kts": "gradle", "pom.xml": "maven"}
+BUILD_FILES = {
+    "settings.gradle": "gradle",
+    "settings.gradle.kts": "gradle",
+    "build.gradle": "gradle",
+    "build.gradle.kts": "gradle",
+    "pom.xml": "maven",
+}
 _GENERATED_NAMES = frozenset({"generated", "generated-src", "generated-sources"})
 _SOURCE_ROOT = re.compile(r"^(?:(.+?)/)?src/([^/]+)/(java|kotlin)/")
 _CHUNK_BYTES = 1024 * 1024
@@ -114,8 +247,11 @@ def _classification(name: str) -> tuple[str, str | None, bool]:
     if language:
         supported = extension in ADAPTERS.get(language, {}).get("extensions", ())
         return "source", language, supported
-    if (extension.lower() in _AUXILIARY_EXTENSIONS or lowered_name in _AUXILIARY_NAMES
-            or lowered_name.startswith(("license.", "licence.", ".env."))):
+    if (
+        extension.lower() in _AUXILIARY_EXTENSIONS
+        or lowered_name in _AUXILIARY_NAMES
+        or lowered_name.startswith(("license.", "licence.", ".env."))
+    ):
         return "auxiliary", None, False
     return "unclassified", None, False
 
@@ -134,8 +270,12 @@ def layout_exclusion(parts) -> str | None:
         return "build_output"
     if name in _GENERATED_NAMES:
         return "generated_code"
-    if (parents and parents[-1] == "src" and "src" not in parents[:-1]
-            and (name.lower().startswith("test") or name.endswith("Test"))):
+    if (
+        parents
+        and parents[-1] == "src"
+        and "src" not in parents[:-1]
+        and (name.lower().startswith("test") or name.endswith("Test"))
+    ):
         return "test_source_set"
     return None
 
@@ -152,10 +292,11 @@ def layout_reason(source, relative: str, cache=None) -> str | None:
     for depth in range(len(parts) - 1):
         directory = os.path.join(os.fspath(source), *parts[:depth])
         if directory not in cache:
-            cache[directory] = any(os.path.lexists(os.path.join(directory, name))
-                                   for name in BUILD_FILES)
+            cache[directory] = any(
+                os.path.lexists(os.path.join(directory, name)) for name in BUILD_FILES
+            )
         jvm = jvm or cache[directory]
-        reason = jvm and layout_exclusion(parts[:depth + 1])
+        reason = jvm and layout_exclusion(parts[: depth + 1])
         if reason:
             return reason
     return None
@@ -163,27 +304,43 @@ def layout_reason(source, relative: str, cache=None) -> str | None:
 
 def _layout(files) -> dict[str, Any]:
     """Build systems, build-file directories and the source roots left for analysis."""
-    build = [(PurePosixPath(f["path"]), BUILD_FILES[PurePosixPath(f["path"]).name])
-             for f in files if PurePosixPath(f["path"]).name in BUILD_FILES]
+    build = [
+        (PurePosixPath(f["path"]), BUILD_FILES[PurePosixPath(f["path"]).name])
+        for f in files
+        if PurePosixPath(f["path"]).name in BUILD_FILES
+    ]
     roots = set()
     for record in files:
         match = _SOURCE_ROOT.match(record["path"])
         if match and record["supported"]:
             roots.add(match.group(0).rstrip("/"))
-    return {"build_systems": sorted({system for _, system in build}),
-            "modules": sorted({path.parent.as_posix() for path, _ in build}),
-            "source_roots": sorted(roots) if build else []}
+    return {
+        "build_systems": sorted({system for _, system in build}),
+        "modules": sorted({path.parent.as_posix() for path, _ in build}),
+        "source_roots": sorted(roots) if build else [],
+    }
 
 
 def _identity(info: os.stat_result) -> tuple[int, ...]:
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
 
 
 def _canonical(value: Any) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode(
+        "utf-8"
+    )
 
 
-def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None = None) -> dict[str, Any]:
+def discover(
+    source: str | os.PathLike[str], exclude=(), max_bytes: int | None = None
+) -> dict[str, Any]:
     """Inventory a directory; caller exclusions are exact paths or subtrees.
 
     Absolute exclusions must lie inside ``source``. Relative exclusions use POSIX
@@ -194,8 +351,14 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
     """
     root = os.path.abspath(os.fspath(source))
     result: dict[str, Any] = {
-        "schema_version": 1, "source": root, "scan_complete": True,
-        "files": [], "languages": {}, "errors": [], "excluded": [], "counts": {},
+        "schema_version": 1,
+        "source": root,
+        "scan_complete": True,
+        "files": [],
+        "languages": {},
+        "errors": [],
+        "excluded": [],
+        "counts": {},
         "layout": {},
     }
 
@@ -259,14 +422,15 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
                     continue
                 child = None
                 try:
-                    child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
-                                    dir_fd=fd)
+                    child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
                     opened = os.fstat(child)
                     if _identity(opened) != _identity(info):
                         error(path, "directory changed before traversal")
                     else:
                         visit(child, path, opened, jvm)
-                    if _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != _identity(opened):
+                    if _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != _identity(
+                        opened
+                    ):
                         error(path, "directory changed during traversal")
                 except OSError as exc:
                     error(path, f"cannot traverse directory: {exc.strerror or exc}")
@@ -275,11 +439,23 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
                         os.close(child)
                 continue
             category, language, supported = _classification(name)
-            kind = "regular" if stat.S_ISREG(info.st_mode) else "symlink" if stat.S_ISLNK(info.st_mode) else "special"
-            record = {"path": path, "kind": kind, "category": category, "language": language,
-                      "supported": supported and kind == "regular", "sha256": None,
-                      "bytes": info.st_size if kind == "regular" else None,
-                      "mode": stat.S_IMODE(info.st_mode)}
+            kind = (
+                "regular"
+                if stat.S_ISREG(info.st_mode)
+                else "symlink"
+                if stat.S_ISLNK(info.st_mode)
+                else "special"
+            )
+            record = {
+                "path": path,
+                "kind": kind,
+                "category": category,
+                "language": language,
+                "supported": supported and kind == "regular",
+                "sha256": None,
+                "bytes": info.st_size if kind == "regular" else None,
+                "mode": stat.S_IMODE(info.st_mode),
+            }
             result["files"].append(record)
             if max_bytes and record["supported"] and info.st_size > max_bytes:
                 record["supported"] = False
@@ -287,7 +463,9 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
             if kind == "symlink":
                 try:
                     record["link_target"] = os.readlink(name, dir_fd=fd)
-                    if _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != _identity(info):
+                    if _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != _identity(
+                        info
+                    ):
                         error(path, "symlink changed while reading its target")
                 except OSError as exc:
                     error(path, f"cannot read symlink target: {exc.strerror or exc}")
@@ -313,7 +491,11 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
                     size += len(chunk)
                 final = os.fstat(stream)
                 linked = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                if size != info.st_size or _identity(final) != _identity(info) or _identity(linked) != _identity(info):
+                if (
+                    size != info.st_size
+                    or _identity(final) != _identity(info)
+                    or _identity(linked) != _identity(info)
+                ):
                     error(path, "file changed while hashing")
                     record["supported"] = False
                 else:
@@ -363,12 +545,21 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
         if language is None:
             continue
         adapter = ADAPTERS.get(language)
-        group = result["languages"].setdefault(language, {
-            "supported": True, "frontend": adapter["frontend"] if adapter else None,
-            "files": [], "supported_files": [], "unsupported_files": [], "extensions": [],
-        })
+        group = result["languages"].setdefault(
+            language,
+            {
+                "supported": True,
+                "frontend": adapter["frontend"] if adapter else None,
+                "files": [],
+                "supported_files": [],
+                "unsupported_files": [],
+                "extensions": [],
+            },
+        )
         group["files"].append(record["path"])
-        group["supported_files" if record["supported"] else "unsupported_files"].append(record["path"])
+        group["supported_files" if record["supported"] else "unsupported_files"].append(
+            record["path"]
+        )
         group["extensions"].append(PurePosixPath(record["path"]).suffix)
         group["supported"] = group["supported"] and record["supported"]
     result["languages"] = dict(sorted(result["languages"].items()))
@@ -377,20 +568,26 @@ def discover(source: str | os.PathLike[str], exclude=(), max_bytes: int | None =
     files = result["files"]
     result["layout"] = _layout(files)
     result["counts"] = {
-        "files": len(files), "regular_files": sum(f["kind"] == "regular" for f in files),
+        "files": len(files),
+        "regular_files": sum(f["kind"] == "regular" for f in files),
         "symlinks": sum(f["kind"] == "symlink" for f in files),
         "special_files": sum(f["kind"] == "special" for f in files),
         "source_files": sum(f["category"] == "source" for f in files),
         "supported_source_files": sum(f["supported"] for f in files),
-        "unsupported_source_files": sum(f["category"] == "source" and not f["supported"] for f in files),
+        "unsupported_source_files": sum(
+            f["category"] == "source" and not f["supported"] for f in files
+        ),
         "auxiliary_files": sum(f["category"] == "auxiliary" for f in files),
         "unclassified_files": sum(f["category"] == "unclassified" for f in files),
         "hashed_files": sum(f["sha256"] is not None for f in files),
         "total_bytes": sum(f["bytes"] or 0 for f in files),
-        "errors": len(result["errors"]), "excluded": len(result["excluded"]),
+        "errors": len(result["errors"]),
+        "excluded": len(result["excluded"]),
     }
     result["scan_complete"] = not result["errors"]
-    result["fingerprint"] = hashlib.sha256(_canonical({k: v for k, v in result.items() if k != "source"})).hexdigest()
+    result["fingerprint"] = hashlib.sha256(
+        _canonical({k: v for k, v in result.items() if k != "source"})
+    ).hexdigest()
     return result
 
 
@@ -419,9 +616,13 @@ def main(argv=None) -> int:
     parser.add_argument("source")
     parser.add_argument("--exclude", action="append", default=[], metavar="PATH")
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--max-file-bytes", type=int, metavar="N",
-                        help="cap on a supported source file (default: $AUTOFORM_MAX_FILE_BYTES "
-                             f"or {DEFAULT_MAX_FILE_BYTES}; 0 = no cap)")
+    parser.add_argument(
+        "--max-file-bytes",
+        type=int,
+        metavar="N",
+        help="cap on a supported source file (default: $AUTOFORM_MAX_FILE_BYTES "
+        f"or {DEFAULT_MAX_FILE_BYTES}; 0 = no cap)",
+    )
     args = parser.parse_args(argv)
     if args.max_file_bytes is not None and args.max_file_bytes < 0:
         parser.error("--max-file-bytes must be >= 0")

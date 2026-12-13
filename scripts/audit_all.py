@@ -131,7 +131,11 @@ def axiom_sweep(module: str = "Autoform") -> dict:
         tmp.close()
         proc = subprocess.run(
             ["lake", "env", "lean", os.path.basename(tmp.name)],
-            cwd=str(REPO), env=elan_env(), capture_output=True, text=True, timeout=1800,
+            cwd=str(REPO),
+            env=elan_env(),
+            capture_output=True,
+            text=True,
+            timeout=1800,
         )
     except FileNotFoundError as e:
         result["status"] = "ERROR"
@@ -152,9 +156,10 @@ def axiom_sweep(module: str = "Autoform") -> dict:
         result["status"] = "ERROR"
         # A failed Lean command can still emit the JSON payload. Preserve the
         # diagnostic rather than burying it beneath thousands of declarations.
-        diagnostics = [line for line in (proc.stdout + proc.stderr).splitlines()
-                       if not line.startswith('[{"')]
-        result["error"] = (f"Lean exited {proc.returncode}:\n" + '\n'.join(diagnostics))[-4000:]
+        diagnostics = [
+            line for line in (proc.stdout + proc.stderr).splitlines() if not line.startswith('[{"')
+        ]
+        result["error"] = (f"Lean exited {proc.returncode}:\n" + "\n".join(diagnostics))[-4000:]
         return result
 
     payload = out.split("AUTOFORM_AUDIT_BEGIN", 1)[1].split("AUTOFORM_AUDIT_END", 1)[0]
@@ -163,8 +168,12 @@ def axiom_sweep(module: str = "Autoform") -> dict:
     # An umbrella module (`Autoform.SpecsGen.<M>` split into `<M>.Base` + `<M>.PartN` by
     # `synth_specs.py --split-gb`) declares its theorems in its parts; they are the
     # root's theorems in every sense the sweep reports (same namespace, same names).
-    root_theorems = [d for d in decls if d["kind"] == "theorem"
-                     and (d["module"] == module or d["module"].startswith(module + "."))]
+    root_theorems = [
+        d
+        for d in decls
+        if d["kind"] == "theorem"
+        and (d["module"] == module or d["module"].startswith(module + "."))
+    ]
     result["root_theorems"] = len(root_theorems)
     result["root_theorem_names"] = sorted(d["name"] for d in root_theorems)
     result["root_axioms"] = sorted({a for d in root_theorems for a in d["axioms"]})
@@ -176,8 +185,13 @@ def axiom_sweep(module: str = "Autoform") -> dict:
         bad = sorted(set(d["axioms"]) & SUSPICIOUS_AXIOMS)
         if bad:
             result["leaks"].append(
-                {"name": d["name"], "module": d["module"], "kind": d["kind"],
-                 "leaked": bad, "basis": d["axioms"]}
+                {
+                    "name": d["name"],
+                    "module": d["module"],
+                    "kind": d["kind"],
+                    "leaked": bad,
+                    "basis": d["axioms"],
+                }
             )
         if d["kind"] == "axiom":
             result["declared_axioms"].append({"name": d["name"], "module": d["module"]})
@@ -191,7 +205,7 @@ def axiom_sweep(module: str = "Autoform") -> dict:
     return result
 
 
-INVENTORY_LEAN = r'''
+INVENTORY_LEAN = r"""
 import ROOT_MODULE
 import Lean
 open Lean Elab Command
@@ -205,24 +219,34 @@ run_cmd do
   IO.println "AUTOFORM_IMPORTS_BEGIN"
   IO.println (Json.arr modules).compress
   IO.println "AUTOFORM_IMPORTS_END"
-'''
+"""
 
 
 def module_inventory(module):
     """Ask Lean which compiled modules its import environment actually resolved."""
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.lean', dir=REPO,
-                                     prefix='_audit_imports_', delete=False) as stream:
-        stream.write(INVENTORY_LEAN.replace('ROOT_MODULE', module))
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".lean", dir=REPO, prefix="_audit_imports_", delete=False
+    ) as stream:
+        stream.write(INVENTORY_LEAN.replace("ROOT_MODULE", module))
         path = Path(stream.name)
     try:
-        result = subprocess.run(['lake', 'env', 'lean', path.name], cwd=REPO,
-                                env=elan_env(), capture_output=True, text=True, timeout=300)
+        result = subprocess.run(
+            ["lake", "env", "lean", path.name],
+            cwd=REPO,
+            env=elan_env(),
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
         if result.returncode:
-            raise ValueError('cannot inventory imports: ' + (result.stdout + result.stderr)[-2000:])
-        data = json.loads(result.stdout.split('AUTOFORM_IMPORTS_BEGIN\n', 1)[1]
-                          .split('\nAUTOFORM_IMPORTS_END', 1)[0])
-        if module not in {item['name'] for item in data}:
-            raise ValueError('root module missing from import inventory')
+            raise ValueError("cannot inventory imports: " + (result.stdout + result.stderr)[-2000:])
+        data = json.loads(
+            result.stdout.split("AUTOFORM_IMPORTS_BEGIN\n", 1)[1].split(
+                "\nAUTOFORM_IMPORTS_END", 1
+            )[0]
+        )
+        if module not in {item["name"] for item in data}:
+            raise ValueError("root module missing from import inventory")
         return data
     finally:
         path.unlink(missing_ok=True)
@@ -232,20 +256,29 @@ def prepare_replay(module, evidence):
     """Build current sources before auditing; capture exact replay inputs."""
     before = proof_artifacts.project_sources(REPO)
     inputs = {proof_artifacts.key(REPO, p): proof_artifacts.digest(p) for p in evidence}
-    result = subprocess.run(['lake', 'build', module], cwd=REPO, env=elan_env(),
-                            capture_output=True, text=True, timeout=1800)
+    result = subprocess.run(
+        ["lake", "build", module],
+        cwd=REPO,
+        env=elan_env(),
+        capture_output=True,
+        text=True,
+        timeout=1800,
+    )
     if result.returncode:
-        raise ValueError('current source does not build: ' + (result.stdout + result.stderr)[-2000:])
+        raise ValueError(
+            "current source does not build: " + (result.stdout + result.stderr)[-2000:]
+        )
     modules = module_inventory(module)
     files = proof_artifacts.snapshot(REPO, modules, before, evidence)
     if any(files.get(name) != digest for name, digest in inputs.items()):
-        raise ValueError('pipeline evidence changed during audit preparation')
-    return {'status': 'READY', 'files': files, 'modules': [m['name'] for m in modules]}
+        raise ValueError("pipeline evidence changed during audit preparation")
+    return {"status": "READY", "files": files, "modules": [m["name"] for m in modules]}
 
 
 # --------------------------------------------------------------------------- #
 # 2. Source sweep
 # --------------------------------------------------------------------------- #
+
 
 def strip_lean_comments(src: str) -> str:
     """Blank out `/- ... -/` (nesting, incl. `/-!` and `/--`) and `--` comments.
@@ -308,15 +341,19 @@ def strip_lean_comments(src: str) -> str:
 
 
 PATTERNS = [
-    ("sorry",          re.compile(r"(?<![\w.])sorry(?![\w])")),
-    ("sorryAx",        re.compile(r"(?<![\w.])sorryAx(?![\w])")),
-    ("partial",        re.compile(r"(?<![\w.])partial(?![\w])")),
-    ("unsafe",         re.compile(r"(?<![\w.])unsafe(?![\w])")),
-    ("native_decide",  re.compile(r"(?<![\w.])native_decide(?![\w])")),
+    ("sorry", re.compile(r"(?<![\w.])sorry(?![\w])")),
+    ("sorryAx", re.compile(r"(?<![\w.])sorryAx(?![\w])")),
+    ("partial", re.compile(r"(?<![\w.])partial(?![\w])")),
+    ("unsafe", re.compile(r"(?<![\w.])unsafe(?![\w])")),
+    ("native_decide", re.compile(r"(?<![\w.])native_decide(?![\w])")),
     ("implemented_by", re.compile(r"@\[[^\]]*implemented_by")),
-    ("axiom",          re.compile(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?axiom(?![\w])",
-                                  re.MULTILINE)),
-    ("extern",         re.compile(r"@\[[^\]]*extern")),
+    (
+        "axiom",
+        re.compile(
+            r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?axiom(?![\w])", re.MULTILINE
+        ),
+    ),
+    ("extern", re.compile(r"@\[[^\]]*extern")),
 ]
 
 
@@ -376,13 +413,15 @@ def source_sweep() -> dict:
         for kind, pat in PATTERNS:
             for m in pat.finditer(code):
                 line_no = line_of(offsets, m.start())
-                findings.append({
-                    "kind": kind,
-                    "file": rel,
-                    "line": line_no,
-                    "text": (lines[line_no - 1].strip() if line_no <= len(lines) else ""),
-                    "demonstration": Path(rel).name in DEMONSTRATION_FILES,
-                })
+                findings.append(
+                    {
+                        "kind": kind,
+                        "file": rel,
+                        "line": line_no,
+                        "text": (lines[line_no - 1].strip() if line_no <= len(lines) else ""),
+                        "demonstration": Path(rel).name in DEMONSTRATION_FILES,
+                    }
+                )
 
     core = [f for f in findings if f["file"].startswith(TRUSTED_SEMANTICS_DIRS)]
     generated = [f for f in findings if f["file"].startswith("Autoform/Generated/")]
@@ -399,6 +438,7 @@ def source_sweep() -> dict:
 # --------------------------------------------------------------------------- #
 # 3. lean4checker
 # --------------------------------------------------------------------------- #
+
 
 def _leanchecker_exe() -> str | None:
     """Locate `leanchecker`.
@@ -423,8 +463,14 @@ def _leanchecker_exe() -> str | None:
     except OSError:
         toolchain = ""
     if toolchain:
-        cand = (Path.home() / ".elan" / "toolchains"
-                / toolchain.replace("/", "--").replace(":", "---") / "bin" / "leanchecker")
+        cand = (
+            Path.home()
+            / ".elan"
+            / "toolchains"
+            / toolchain.replace("/", "--").replace(":", "---")
+            / "bin"
+            / "leanchecker"
+        )
         if cand.exists():
             return str(cand)
 
@@ -432,7 +478,9 @@ def _leanchecker_exe() -> str | None:
     exe = shutil.which("lean4checker", path=env["PATH"])
     if exe:
         return exe
-    for cand in (REPO / ".lake" / "packages" / "lean4checker" / ".lake" / "build" / "bin" / "lean4checker",):
+    for cand in (
+        REPO / ".lake" / "packages" / "lean4checker" / ".lake" / "build" / "bin" / "lean4checker",
+    ):
         if cand.exists():
             return str(cand)
     return None
@@ -476,19 +524,38 @@ def lean4checker(fresh: bool = True, module: str = "Autoform") -> dict:
     except ValueError:
         budget = -1
     if budget < 1:
-        return {"status": "ERROR", "available": True, "exe": exe, "command": " ".join(cmd),
-                "detail": f"AUTOFORM_LEANCHECKER_TIMEOUT must be a positive integer of seconds, got {raw!r}"}
+        return {
+            "status": "ERROR",
+            "available": True,
+            "exe": exe,
+            "command": " ".join(cmd),
+            "detail": f"AUTOFORM_LEANCHECKER_TIMEOUT must be a positive integer of seconds, got {raw!r}",
+        }
     try:
         proc = subprocess.run(
-            cmd, cwd=str(REPO), env=elan_env(),
-            capture_output=True, text=True, timeout=budget,
+            cmd,
+            cwd=str(REPO),
+            env=elan_env(),
+            capture_output=True,
+            text=True,
+            timeout=budget,
         )
     except FileNotFoundError as e:
-        return {"status": "ERROR", "available": True, "exe": exe,
-                "command": " ".join(cmd), "detail": f"could not run: {e}"}
+        return {
+            "status": "ERROR",
+            "available": True,
+            "exe": exe,
+            "command": " ".join(cmd),
+            "detail": f"could not run: {e}",
+        }
     except subprocess.TimeoutExpired:
-        return {"status": "ERROR", "available": True, "exe": exe,
-                "command": " ".join(cmd), "detail": "leanchecker timed out"}
+        return {
+            "status": "ERROR",
+            "available": True,
+            "exe": exe,
+            "command": " ".join(cmd),
+            "detail": "leanchecker timed out",
+        }
 
     return {
         "status": "VERIFIED" if proc.returncode == 0 else "FAILED",
@@ -502,8 +569,8 @@ def lean4checker(fresh: bool = True, module: str = "Autoform") -> dict:
         "detail": (
             f"the kernel replayed every constant reachable from `{module}` into a fresh "
             "environment and accepted them all"
-            if proc.returncode == 0 else
-            "the independent kernel REJECTED the compiled environment"
+            if proc.returncode == 0
+            else "the independent kernel REJECTED the compiled environment"
         ),
     }
 
@@ -512,69 +579,99 @@ def lean4checker(fresh: bool = True, module: str = "Autoform") -> dict:
 # Report
 # --------------------------------------------------------------------------- #
 
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="autoform trust-audit sweep")
     ap.add_argument("-o", "--output", default=str(REPO / "audit.json"))
-    ap.add_argument("--module", default="Autoform", help="root module whose full import closure is audited")
-    ap.add_argument("--evidence", type=Path, action="append", default=[],
-                    help="require this pipeline artifact and bind its bytes to the replay (repeatable)")
-    ap.add_argument("--skip-lean", action="store_true",
-                    help="source sweep only (no lake invocation)")
-    ap.add_argument("--strict", action="store_true",
-                    help="also fail when the kernel replay did not run: leanchecker missing "
-                         "(UNVERIFIED) or skipped (--skip-lean). Sorries in demonstration files "
-                         "are reported but never fail the source sweep, with or without --strict")
-    ap.add_argument("--no-fresh", action="store_true",
-                    help="run leanchecker without --fresh (faster, weaker: it may check "
-                         "almost nothing for a re-export-only root module)")
+    ap.add_argument(
+        "--module", default="Autoform", help="root module whose full import closure is audited"
+    )
+    ap.add_argument(
+        "--evidence",
+        type=Path,
+        action="append",
+        default=[],
+        help="require this pipeline artifact and bind its bytes to the replay (repeatable)",
+    )
+    ap.add_argument(
+        "--skip-lean", action="store_true", help="source sweep only (no lake invocation)"
+    )
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="also fail when the kernel replay did not run: leanchecker missing "
+        "(UNVERIFIED) or skipped (--skip-lean). Sorries in demonstration files "
+        "are reported but never fail the source sweep, with or without --strict",
+    )
+    ap.add_argument(
+        "--no-fresh",
+        action="store_true",
+        help="run leanchecker without --fresh (faster, weaker: it may check "
+        "almost nothing for a re-export-only root module)",
+    )
     args = ap.parse_args()
     if not re.fullmatch(r"Autoform(?:\.[A-Za-z_][A-Za-z0-9_]*)*", args.module):
         ap.error("--module must be an Autoform module name")
 
     report: dict = {"repo": str(REPO), "root_module": args.module}
     ready = False
-    report['artifact_snapshot'] = {'status': 'SKIPPED', 'files': {}}
+    report["artifact_snapshot"] = {"status": "SKIPPED", "files": {}}
     if not args.skip_lean:
         try:
-            report['artifact_snapshot'] = prepare_replay(args.module, args.evidence)
+            report["artifact_snapshot"] = prepare_replay(args.module, args.evidence)
             ready = True
         except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired) as exc:
-            report['artifact_snapshot'] = {'status': 'ERROR', 'files': {}, 'error': str(exc)}
+            report["artifact_snapshot"] = {"status": "ERROR", "files": {}, "error": str(exc)}
     report["source_sweep"] = source_sweep()
     report["axiom_sweep"] = (
-        {"status": "SKIPPED", "leaks": [], "declarations": 0,
-         "declared_axioms": [], "nonstandard_axioms": [], "axiom_histogram": {}}
-        if not ready else axiom_sweep(args.module)
+        {
+            "status": "SKIPPED",
+            "leaks": [],
+            "declarations": 0,
+            "declared_axioms": [],
+            "nonstandard_axioms": [],
+            "axiom_histogram": {},
+        }
+        if not ready
+        else axiom_sweep(args.module)
     )
     report["lean4checker"] = (
-        {"status": "SKIPPED", "available": False} if not ready
+        {"status": "SKIPPED", "available": False}
+        if not ready
         else lean4checker(fresh=not args.no_fresh, module=args.module)
     )
     if ready:
-        changed = proof_artifacts.changed(REPO, report['artifact_snapshot']['files'])
-        report['artifact_snapshot'].update(status='CHANGED' if changed else 'STABLE', changed=changed)
+        changed = proof_artifacts.changed(REPO, report["artifact_snapshot"]["files"])
+        report["artifact_snapshot"].update(
+            status="CHANGED" if changed else "STABLE", changed=changed
+        )
 
     ax = report["axiom_sweep"]
     src = report["source_sweep"]
     l4c = report["lean4checker"]
 
     real_src_leaks = [
-        f for f in src["findings"]
+        f
+        for f in src["findings"]
         # `sorryAx` as a source token is a *name mention* (Audit.lean lists it as a
         # thing to look for); only the axiom sweep can tell a real one. So it is
         # reported but does not by itself fail the build.
         if f["kind"] in ("sorry", "native_decide") and not f["demonstration"]
     ]
     failures = []
-    if not args.skip_lean and report['artifact_snapshot']['status'] != 'STABLE':
-        failures.append('replay artifacts are not stable: ' +
-                        str(report['artifact_snapshot'].get('error', report['artifact_snapshot'].get('changed'))))
+    if not args.skip_lean and report["artifact_snapshot"]["status"] != "STABLE":
+        failures.append(
+            "replay artifacts are not stable: "
+            + str(
+                report["artifact_snapshot"].get("error", report["artifact_snapshot"].get("changed"))
+            )
+        )
     if ax["status"] == "LEAK":
         failures.append(f"{len(ax['leaks'])} declaration(s) with a trusted-code axiom")
     if ax["status"] == "ERROR":
         failures.append("axiom sweep could not run: " + str(ax.get("error"))[:200])
-    if ax.get('nonstandard_axioms') or ax.get('declared_axioms'):
-        failures.append('proofs depend on undeclared assumptions or project axioms')
+    if ax.get("nonstandard_axioms") or ax.get("declared_axioms"):
+        failures.append("proofs depend on undeclared assumptions or project axioms")
     if real_src_leaks:
         failures.append(f"{len(real_src_leaks)} sorry/native_decide in source")
     if not src["core_clean"]:
@@ -585,8 +682,8 @@ def main() -> int:
         failures.append("leanchecker could not run: " + str(l4c.get("detail"))[:200])
     if args.strict and l4c["status"] == "UNVERIFIED":
         failures.append("leanchecker unavailable (--strict)")
-    if args.strict and l4c['status'] == 'SKIPPED':
-        failures.append('kernel replay skipped (--strict)')
+    if args.strict and l4c["status"] == "SKIPPED":
+        failures.append("kernel replay skipped (--strict)")
 
     report["verdict"] = {"failures": failures, "pass": not failures}
 
@@ -631,8 +728,10 @@ def main() -> int:
             tag = "  [demonstration]" if f["demonstration"] else ""
             p(f"      {f['file']}:{f['line']}: {f['text'][:90]}{tag}")
     p("")
-    p(f"    Trusted semantics ({', '.join(TRUSTED_SEMANTICS_DIRS)}) claim: free of sorry/partial/unsafe/"
-      "native_decide/implemented_by/axiom")
+    p(
+        f"    Trusted semantics ({', '.join(TRUSTED_SEMANTICS_DIRS)}) claim: free of sorry/partial/unsafe/"
+        "native_decide/implemented_by/axiom"
+    )
     if src["core_clean"]:
         p("    VERIFIED: no findings under trusted semantics.")
     else:
@@ -649,7 +748,9 @@ def main() -> int:
         p(f"    {l4c.get('command')}  -> returncode {l4c.get('returncode')}")
         p("    " + str(l4c.get("detail")))
         if l4c["status"] == "FAILED":
-            for line in ((l4c.get("stdout") or "") + (l4c.get("stderr") or ""))[-1500:].splitlines():
+            for line in ((l4c.get("stdout") or "") + (l4c.get("stderr") or ""))[
+                -1500:
+            ].splitlines():
                 p("      " + line)
     p("")
     p("-" * 74)

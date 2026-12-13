@@ -24,6 +24,7 @@ Resolution order: `cvc5` binary, `z3` binary, then the `z3` Python module (the
 binary on some machines is a snap shim that cannot solve). The per-solver budget is
 `AUTOFORM_SMT_TIMEOUT` seconds (default 30); it also bounds the Python module.
 """
+
 import os
 import shutil
 import subprocess
@@ -68,8 +69,11 @@ def try_binary(name, path, problem, timeout=DEFAULT_TIMEOUT_S):
                 return line
         if out.returncode != 0:
             tail = (out.stderr or out.stdout).strip().splitlines()
-            return "error: %s exited %d%s" % (name, out.returncode,
-                                              (": " + tail[-1]) if tail else "")
+            return "error: %s exited %d%s" % (
+                name,
+                out.returncode,
+                (": " + tail[-1]) if tail else "",
+            )
         return None
     finally:
         os.unlink(fn)
@@ -87,7 +91,7 @@ def try_z3_module(problem, timeout=DEFAULT_TIMEOUT_S):
         s.set("timeout", int(timeout * 1000))
         s.from_string(problem)
         return str(s.check())
-    except Exception as e:                                     # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         return "error: z3 python module: %s" % e
 
 
@@ -95,7 +99,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     problem = open(argv[0]).read() if argv else sys.stdin.read()
     timeout = solver_timeout()
-    problems = []   # solvers that were tried and gave no verdict, with why
+    problems = []  # solvers that were tried and gave no verdict, with why
 
     for exe in ("cvc5", "z3"):
         path = shutil.which(exe)
