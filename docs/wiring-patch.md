@@ -1,8 +1,12 @@
 # Wiring patch: CharLiteralSpec, VariadicSpec, TestFixturePython
 
-Status: audit only. The diff in section (b) is NOT applied. Lean, lake and Joern are not
-installed where this was written, so nothing below was elaborated; every claim is from
-reading the files (file:line cited).
+Status: applied. The two `import` lines in section (b) are in `Autoform.lean` and
+`Autoform/CI.lean`. With a Lean 4.30.0-rc1 toolchain, `lake build Autoform.Specs.CharLiteralSpec
+Autoform.Specs.VariadicSpec` completes (warnings only) and `scripts/audit_all.py --strict
+--module Autoform.Specs.<M>` reports no extra axioms and a clean `leanchecker --fresh` replay
+for both. `Autoform.NLModel.TestFixturePython` is deliberately left unwired (test-only, see
+(a)); `scripts/check_wiring.py` still lists it. The text below is the audit as written before
+the change: its "NOT applied" and "nothing was elaborated" statements describe that moment.
 
 ## (a) Findings
 

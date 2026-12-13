@@ -31,9 +31,10 @@ python -m pip install '.[machine]'      # omit [machine] for source code only
 autoform doctor
 ```
 
-autoform is not on PyPI yet: install from a checkout as above. Once the first release is
-published, `pip install autoform-lean` will install the same package
-([releasing](docs/releasing.md)).
+autoform is not on PyPI yet: install from a checkout as above. `v0.0.1` is tagged and has
+a GitHub release, but the package has not been published, so `pip install autoform-lean`
+does not work yet. What stands between this tree and a cut is in
+[docs/release-readiness.md](docs/release-readiness.md) and [docs/releasing.md](docs/releasing.md).
 
 The distribution is `autoform-lean`; the command and import name are `autoform`. Pip
 installs the Python package with a bundled runtime (the Lean library, the Joern exporter,
@@ -71,6 +72,8 @@ Every subcommand, flag, artifact, environment variable and exit code:
 [**docs/cli.md**](docs/cli.md). Using it from Python, and reading the artifacts:
 [**docs/library.md**](docs/library.md).
 
+![One command, nine entry points](docs/diagrams/01-cli.svg)
+
 ## What a run produces
 
 `artifacts/pipeline/<Module>/` holds one JSON artifact per oracle, each a different kind
@@ -87,6 +90,10 @@ of evidence about the same model:
 
 A claim is about the recorded inputs it names unless its theorem is universally
 quantified; a scoped certificate can coexist with an assurance case that still has gaps.
+![What assure.py actually runs, and what blocks what](docs/diagrams/06-assure.svg)
+
+![Finishing: a green run needs every stage and a verified guarantee](docs/diagrams/07-finish.svg)
+
 Supply your own properties in `autoform.properties.json` and the run proves, gates and
 replays them too ([security properties](docs/security.md)).
 
@@ -99,6 +106,8 @@ source ──joern-parse──▶ CPG ──export_ast.sc──▶ neutral JSON 
                                                                                            │
              ledger.lean ──▶ ledger.json      synth_specs.py ──▶ SpecsGen/<M>.lean ──▶ mutate.py ──▶ audit_all.py ──▶ guarantee.json
 ```
+
+![Source → Lean model, and the oracle that checks it](docs/diagrams/02-front.svg)
 
 1. **Parse** — [Joern](https://github.com/joernio/joern) builds a code property graph. The frontend is pinned (`joern-version`); the neutral AST is a function of it.
 2. **Export** — `cartographer/export_ast.sc` lowers the CPG into one language-neutral AST. An embedded Python sidecar (`ast`, `symtable`) answers what a CPG gets wrong about Python: scopes, signatures, class bodies, imports, bare annotations. What cannot be modelled faithfully becomes `Stmt.hole "<label>"`.
@@ -118,6 +127,13 @@ commits' compiled functions differ and proves the divergence
 every module; [the trust model](docs/trust-model.md) says what is claimed and on what
 basis.
 
+The figures in this section and the next are part of a set of 24 diagrams in
+[docs/diagrams](docs/diagrams); the rest are [below](#diagrams).
+
+**Figure 8. Where trust sits**
+
+![Where trust sits](docs/diagrams/08-trust.svg)
+
 ## Scale
 
 Peak memory used to grow with the generated module (about 300 MB of resident memory per
@@ -129,13 +145,21 @@ records where the pipeline breaks next and in what order.
 
 ## Fidelity, measured
 
+![Conformance has three outcomes, and only one counts as evidence](docs/diagrams/04-conformance.svg)
+
+![Three coverage numbers, because one would mislead](docs/diagrams/05-ledger.svg)
+
+
 The reference corpus is `cachetools` v7.1.7, re-landed on the current exporter on
-2026-10-09. The figures below are read from the artifacts by `scripts/check_docs.py`,
-which fails the build when a document and an artifact disagree.
+2026-10-09. Where a row says so, its figure is read from a run artifact by
+`scripts/check_docs.py`, which fails when a document and an artifact disagree. Those
+artifacts (`conformance.json`, `ledger-<M>.json`) are gitignored build products, so on a
+fresh clone `check_docs.py` reports them missing until a pipeline run has produced them.
+Rows that no check binds are marked unbound.
 
 | link | oracle | status |
 |---|---|---|
-| semantics matches the real runtime | differential testing vs CPython / `cc` | `conformance.json`: **94 agree, 0 divergences, 133 INCONCLUSIVE** on 227 cases of `cachetools` v7.1.7 re-landed 2026-10-09 (the September artifact compared 245: it carried no class metadata and so could not refuse the test suite's own `TTLCache` subclasses; see `docs/integrity.md`). Coverage, not agreement, is the limit — re-measure with `scripts/differential.py ast-Cachetools.json <src> Cachetools --tests <tests>` |
+| semantics matches the real runtime | differential testing vs CPython / `cc` | `conformance.json`: **94 agree, 0 divergences, 133 INCONCLUSIVE** on 227 cases of `cachetools` v7.1.7 re-landed 2026-10-09 (the September artifact compared 245: it carried no class metadata and so could not refuse the test suite's own `TTLCache` subclasses; see `docs/integrity.md`). **This figure is unbound and not reproducible from the tree:** `conformance.json` is gitignored and no `check_docs.py` row binds the counts. Coverage, not agreement, is the limit; `docs/conformance-coverage.md` ranks the causes of inconclusive cases from the closest checked-in run, and `scripts/conformance_coverage.py` reports the shares and can gate on them. Re-measure with `scripts/differential.py ast-Cachetools.json <src> Cachetools --tests <tests>` |
 | the model translates the corpus | ledger | **204 of 209** functions hole-free, **150** in the verifiable core (`ledger-Cachetools.json`; `scripts/ledger.lean.tmpl`) |
 | specifications constrain behaviour | source-level mutation gate | **104 of 109 (95.4%)** theorem-mutant kills on `Autoform/Generated/Cachetools.lean` (60 mutants, 0 invalid, 0 inconclusive; seed 20260819; re-run 2026-10-11 after the batched Core change -- Java strings, boxed `dict()`, C `for (;;)`, `MutableMapping.popitem` -- with the same figure as the 2026-10-10 run). **This figure is unbound and not reproducible from the tree:** the run product it was read from was a scratch file that no longer exists, no `check_docs.py` row binds it, and the tracked `mutation-SpecsGenCachetools.json` is not that run -- it records `status: BASELINE_FAILED` (the module under test did not build before any mutation was applied, so it carries no verdict at all). Re-measure with `scripts/mutate.py Autoform/Generated/Cachetools.lean Autoform.Generated.Cachetools --spec-file Autoform/Specs/CachetoolsSpec.lean --spec-module Autoform.Specs.CachetoolsSpec` before quoting it. The unlink theorems `TTLLink_unlink_mrefines` and `TTLLink_unlink_ring` are stated on `applyFunc` of the generated function and score 14 of 14 each, as does the pin `TTLLink_unlink_body`; before that restatement they scored 0 of 14 because they reached the body only through the pin. The 5 surviving mutants (docstring deletions, one equivalent return) and 2 untested theorems are analysed in `Autoform/Specs/CachetoolsSpec.lean` §4 (that section still quotes the earlier run); **24/27** on `Autoform/Lang/Imp/*` with per-theorem attribution (`mutation-Imp.json`) |
 | proofs depend on no unsound axiom | axiom sweep over every declaration | clean — `propext`, `Quot.sound`, `Classical.choice` only (`scripts/audit_all.py --strict`) |
@@ -267,6 +291,151 @@ python3 scripts/lang_matrix.py ast-Cachetools.json     # holes by cause, per cor
 On 2026-10-09 that is 5 holes across 5 of 209 functions; on 2026-09-21 it was 3 across
 2, down from 134 across 111 at the start of the pass that closed them.
 
+## Diagrams
+
+Drawn from the code, one per subsystem. Each is a standalone SVG in [`docs/diagrams`](docs/diagrams) and legible on a light or dark page. Figures 1, 2, 4, 5, 6, 7 and 8 appear above; the rest are here.
+
+<details>
+<summary>The other 17 figures</summary>
+
+### 3. The program becomes data; gaps become named holes
+
+![The program becomes data; gaps become named holes](docs/diagrams/03-data.svg)
+
+The translator never guesses. Anything it cannot model becomes `Stmt.hole "<label>"`, the ledger counts holes by cause, and that count is the coverage metric. Theorems are checked by the Lean kernel, then swept for added axioms.
+
+<sub>Code: README intro; `Autoform/Lang/Core/Semantics.lean`; `Autoform/Ledger.lean`</sub>
+
+### 9. The formalize harness: propose, verify, repair, reverify
+
+![The formalize harness: propose, verify, repair, reverify](docs/diagrams/09-harness.svg)
+
+Used by `autoform formalize`. Judges choose what to try and how to read a witness; the verifier alone assigns a status.
+
+<sub>Code: `src/autoform/harness/pipeline.py` (docstring, `HELD`, `MODEL_STATUSES`)</sub>
+
+### 10. autoformalize: code → English → Lean → kernel
+
+![autoformalize: code → English → Lean → kernel](docs/diagrams/10-nl.svg)
+
+Every stage reads and writes JSON in one run directory. A failing stage is recorded and later stages run on whatever exists; a stage with missing inputs is `blocked`, and the report is always written.
+
+<sub>Code: `src/autoform/nl/pipeline.py` docstring; `nl/schema.py`</sub>
+
+### 11. The mutation gate: break the model, see who notices
+
+![The mutation gate: break the model, see who notices](docs/diagrams/11-mutate.svg)
+
+A theorem that notices no mutant of its subject is VACUOUS. With a subject map the score counts only mutants of that theorem’s own declarations (on-subject); without it, all mutants count.
+
+<sub>Code: `scripts/mutate.py` L189-440 (operators), L1053 (baseline), L1156-1215 (classify), L1259-1295 (score)</sub>
+
+### 12. Spec synthesis: from observations to kernel-checked theorems
+
+![Spec synthesis: from observations to kernel-checked theorems](docs/diagrams/12-synth.svg)
+
+Candidates that cannot be proved are not dropped silently: they become `OpenObligation` records named `stmt_<id>`, and candidates that blow the budget are excluded by name in `budgetExcluded`.
+
+<sub>Code: `scripts/synth_specs.py` `main()` L2099-2665; `gen_candidates` L747; `refute` L964; `budget_probe` L1769; `compile_repair` L1980</sub>
+
+### 13. audit_all --strict: what can fail a proof
+
+![audit_all --strict: what can fail a proof](docs/diagrams/13-audit.svg)
+
+Freshness is a content-hash snapshot (`proof_artifacts.py`), not a timestamp comparison. The agent that read the code found that the `--strict` help text says demonstration `sorry` findings fail, but no code path does that.
+
+<sub>Code: `scripts/audit_all.py` L231-243, L339-396, L114, L441, L559-591</sub>
+
+### 14. guarantee.json: every check must pass or there are no claims
+
+![guarantee.json: every check must pass or there are no claims](docs/diagrams/14-guarantee.svg)
+
+Claims are emitted only when the failure list is empty. A claim names its theorem, subject and recorded case count, and the file carries a map of artifact digests (`evidence_sha256`); `sacm.py` does not read `guarantee.json`.
+
+<sub>Code: `scripts/guarantee.py` `emit()` L49-215 (checks L55-153, claims L165-171)</sub>
+
+### 15. The assurance case: five goals under one claim
+
+![The assurance case: five goals under one claim](docs/diagrams/15-sacm.svg)
+
+`sacm.py` writes `sacm-<M>.json` (an in-toto envelope with sha256 subjects) and exits 0 only if G1 is SUPPORTED. Dashed boxes are sub-goals; defeaters D1, D2, D3 and D3.1 attach to G2 and G3.
+
+<sub>Code: `scripts/sacm.py` `build_case` L274; goals L318-995; `weakest()` L108; `coverage_cap` L88</sub>
+
+### 16. Exporter: Joern graph → neutral AST → Lean term
+
+![Exporter: Joern graph → neutral AST → Lean term](docs/diagrams/16-export.svg)
+
+Lowering of generators and Python truth contexts happens in the renderer, not the exporter. The exporter’s own job is the AST plus whatever the Python sidecar knows about scopes, signatures, try blocks and exceptions.
+
+<sub>Code: `cartographer/run.sh`, `export_ast.sc` L26-29, `compiler/SourceCompiler.scala` L15051 (run), L1264 (sidecar), `render_lean.py` L645-648</sub>
+
+### 17. The Core language, as the Lean kernel sees it
+
+![The Core language, as the Lean kernel sees it](docs/diagrams/17-core.svg)
+
+Constructor counts and names are read from the inductive types. A call frame is an association list; heap objects carry a class, fields, captured variables, an optional payload and a version.
+
+<sub>Code: `Autoform/Lang/Core/Syntax.lean` L54, L212, L359, L426, L452, L632, L790, L828; `Semantics.lean` L89, L2550, L3449, L3569; `Numeric.lean` L194</sub>
+
+### 18. regress and pr: two ways to ask “did this change matter?”
+
+![regress and pr: two ways to ask “did this change matter?”](docs/diagrams/18-regress.svg)
+
+`regress` runs the whole pipeline at both refs and diffs the reports. `pr` only analyses functions that changed, and reports the highest level of evidence reached for each; behaviour is tracked separately (changed, unchanged-on-inputs, not-compared).
+
+<sub>Code: `src/autoform/cli.py` L877-980; `scripts/regression.py` L161-317; `scripts/pr_mode.py` L158 (levels), L415, L1017, L2322, L2616</sub>
+
+### 19. Machine code: binary → p-code → Lean, and diverging inputs proved in the kernel
+
+![Machine code: binary → p-code → Lean, and diverging inputs proved in the kernel](docs/diagrams/19-machine.svg)
+
+The Lean side of the machine path lives in `Autoform/Lang/PCode`; values are naturals reduced modulo 2^8·size, and each concrete assertion is a `theorem checked_i … := by rfl`.
+
+<sub>Code: `scripts/formalize_machine.py` L49-424; `binary_loader.py` L40-204; `machine_regress.py` L96-664; `Autoform/Lang/PCode/Semantics.lean`</sub>
+
+### 20. Workspace, caches and the eight stages of autoform.sh
+
+![Workspace, caches and the eight stages of autoform.sh](docs/diagrams/20-workspace.svg)
+
+An existing workspace is accepted only if its manifest matches and every packaged file still has its recorded hash. The agent that read the code did not verify that the CLI workspace and the cache’s `.autoform-work` resolve to the same directory when run from an `init`’d workspace.
+
+<sub>Code: `src/autoform/cli.py` L33-152, L1266-1286; `scripts/work_cache.py`; `oracle_cache.py` L310; `autoform.sh` L188-301</sub>
+
+### 21. Guard rails added around the codebase
+
+![Guard rails added around the codebase](docs/diagrams/21-guards.svg)
+
+All but the provenance row are new in this PR; highlighted rows are the ones that run automatically. On the real tree `check_wiring.py` still exits 1 for one module, `Autoform.NLModel.TestFixturePython`, which is test-only by design. `CharLiteralSpec` and `VariadicSpec` are now imported by `Autoform.lean` and `Autoform/CI.lean`, so they are built and audited.
+
+<sub>Code: `scripts/check_wiring.py`; `check_cli_docs.py`; `conformance_coverage.py`; `tcb_size.py`; `docs/trusted-base.md`</sub>
+
+### 22. Sandbox coverage: what is confined now
+
+![Sandbox coverage: what is confined now](docs/diagrams/22-sandbox.svg)
+
+Only macOS seatbelt was exercised. bwrap and unshare paths were checked by reading `sandbox.py`, and the wasm compile steps never ran because no wasm-capable clang is installed. `RLIMIT_AS` is not reliably enforced on macOS, and a low `RLIMIT_NPROC` counts all of the user’s processes.
+
+<sub>Code: `scripts/sandbox.py` `limits()`, `_limit_prefix()`; `native_c.py` `_compile_run()`; `wasm_backend.py` `WasmCaller.run`</sub>
+
+### 23. guarantee.json and the assurance case now check each other
+
+![guarantee.json and the assurance case now check each other](docs/diagrams/23-crosscheck.svg)
+
+Before this, `sacm.py` never read `guarantee.json`, so the two could disagree silently. Tests use synthetic files; no real Lean-produced `guarantee.json` was run through it.
+
+<sub>Code: `scripts/sacm.py` `guarantee_disagreement()`; `tests/test_guarantee_sacm_consistency.py`</sub>
+
+### 24. The tidy workflow, and what it refuses to touch
+
+![The tidy workflow, and what it refuses to touch](docs/diagrams/24-tidy.svg)
+
+Applied once to this tree it rewrote 172 Python files under `src/` and `tests/`; 8 files stay unformatted because formatting them would change the syntax tree. The workflow itself has not yet run on GitHub.
+
+<sub>Code: `scripts/tidy.py`; `.github/workflows/tidy.yml`; `tests/test_tidy.py`</sub>
+
+</details>
+
 ## Documentation
 
 [docs/README.md](docs/README.md) is the index. Start with
@@ -275,7 +444,11 @@ On 2026-10-09 that is 5 holes across 5 of 209 functions; on 2026-09-21 it was 3 
 checkout entry points (`./autoform.sh`, `./assure.sh`, `scripts/reland_corpus.sh`) and
 troubleshooting; [integrity.md](docs/integrity.md) explains the checks that keep the
 program measured equal to the program intended, each named after the incident that
-motivated it. [CONTRIBUTING.md](CONTRIBUTING.md) has the working rules.
+motivated it. [tools.md](docs/tools.md) indexes the helper scripts, including the manual
+ones; [trusted-base.md](docs/trusted-base.md) names what the results rest on and what
+checks each part. `scripts/check_wiring.py` fails CI when a Lean module or script is
+referenced by nothing, and `scripts/tidy.py` (with the Tidy workflow) applies
+behaviour-preserving cleanup. [CONTRIBUTING.md](CONTRIBUTING.md) has the working rules.
 
 ## Dependencies
 
