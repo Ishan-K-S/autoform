@@ -1,18 +1,22 @@
 # The Core language
 
-`Autoform.Core` is the deep-embedded universal imperative language that every translated
-codebase is mapped onto. Coverage, conformance, refinement and the trust ledger are all
-statements about terms of these types and about the interpreter that runs them.
+`Autoform.Core` is the deep-embedded universal imperative language every translated codebase is mapped onto. Coverage, conformance, refinement and the trust ledger are all statements about terms of these types and the interpreter that runs them. Core matches **Joern's CPG node vocabulary**, not any one language's grammar, so one semantics covers C, C++, Java, Kotlin, Go, JavaScript, TypeScript and Python (the extension table `DIALECT` in `cartographer/render_lean.py` is the list): the front ends have already normalized to a common vocabulary, so Core only has to be faithful to *that*.
 
-Source of truth: `Autoform/Lang/Core/Syntax.lean` and `Autoform/Lang/Core/Semantics.lean`.
-Where this document and the source disagree, the source is right and this document is a
-bug. Nothing here restates a number; the shapes are stable, the counts are not.
+Source of truth: `Autoform/Lang/Core/Syntax.lean` and `Autoform/Lang/Core/Semantics.lean`. Where this document and the source disagree, the source is right and this document is a bug. Nothing here restates a number; the shapes are stable, the counts are not.
 
-Core is shaped to match **Joern's CPG node vocabulary**, not any one language's grammar.
-That is why one semantics can cover C, C++, Java, Kotlin, Go, JavaScript, TypeScript and
-Python (the extension table `DIALECT` in `cartographer/render_lean.py` is the list): the
-front ends have already normalized to a common vocabulary, so Core only has to be faithful
-to *that*.
+```mermaid
+flowchart LR
+  SRC["source<br/>C/Java/Go/JS/Py"] --> CPG["Joern CPG"]
+  CPG --> EX["exporter<br/>export_ast.sc"]
+  EX --> AST["Core AST<br/>Expr / Stmt / Func"]
+  AST --> INT["fuel-indexed interpreter<br/>Semantics.lean"]
+  DI["Dialect<br/>(§6)"] --> INT
+  INT --> OUT["EResult / Ctl<br/>val, exn, hole, outOfFuel (§5)"]
+  EX -.-> HL["static holes (§8)"]
+  INT -.-> RH["runtime holes (§8)"]
+```
+
+Sections: §1 values, §2 memory, §3 expressions, §4 statements, §5 outcomes, §6 dialects, §7 numeric outcomes, §8 hole taxonomy.
 
 ---
 
@@ -45,42 +49,24 @@ Three derived functions:
 * `Val.unbuiltin` — strips one layer of builtin-base wrapping. Non-recursive, so the
   functions that use it stay plain matchers that reduce by `rfl`.
 
-Python conditions, negation, Boolean operators, and truth conversion of comparison
-results use `evalTruthWith`. It reads native container payloads and runs declared
-`__bool__`/`__len__` methods through the ordinary fuel-bounded interpreter, carrying
-heap changes and exceptions into the continuation. `any`/`all` use the same private
-truth protocol. Unknown object protocols remain `truth:unresolved-protocol`; a length
-requiring an unrepresented `__index__` protocol is `length:index-protocol`, and a
-length above the portable signed 32-bit bound is `truth:length-platform`.
+**Python truth.** Conditions, negation, Boolean operators, and truth conversion of comparison results use `evalTruthWith`. It reads native container payloads and runs declared `__bool__`/`__len__` methods through the ordinary fuel-bounded interpreter, carrying heap changes and exceptions into the continuation. `any`/`all` use the same private truth protocol.
 
-The Python renderer distinguishes a branch's truth test from a materialized Boolean
-expression. It preserves a previously computed answer within one short-circuit
-expression, including across lifted statement preludes and suspended frames. An
-independent later test runs the protocol again. Auxiliary truth helpers are excluded
-from the source-function population, and source operations remain in `analysisBody`.
-Compiler-created temporary expressions can carry `pythonTruthCache`, an expression
-that reads an internal state: `0` is untested, `1` is false, and `2` is true. The
-exporter assigns it on every selected branch; generator lowering moves its binding
-into the frame alongside other locals. The renderer consumes it only within the
-original Boolean expression. Source-level variable reads do not inherit the cache.
-The pure-expression refinement fragment excludes operations that may invoke a truth
-method; branch and loop rules carry the truth test's resulting heap explicitly.
+| gap label | when |
+|---|---|
+| `truth:unresolved-protocol` | unknown object protocols |
+| `length:index-protocol` | a length requiring an unrepresented `__index__` protocol |
+| `truth:length-platform` | a length above the portable signed 32-bit bound |
 
-`Val.beq` is hand-written structural equality (the nested `List`/`Prod` occurrences block
-`deriving DecidableEq`). Closures and class closures compare by *name only*, ignoring
-captured environments.
+**Truth cache (renderer).** The Python renderer distinguishes a branch's truth test from a materialized Boolean expression.
 
-A `bobj` compares by its **contents, ignoring the class**, and compares equal to the plain
-builtin: CPython's `tuple.__eq__` does the same, and `A((0,)) == B((0,))` is `True` there
-for two distinct subclasses of `tuple`. That is sound only because `Expr.alloc` *refuses*
-to build a `bobj` for a class that defines its own `__eq__` (or its own `__init__`),
-emitting `alloc:builtin-base:<cls>:own-__eq__` instead — `Val.beq` has no dunder dispatch,
-so honouring such a class would mean silently ignoring the override.
+- It preserves a previously computed answer within one short-circuit expression, including across lifted statement preludes and suspended frames; an independent later test runs the protocol again.
+- Auxiliary truth helpers are excluded from the source-function population; source operations remain in `analysisBody`.
+- Compiler-created temporaries can carry `pythonTruthCache`, an expression reading an internal state: `0` untested, `1` false, `2` true. The exporter assigns it on every selected branch; generator lowering moves its binding into the frame alongside other locals. The renderer consumes it only within the original Boolean expression; source-level variable reads do not inherit it.
+- The pure-expression refinement fragment excludes operations that may invoke a truth method; branch and loop rules carry the truth test's resulting heap explicitly.
 
-`Autoform/Lang/Core/Float.lean` is wired into `Val` and Core operations. This does
-not establish complete source-language floating-point coverage: unsupported literal
-forms, conversions and runtime value encodings can still produce holes or skips.
-See [typed numerics](typed-numerics.md) for the tested source behavior.
+**Equality.** `Val.beq` is hand-written structural equality (the nested `List`/`Prod` occurrences block `deriving DecidableEq`). Closures and class closures compare by *name only*, ignoring captured environments. A `bobj` compares by its **contents, ignoring the class**, and equals the plain builtin: CPython's `tuple.__eq__` does the same, and `A((0,)) == B((0,))` is `True` there for two distinct subclasses of `tuple`. That is sound only because `Expr.alloc` *refuses* to build a `bobj` for a class that defines its own `__eq__` (or its own `__init__`), emitting `alloc:builtin-base:<cls>:own-__eq__` instead — `Val.beq` has no dunder dispatch, so honouring such a class would silently ignore the override.
+
+`Autoform/Lang/Core/Float.lean` is wired into `Val` and Core operations. This does not establish complete source-language floating-point coverage: unsupported literal forms, conversions and runtime value encodings can still produce holes or skips. See [typed numerics](typed-numerics.md) for the tested source behavior.
 
 ## 2. The memory model: `Heap`, `Obj`, `Env`, `Ctx`
 
@@ -92,36 +78,27 @@ abbrev Env  := List (String × Val)      -- local variables; `set` conses, shado
 structure Ctx where dialect : Dialect; table : FuncTable; globals : Ref
 ```
 
-* **Objects are the only mutable things.** Everything else is a value. Field writes go
-  through `Heap.setField`, which conses a new binding onto the object's field list.
-* **Reads of absent things are `unit`** at the heap level: `Env.get` on an unbound name,
-  `Heap.getField` on an absent field, `Heap.get` on a dangling ref. `Expr.field` layers
-  the language rule on top: under `.python` an attribute that is found nowhere raises
-  `AttributeError` when recovered class metadata makes the hierarchy complete, and is the
-  named gap `field:<attr>:unresolved-inheritance` on a legacy model that has no
-  hierarchy to search (Language Reference §3.2.11/§3.3.2, `docs/languages.md` §16.A);
-  under `.javascript` it is `undefined` = `unit` (ECMA-262 OrdinaryGet). The differential oracle
-  is what settled the Python answer (private name mangling was the first bug it found
-  here, a missing attribute answering `unit` the latest).
-* **Field lookup order** (`Expr.field`) is the object's own fields, then the bindings its
-  class captured, then a `@property` getter, then a class attribute; after that,
-  `AttributeError` under `.python` with class metadata, a named gap under `.python`
-  without it, and `unit` elsewhere. A stored class attribute holding a Python function
-  (a decorated method's value) is a non-data descriptor: read through an instance it is a
-  bound method (`<bound-method>.<function>`, the receiver passed first), read through the
-  class it is the plain function, and a value that may define `__get__`/`__set__`/
-  `__delete__` is `class-attribute:<attr>:descriptor-object` for reads and writes.
-* **Globals live on the heap, not in `Env`.** Module-level bindings must be mutable and
-  must outlive any single call, so they occupy a distinguished object (`cls = "<globals>"`)
-  at `Ctx.globals`. `runMain` allocates it first, so it is ref 0, and any harness building
-  its own heap must allocate fresh objects from `heap.length` onward.
-* **The heap is threaded explicitly** through `evalExpr`/`execStmt` rather than hidden in a
-  monad. That cost keeps the fuel recursion visibly structural, so Lean accepts the
-  interpreter as total without `partial`.
-* **`Ctx.resolve` falls back from exact name to *unique* suffix match**, because Joern emits
-  fully-qualified names (`pkg/mod.py:<module>.Cls.meth`) while call sites carry short ones.
-  This is a heuristic, written so that an *ambiguous* match resolves to a hole rather than
-  to a guess. `Ctx.resolveMethod` prefers `Cls.meth` and falls back to any `.meth`.
+* **Objects are the only mutable things.** Everything else is a value. Field writes go through `Heap.setField`, which conses a new binding onto the object's field list.
+* **Reads of absent things are `unit`** at the heap level: `Env.get` on an unbound name, `Heap.getField` on an absent field, `Heap.get` on a dangling ref. `Expr.field` layers the language rule on top:
+  - `.python`: an attribute found nowhere raises `AttributeError` when recovered class metadata makes the hierarchy complete; on a legacy model with no hierarchy to search it is the named gap `field:<attr>:unresolved-inheritance` (Language Reference §3.2.11/§3.3.2, `docs/languages.md` §16.A).
+  - `.javascript`: `undefined` = `unit` (ECMA-262 OrdinaryGet).
+  - The differential oracle settled the Python answer (private name mangling was the first bug it found here, a missing attribute answering `unit` the latest).
+* **Field lookup order** (`Expr.field`), shown below. A stored class attribute holding a Python function (a decorated method's value) is a non-data descriptor: read through an instance it is a bound method (`<bound-method>.<function>`, the receiver passed first), read through the class it is the plain function, and a value that may define `__get__`/`__set__`/`__delete__` is `class-attribute:<attr>:descriptor-object` for reads and writes.
+* **Globals live on the heap, not in `Env`.** Module-level bindings must be mutable and outlive any single call, so they occupy a distinguished object (`cls = "<globals>"`) at `Ctx.globals`. `runMain` allocates it first, so it is ref 0, and any harness building its own heap must allocate fresh objects from `heap.length` onward.
+* **The heap is threaded explicitly** through `evalExpr`/`execStmt` rather than hidden in a monad. That cost keeps the fuel recursion visibly structural, so Lean accepts the interpreter as total without `partial`.
+* **`Ctx.resolve` falls back from exact name to *unique* suffix match**, because Joern emits fully-qualified names (`pkg/mod.py:<module>.Cls.meth`) while call sites carry short ones. A heuristic, written so an *ambiguous* match resolves to a hole rather than a guess. `Ctx.resolveMethod` prefers `Cls.meth` and falls back to any `.meth`.
+
+```mermaid
+flowchart LR
+  F["Expr.field e.f"] --> O["object's own fields"]
+  O --> C["bindings its class captured"]
+  C --> P["@property getter"]
+  P --> A["class attribute"]
+  A --> N{"not found"}
+  N -->|".python + class metadata"| AE["AttributeError"]
+  N -->|".python, no metadata"| G["named gap<br/>field:attr:unresolved-inheritance"]
+  N -->|"elsewhere"| U["unit"]
+```
 
 ## 3. Expressions (`Expr`)
 
@@ -200,8 +177,15 @@ inductive EResult | val : Val → EResult | exn : Val → EResult
 `Ctl`, the statement-level outcome, adds `normal`, `ret`, `brk`, `cont` for control flow
 and carries the same `exn` / `hole` / `outOfFuel`.
 
-The two extra outcomes are both statements about ignorance, and they mean different
-things:
+```mermaid
+flowchart TD
+  R["evaluation"] --> V["val v: behaviour"]
+  R --> X["exn v: behaviour is an exception<br/>(specifiable)"]
+  R --> H["hole l: not translated / not modelled<br/>(any behaviour; no theorem quantifies)"]
+  R --> O["outOfFuel: did not run long enough<br/>(says nothing about termination)"]
+```
+
+The two extra outcomes are both statements about ignorance, and they mean different things:
 
 * `val v` — the program has this behaviour.
 * `exn v` — the program has this behaviour, and the behaviour is an exception. Raising is
@@ -212,17 +196,9 @@ things:
 * `outOfFuel` — *evaluation did not run long enough*. Says nothing about whether the
   program terminates.
 
-Collapsing `hole` into an exception would make untranslated code look like specified
-behaviour. Collapsing `outOfFuel` into a value would let a specification be satisfied by a
-computation that never finished. They are therefore constructors rather than error
-strings, and `Autoform/Refine.lean`'s `Outcome` type has **neither** — a refinement
-statement is unsatisfiable by a function that holes or diverges (`refines_not_hole`,
-`refines_terminates`).
+Collapsing `hole` into an exception would make untranslated code look like specified behaviour; collapsing `outOfFuel` into a value would let a specification be satisfied by a computation that never finished. They are therefore constructors rather than error strings, and `Autoform/Refine.lean`'s `Outcome` type has **neither** — a refinement statement is unsatisfiable by a function that holes or diverges (`refines_not_hole`, `refines_terminates`).
 
-The interpreter is **fuel-indexed and structurally recursive on the fuel**, so Lean accepts
-it as total: no `partial`, no `unsafe`, no `sorry`. Fuel decrements at every recursive
-step, so fuel is a bound on *evaluation depth*, not on execution steps; refinement
-theorems therefore quantify `∀ fuel ≥ N` rather than picking one.
+The interpreter is **fuel-indexed and structurally recursive on the fuel**, so Lean accepts it as total: no `partial`, no `unsafe`, no `sorry`. Fuel decrements at every recursive step, so it bounds *evaluation depth*, not execution steps; refinement theorems quantify `∀ fuel ≥ N` rather than picking one.
 
 ## 6. Dialects
 
@@ -230,13 +206,16 @@ theorems therefore quantify `∀ fuel ≥ N` rather than picking one.
 inductive Dialect | python | cLike | javascript | java | go
 ```
 
-Every program carries the dialect the transpiler inferred (`render_lean.py` infers it from
-the file extension: `.py` → `.python`; `.c`/`.h`/`.cpp`/`.cc`/`.cxx`/`.hh`/`.hpp` →
-`.cLike`; `.java` and `.kt` → `.java`, Kotlin sharing Java's integer model; `.go` → `.go`;
-`.js`/`.ts`/`.tsx`/`.jsx`/`.mjs`/`.cjs` → `.javascript`). An unrecognized extension, or a
-mix of dialects in one program, is a refusal rather than a default — `DIALECT` and
-`infer_dialect` in `cartographer/render_lean.py`. Arithmetic and string semantics are
-parameterized by it.
+Every program carries the dialect the transpiler inferred from the file extension (`render_lean.py`). An unrecognized extension, or a mix of dialects in one program, is a refusal rather than a default — `DIALECT` and `infer_dialect` in `cartographer/render_lean.py`. Arithmetic and string semantics are parameterized by it.
+
+```mermaid
+flowchart LR
+  E1[".py"] --> PY[".python"]
+  E2[".c .h .cpp .cc .cxx .hh .hpp"] --> CL[".cLike"]
+  E3[".java .kt<br/>(Kotlin shares Java's integer model)"] --> JA[".java"]
+  E4[".go"] --> GO[".go"]
+  E5[".js .ts .tsx .jsx .mjs .cjs"] --> JS[".javascript"]
+```
 
 This was not designed in. The differential harness's first run reported:
 
@@ -244,30 +223,18 @@ This was not designed in. The differential harness's first run reported:
 DIVERGENCE fmod(6, -9): cpython=-3 lean=6
 ```
 
-Python floors integer division and modulo; C and Java truncate toward zero. The semantics
-had picked one, which made it right for one language and wrong for every other. Patching
-the operator is not sufficient: a universal core language must be parameterized by the
-dialects it unifies, and the transpiler must record which one produced each program —
-otherwise the proofs are about the wrong `eval`, and no amount of proving would surface
-it.
+Python floors integer division and modulo; C and Java truncate toward zero. The semantics had picked one, right for one language and wrong for every other. Patching the operator is not sufficient: a universal core language must be parameterized by the dialects it unifies, and the transpiler must record which one produced each program — otherwise the proofs are about the wrong `eval`, and no amount of proving would surface it.
 
-The general rule: every place Core merges constructs that *look* alike across languages —
-string mutability, integer width and overflow, evaluation order, name resolution,
-equality — is a latent dialect parameter. Assume there are more, and let the oracles find
-them.
+General rule: every place Core merges constructs that *look* alike across languages — string mutability, integer width and overflow, evaluation order, name resolution, equality — is a latent dialect parameter. Assume there are more, and let the oracles find them.
 
 The dialect currently controls:
 
-* `Dialect.idiv`/`imod` — floored vs truncated division and remainder.
-* `Dialect.toNumConfig` — the `NumConfig` from `Numeric.lean`: Python gets unbounded
-  integers, `.cLike` gets 32-bit two's complement. (Which C policy is selected —
-  `c32` surfacing undefined behaviour, or `c32Wrapv` matching what `cc` actually does — is
-  a recorded choice, not a default: see §8 and `Numeric.lean`.)
-* String operators: under `.python`, `+` concatenates and `<`/`>`/`==` compare contents;
-  under `.cLike`, a `char*` is an address, so all three are holes rather than the Python
-  answer applied to a C program.
-* `Stdlib` — Python only. Under `.cLike` every builtin and method returns `none`, because
-  answering a C program with Python's builtins is the original modulo bug again.
+| item | behaviour |
+|---|---|
+| `Dialect.idiv`/`imod` | floored vs truncated division and remainder |
+| `Dialect.toNumConfig` | the `NumConfig` from `Numeric.lean`: Python gets unbounded integers, `.cLike` gets 32-bit two's complement. Which C policy is selected — `c32` surfacing undefined behaviour, or `c32Wrapv` matching what `cc` actually does — is a recorded choice, not a default: see §8 and `Numeric.lean` |
+| string operators | `.python`: `+` concatenates and `<`/`>`/`==` compare contents. `.cLike`: a `char*` is an address, so all three are holes rather than the Python answer applied to a C program |
+| `Stdlib` | Python only. Under `.cLike` every builtin and method returns `none`, because answering a C program with Python's builtins is the original modulo bug again |
 
 ## 7. Numeric outcomes
 
@@ -280,25 +247,21 @@ The dialect currently controls:
 | `trap r` | The language *defines* this as a runtime fault (Go's `INT_MIN / -1`) → an exception. |
 | `ub r` | The language does not define this at all → **`Expr.hole "ub:<reason>"`**. |
 
-C's signed overflow, `INT_MIN / -1` and shifts past the width have no correct answer; the
-program's meaning depends on the compiler. Returning a number there would be the same
-class of error as the original modulo bug, and harder to detect. Mapping `ub` to a hole
-keeps undefined behaviour out of proofs entirely: a program that relies on UB cannot be
-shown to do anything at that point.
+C's signed overflow, `INT_MIN / -1` and shifts past the width have no correct answer; the meaning depends on the compiler. Returning a number would be the same class of error as the original modulo bug, and harder to detect. Mapping `ub` to a hole keeps undefined behaviour out of proofs: a program that relies on UB cannot be shown to do anything at that point.
 
 ## 8. The hole taxonomy
 
-A hole is an untranslatable or unmodellable construct, labelled with what defeated the
-translation. Labels come from two places:
+A hole is an untranslatable or unmodellable construct, labelled with what defeated the translation. Labels come from two places:
 
-* **Static holes** are emitted by `cartographer/export_ast.sc`. They are visible in
-  `ast-<Module>.json` and are what the ledger's holes-by-cause table counts. The
-  `generator:*` and `genexpr:*` labels differ in origin only: `cartographer/generator_lowering.py`,
-  the lowering pass that compiles `yield` to suspended frames, places them, and they are
-  counted like every other static hole.
-* **Runtime holes** are produced by the interpreter and are *invisible to static analysis*.
-  A statically hole-free function can still hole on some input; that is the "dynamic-hole
-  risk" figure, and it is the execution oracle's business, not the type system's.
+```mermaid
+flowchart LR
+  ST["static holes<br/>export_ast.sc + generator_lowering.py"] --> AST["ast-Module.json"]
+  AST --> LG["ledger holes-by-cause"]
+  RT["runtime holes<br/>interpreter"] --> OR["execution oracle<br/>(invisible to static analysis)"]
+```
+
+* **Static holes** are emitted by `cartographer/export_ast.sc`, visible in `ast-<Module>.json`, and counted by the ledger's holes-by-cause table. The `generator:*` and `genexpr:*` labels differ in origin only: `cartographer/generator_lowering.py`, the pass that compiles `yield` to suspended frames, places them, and they are counted like every other static hole.
+* **Runtime holes** are produced by the interpreter and are *invisible to static analysis*. A statically hole-free function can still hole on some input; that is the "dynamic-hole risk" figure, and it is the execution oracle's business, not the type system's.
 
 The current static distribution is not a number in this document. Run:
 
@@ -326,8 +289,8 @@ or read `holesByLabel` in `ledger-<Module>.json`, which the pipeline regenerates
 | `effect:kernel-sync:<operation>` | Lock, RCU, interrupt or preemption operation whose effects are not modeled. Argument evaluation and flag writes must not silently disappear. | Explicit unsupported effect. |
 | ~~`op:starredUnpack`~~ | `*args` / `**kwargs` splicing. **Closed** (STRATEGY.md §35): `Expr.starred` / `Expr.kwargE` / `Expr.dstarred` and `Func.vararg` / `Func.kwarg` express it. The label no longer occurs. | Implemented. What remains is narrower and separately named: `op:starred-outside-call`, `call:<f>:keyword-to-builtin`. |
 | `op:<name>` | An unmapped `<operator>.*` call. The generic `op:` bucket is where new operator work shows up. (`floorDiv` used to live here and is now mapped to `/`, because the dialect already makes `/` floor under `.python` — check `export_ast.sc`'s operator table before assuming an operator is missing.) | Not yet implemented (per operator). |
-| `op:addressOf:<shape>:<kind>` | C `&x` that the `<operator>.addressOf` case of `cartographer/compiler/SourceCompiler.scala` could lower neither to an identity (`&aggregate`, `&function`, a boxed local) nor to `Expr.irefIndex`/`irefField` (`&a[i]`, `&s.f`, `&p->f` and their chained forms) nor to `Expr.strFrom` (`&z[i]` on a tracked byte cursor). `<shape>` is the operand (`addrShape`): `local`, `field`, `element`, `call`, else the CPG node label. `<kind>` classifies its static type (`addrKind`): `pointer`, `object`, `scalar`, `opaque-type` (a type name with no evidence behind it) or `unknown-type` (Joern recovered no type at all). One refinement replaces `unknown-type` when it applies: `pointer`, when the same name is read through `->` elsewhere in the method. An `&x` that is the direct argument of a call to a function outside the program (`scanf("%d", &n)`) still reads `unknown-type` although `STRATEGY.md` §41 shows it is a corpus-boundary gap, not a type-inference one; the exporter has the predicate (`addressOfFeedsExternalCall`) but does not yet use it, because any change to the exporter's source invalidates the provenance of every tracked AST until each is re-exported (`scripts/check_provenance.py`), so the relabelling waits for the next full re-export (see "Open items" in `STRATEGY.md`). Older ASTs carry the historical bare `op:addressOf` at the same sites. | Mixed: `scalar`/`opaque-type`/`unknown-type` are type-recovery or location-model work (`docs/languages.md`); the external-call case is the effect boundary the assurance case declares. |
-| `op:delete-index`, `op:delete-slice`, `op:delete-field`, `op:delete-slice-shape`, `op:delete-shape` | `del d[k]`, slice deletion, attribute deletion. | Under Python, `del xs[i]` / `del d[k]` is `Stmt.delIndex` and `del xs[lo:hi:st]` is `Stmt.delSlice` (the `<operator>.delete` case of `cartographer/compiler/SourceCompiler.scala`, Python only because only Python boxes). What still holes: `op:delete-index` and `op:delete-slice` under every other dialect, where a container is a value with no identity to delete from; `op:delete-slice-shape` for a slice with other than three bounds; `op:delete-field` (`del o.f`, which Core's `del` cannot express) and `op:delete-shape` under all dialects. |
+| `op:addressOf:<shape>:<kind>` | C `&x` that the `<operator>.addressOf` case of `cartographer/compiler/SourceCompiler.scala` could lower to none of: an identity (`&aggregate`, `&function`, a boxed local); `Expr.irefIndex`/`irefField` (`&a[i]`, `&s.f`, `&p->f`, chained forms); `Expr.strFrom` (`&z[i]` on a tracked byte cursor). `<shape>` = operand (`addrShape`): `local`, `field`, `element`, `call`, else the CPG node label. `<kind>` = static type (`addrKind`): `pointer`, `object`, `scalar`, `opaque-type` (type name with no evidence behind it) or `unknown-type` (Joern recovered no type). `pointer` replaces `unknown-type` when the same name is read through `->` elsewhere in the method. An `&x` passed directly to a function outside the program (`scanf("%d", &n)`) still reads `unknown-type` although `STRATEGY.md` §41 shows it is a corpus-boundary gap, not type inference; the exporter has the predicate (`addressOfFeedsExternalCall`) but does not use it yet: any exporter-source change invalidates the provenance of every tracked AST until re-exported (`scripts/check_provenance.py`), so relabelling waits for the next full re-export (see "Open items" in `STRATEGY.md`). Older ASTs carry the historical bare `op:addressOf` at the same sites. | Mixed: `scalar`/`opaque-type`/`unknown-type` are type-recovery or location-model work (`docs/languages.md`); the external-call case is the effect boundary the assurance case declares. |
+| `op:delete-index`, `op:delete-slice`, `op:delete-field`, `op:delete-slice-shape`, `op:delete-shape` | `del d[k]`, slice deletion, attribute deletion. | Python: `del xs[i]` / `del d[k]` is `Stmt.delIndex`, `del xs[lo:hi:st]` is `Stmt.delSlice` (`<operator>.delete` case of `cartographer/compiler/SourceCompiler.scala`; Python only because only Python boxes). Still holes: `op:delete-index`, `op:delete-slice` under every other dialect (a container is a value with no identity to delete from); `op:delete-slice-shape` for a slice with other than three bounds; `op:delete-field` (`del o.f`, which Core's `del` cannot express) and `op:delete-shape` under all dialects. |
 | `op:dictLiteral-nonempty`, `op:stringExpressionList`, `op:fieldAccess-shape` | CPG node shapes the exporter does not recognise. | Not yet implemented. |
 | `op:raise-bare` | A bare `raise` **outside** an `except` handler; Core has no ambient current-exception. | Inside a handler a bare `raise` is translated: `pythonRaise` in `cartographer/compiler/SourceCompiler.scala` re-raises the handler's pending value (reference §7.8), so the label occurs only for a bare `raise` with no enclosing handler, under Python and under every other dialect. |
 | `op:raise-cause` | An explicit Python exception cause. | Cause evaluation and exception chaining remain unsupported. |
@@ -356,7 +319,7 @@ or read `holesByLabel` in `ledger-<Module>.json`, which the pipeline regenerates
 | `genexpr:source-metadata`, `genexpr:outer-loop-shape`, `genexpr:yield-shape`, `genexpr:free-variable-cells`, `genexpr:async` | Missing or ambiguous source scope, an unrecognized frontend lowering, captured shared cells or asynchronous iteration. A recognised generator expression whose factory the frame compiler then refuses carries that `generator:*` label (below) as an `Expr.hole` at the expression site instead. | Explicit generator-expression gaps. |
 | `generator:closure-frame`, `generator:free-variable-cells`, `generator:async`, `generator:missing-metadata` | `cartographer/generator_lowering.py` refuses the whole generator function, whose body becomes one `Stmt.hole`: it defines a nested function or class (a closure would snapshot the frame's locals), it reads a free variable (a suspended free variable must keep the enclosing cell, not a copy), it is `async`, or the exporter saw `yield` without recording the lexical generator metadata. | Explicit generator gaps; free variables need shared cells. |
 | `generator:yield-expression-shape`, `generator:breakBlock`, `generator:control-graph-size`, `generator:control-graph-depth` | A `yield` nested inside another expression, a `breakBlock` inside a generator body, or a control graph past the lowering's limits (4,096 resume points, 128 nesting levels). Whole-function refusals, like the row above. | Resource limits and unsupported shapes, named rather than approximated. |
-| `generator:yieldFromS` | A `yield from it` anywhere in a generator body refuses the whole frame (`cartographer/generator_lowering.py`, the same arm as `breakBlock`). The statement-position case has a faithful lowering on paper -- `iter()` once, each item re-yielded through a `forIn`, `StopIteration` ending the delegation, with only the forwarding of a non-`None` `send()` value left as a hole -- but it was not landed on 2026-11-13: `generator_lowering.py` runs inside `render_lean.py`, so the change re-renders every corpus with a `yield from` (requests, click, jinja2), and `scripts/check_render.py` requires those renders, their ledgers, the pinned Lean ledger fixtures and their spec modules to be regenerated in the same commit (`CONTRIBUTING.md`). It waits for a dedicated re-land; see "Open items" in `STRATEGY.md`. | Open: the re-land above; the value-used case (`x = yield from it`) additionally needs exception payloads (`StopIteration.value`). |
+| `generator:yieldFromS` | A `yield from it` anywhere in a generator body refuses the whole frame (`cartographer/generator_lowering.py`, same arm as `breakBlock`). The statement-position case has a faithful lowering on paper -- `iter()` once, each item re-yielded through a `forIn`, `StopIteration` ending the delegation, only forwarding of a non-`None` `send()` value left as a hole -- but it was not landed on 2026-11-13: `generator_lowering.py` runs inside `render_lean.py`, so it re-renders every corpus with a `yield from` (requests, click, jinja2), and `scripts/check_render.py` requires those renders, ledgers, pinned Lean ledger fixtures and spec modules regenerated in the same commit (`CONTRIBUTING.md`). Waits for a dedicated re-land; see "Open items" in `STRATEGY.md`. | Open: the re-land above; the value-used case (`x = yield from it`) additionally needs exception payloads (`StopIteration.value`). |
 | `generator:close`, `generator:throw`, `generator:return-value`, `generator:invalid-continuation` | Holes inside an otherwise lowered frame: `close()` and `throw()` on a suspended frame, a `return <value>` reaching the terminal (the value would have to travel in `StopIteration`; also mirrored into `analysisBody`), and a resume at an instruction position the dispatch does not know (a lowering bug if it ever appears). | Return values need exception payloads; `close`/`throw` need exception injection at the suspension point. |
 | `cstr:pointer-arith`, `cstr:address-compare`, `cstr:address-equality` | C string operations that are pointer operations, refused rather than given the Python answer. | **Permanent by design** until Core models addresses. |
 | `op:is-type-test`, `op:is:unknown-type`, `op:is:value-position`, `op:when:is-type-test`, `op:when:is:unknown-type`, `op:when:enum-entry`, `op:safe-call:receiver-unread`, `op:safe-call:value-position`, `op:elvis:*`, `op:when:*` | Kotlin: a type Core has no test op for (`Int`/`Long` share `.int`, an analysed class needs the hierarchy), one with no declaration here to read (a platform or erased type), an enum-entry disjunction whose subject is not pure, an entry of an enum the analysed code does not declare, a `?.` whose receiver the lowering did not read through its temporary or that sits where there is no prelude for one, and the `when`/`?:` shapes listed in `docs/languages.md` ("Kotlin `when` and `?:`", "Kotlin `is`"). | Mixed: the type tests Core can decide are lowered; the rest need a value-tag/class test op or the class hierarchy. |
@@ -369,7 +332,7 @@ or read `holesByLabel` in `ledger-<Module>.json`, which the pipeline regenerates
 | `call:<name>` | The callee resolves neither in the program, nor as a value in scope, nor in the modelled stdlib. In the AST a call to an untranslated function is indistinguishable from a call to a translated one, which is why the ledger reports call-closure separately from hole-freedom. |
 | `call:python-defaults` | Default storage and definition-time evaluation remain unsupported. The exporter inserts a hole before the body, including calls which supply every argument. Recovered signatures without defaults support required, positional-only and keyword-only binding. Historical ASTs can still contain `call:python-positional-only` and `call:python-keyword-only` holes; re-export to recover their signatures. |
 | `call:python-signature-shape` | Source parameter names disagree with the exported CPG parameter shape. The exporter refuses to guess a signature. Legacy models without `pythonSignature` retain historical binding behavior and need re-export before claiming source call fidelity. |
-| `call:python-receiver-signature` | A method lacks an ordinary first positional `self` (`def f()`, `def f(*, self)`, `def f(*self)`, `def f(receiver, a)`) or has decorators whose descriptor binding is not modeled. A receiver followed by collectors (`def f(self, *args, **kwargs)`) is NOT a gap any more: the stripped receiver's name travels as `pythonSignature.receiverName` and `kwargsRejected` refuses a `self=` keyword that would otherwise vanish into `**kwargs`. Placeholder argument collectors ensure the explicit gap is reached instead of producing an incorrect arity exception. They do not claim that the source method accepts arbitrary arguments. A positional-only `self` can still be modeled with `**kwargs`. |
+| `call:python-receiver-signature` | A method lacks an ordinary first positional `self` (`def f()`, `def f(*, self)`, `def f(*self)`, `def f(receiver, a)`) or has decorators whose descriptor binding is not modeled. A receiver followed by collectors (`def f(self, *args, **kwargs)`) is NOT a gap any more: the stripped receiver's name travels as `pythonSignature.receiverName` and `kwargsRejected` refuses a `self=` keyword that would otherwise vanish into `**kwargs`. Placeholder argument collectors make the explicit gap be reached instead of an incorrect arity exception; they do not claim the source method accepts arbitrary arguments. A positional-only `self` can still be modeled with `**kwargs`. |
 | `call:python-decorator-binding` | Retained as the exporter's fallback for a decorated definition that is neither applied nor refused under a more specific name; no current source shape reaches it. A decorator the program defines is applied at definition time (Language Reference §8.7): the raw body is exported as `<name><undecorated>` (`undecoratedOf` names the source spelling), the defining scope binds `name = d1(d2(<raw>))` with every decorator read as a value, and a module-level function or a method of a module-level class gets an auxiliary source entry (`decoratedEntries`) that forwards `(*args, **kwargs)` to the rebound binding. `tests/test_python_decorators.py`. |
 | `decorator:external:<name>` | A decorator from outside the program (`functools.wraps(f)`, `contextlib.contextmanager`). Its meaning is not guessed; the definition keeps this gap until a contract models it (Milestone 3). |
 | `decorator:class-body:nested-class`, `decorator:class-body:class-local-name`, `decorator:class-body:expression-shape`, `decorator:class-body:redefined-member` | A class-body decorator the exporter cannot apply faithfully in the module scope: the class is not at module level, a decorator expression reads a name the class body binds (or the class's own name), contains a scoped or suspending expression, or the member is bound twice. The class attribute stays opaque (`class-attribute:decorator`). |
@@ -404,32 +367,29 @@ or read `holesByLabel` in `ledger-<Module>.json`, which the pipeline regenerates
 | `call:stray-control-flow` | A `brk`/`cont` escaped a function body — a transpiler bug if it appears. |
 | `initializers:outOfFuel` | Module initializers did not finish within the fuel budget. |
 
-New Python exports carry lexical method classification in `pythonSignature.isMethod`.
-Nested functions keep their ordinary parameters even when a class has the same name
-as their enclosing function. Core uses this metadata for unbound method calls;
-legacy models without it retain the historical name-based heuristic and must be
-re-exported before claiming faithful receiver binding.
+New Python exports carry lexical method classification in `pythonSignature.isMethod`. Nested functions keep their ordinary parameters even when a class has the same name as their enclosing function. Core uses this metadata for unbound method calls; legacy models without it retain the historical name-based heuristic and must be re-exported before claiming faithful receiver binding.
 
 ### Permanent by design vs not yet implemented
 
 The distinction tells you whether a hole is work or a boundary.
 
+```mermaid
+flowchart LR
+  H["hole"] --> B["Boundary:<br/>closing it changes the design"]
+  H --> W["Work:<br/>a known design closes it"]
+  B --> B1["scope:nonlocal-write, global rebinding"]
+  B --> B2["cstr:*, str:pointer-*"]
+  B --> B3["op:starred-outside-call"]
+  B --> B4["import:* external, ub:*"]
+```
+
 **Boundaries** (closing them means changing the design):
 
-* `scope:nonlocal-write` and global *rebinding*. Making these work requires every scope to
-  be a heap frame and `Env` to be references — a large refactor of the interpreter and a
-  re-repair of the entire refinement layer. Implementing writes by copying values back
-  would appear to work on simple cases and be silently wrong on aliased ones. Reads across
-  scopes work and are correct; writes are a hole.
-* `cstr:*` and `str:pointer-*`. Core has one `Val.str` for Python strings and C `char*`.
-  Rather than model addresses, the operations that differ are refused.
-* `op:starred-outside-call`. A starred form outside an argument list (`a, *b = xs`) is
-  a *destructuring* pattern, not a call, and Core has no pattern binding. The calling
-  convention (§35) covers the call side only.
-* `import:*` for genuinely external modules — the effect boundary itself, which the SACM
-  case declares as an assumption.
-* `ub:*`. The semantics refusing to commit where the source language does not define an
-  answer.
+* `scope:nonlocal-write` and global *rebinding*. Needs every scope to be a heap frame and `Env` to be references — a large refactor of the interpreter and a re-repair of the entire refinement layer. Copying values back would appear to work on simple cases and be silently wrong on aliased ones. Reads across scopes work and are correct; writes are a hole.
+* `cstr:*` and `str:pointer-*`. Core has one `Val.str` for Python strings and C `char*`. Rather than model addresses, the operations that differ are refused.
+* `op:starred-outside-call`. A starred form outside an argument list (`a, *b = xs`) is a *destructuring* pattern, not a call, and Core has no pattern binding. The calling convention (§35) covers the call side only.
+* `import:*` for genuinely external modules — the effect boundary itself, which the SACM case declares as an assumption.
+* `ub:*`. The semantics refusing to commit where the source language does not define an answer.
 
 **Work** (a known design would close them):
 

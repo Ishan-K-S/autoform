@@ -1,41 +1,52 @@
 # Compiler simplification
 
-The compiler retains the CPG → JSON AST → Lean Core interface for Python, C, C++,
-Java, Go, JavaScript, TypeScript and Kotlin. Existing unsupported constructs remain
-labelled holes. The independent SLEIGH/p-code path and the Lean semantics are unchanged.
-This is a compatibility-preserving simplification, not a claim that every construct
-in those languages is supported or that the implementation is mathematically minimal.
+The compiler keeps the CPG → JSON AST → Lean Core interface for Python, C, C++, Java, Go,
+JavaScript, TypeScript and Kotlin. Existing unsupported constructs remain labelled holes;
+the independent SLEIGH/p-code path and the Lean semantics are unchanged. This is a
+compatibility-preserving simplification, not a claim that every construct in those
+languages is supported or that the implementation is mathematically minimal.
+
+```mermaid
+flowchart LR
+  S["source"] --> J["Joern CPG"]
+  J --> E["export_ast.sc"]
+  E --> SC["compiler/SourceCompiler.scala<br/>+ Json.scala, Numeric.scala"]
+  SC --> A["JSON AST"]
+  A --> P["Lean printer"]
+  P --> L["Lean Core module"]
+```
+
+`export_ast.sc` is `cartographer/export_ast.sc`; the printer is described under Implementation.
 
 ## Implementation
 
-`cartographer/export_ast.sc` is the Joern entry point. It loads
-`compiler/SourceCompiler.scala`, which owns a fresh compilation's analysis state,
-initializer emission and function lowering. `Json.scala` and `Numeric.scala` hold
-encoding and typed numeric operations. Moving code into these files is organization,
-not a reduction in the amount of semantic logic.
+| piece | role |
+|---|---|
+| `cartographer/export_ast.sc` | Joern entry point; loads `compiler/SourceCompiler.scala` |
+| `compiler/SourceCompiler.scala` | owns a fresh compilation's analysis state, initializer emission and function lowering |
+| `Json.scala`, `Numeric.scala` | encoding and typed numeric operations |
+| `cartographer/ast_tools.py` | iterative traversal for Python generator and truth lowering |
+| Lean printer | constructor descriptions and one iterative document engine for flat output, capped layout, child traversal and multiline rendering, including deeply nested terms |
 
-Duplicate expression construction now shares builders without changing operand
-evaluation order, temporary allocation or dialect guards. Python generator and truth
-lowering use `cartographer/ast_tools.py` for iterative traversal. The generator pass
-still transforms each occurrence; truth passes retain their previous alias policy.
-Analysis consumers reuse the existing `analysis_functions` view and keep their own
-metrics and source/helper distinctions.
-
-The Lean printer uses constructor descriptions and one iterative document engine.
-Flat output, capped layout, child traversal and multiline rendering use that shared
-representation, including deeply nested terms. Output compatibility is checked byte
-for byte against the previous compiler on tracked AST corpora.
+- Moving code into these files is organization, not a reduction in semantic logic.
+- Duplicate expression construction now shares builders without changing operand
+  evaluation order, temporary allocation or dialect guards.
+- The generator pass still transforms each occurrence; truth passes retain their previous
+  alias policy.
+- Analysis consumers reuse the existing `analysis_functions` view and keep their own
+  metrics and source/helper distinctions.
+- Printer output compatibility is checked byte for byte against the previous compiler on
+  tracked AST corpora.
 
 ## Reproduction and packages
 
-`scripts/compiler_sources.py` follows Joern's transitive `using file` directives.
-Provenance records the digest of every compile unit, and the distribution checker
-independently requires that closure in both release artifacts. Existing provenance
-is not silently repinned after a compiler change.
-
-`scripts/reproduce_ast.py` honors the selected exporter, verifies that all its compile
-units exist, and runs Joern in a temporary working directory. A failed exporter is
-a failed reproduction even if it happened to leave matching output.
+- `scripts/compiler_sources.py` follows Joern's transitive `using file` directives.
+  Provenance records the digest of every compile unit, and the distribution checker
+  independently requires that closure in both release artifacts. Existing provenance is
+  not silently repinned after a compiler change.
+- `scripts/reproduce_ast.py` honors the selected exporter, verifies that all its compile
+  units exist, and runs Joern in a temporary working directory. A failed exporter is a
+  failed reproduction even if it happened to leave matching output.
 
 ## Validation
 
@@ -54,13 +65,13 @@ Set `JOERN_HOME` to the installed Joern CLI directory for source checks. Run mut
 assurance in its own checkout: it temporarily changes generated modules and must not
 share them with another live proof run.
 
-Source proof harnesses initialize modules before calling functions, as the native
-runtime does. To avoid repeatedly reducing that initialization, they propose its
-literal state using native execution, then prove the literal equal to `initGlobals`
-in the Lean kernel before using it. Expected native results and the original call
-fuel remain part of each claim.
+Source proof harnesses initialize modules before calling functions, as the native runtime
+does. To avoid repeatedly reducing that initialization, they propose its literal state
+using native execution, then prove the literal equal to `initGlobals` in the Lean kernel
+before using it. Expected native results and the original call fuel remain part of each
+claim.
 
-The language pipelines exercise fixtures. Byte parity on corpora and successful
+Limits: the language pipelines exercise fixtures. Byte parity on corpora and successful
 fixture proofs do not establish equivalence for arbitrary source programs. Native
 inconclusive cases, skips, unsupported constructs and the still-unreproduced corpus
 provenance records remain visible in the validation report. The render hashes of the

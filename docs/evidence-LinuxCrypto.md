@@ -24,10 +24,20 @@ First ledger, assurance case and execution-oracle run for one of the five large 
 Before this, all 108 theorems and every conformance number in the repo were about one
 238-function Python library. `ledger-*.json` and `sacm-*.json` are gitignored, so the
 numbers are transcribed into the committed `evidence-LinuxCrypto.json`;
-`core-oracle-LinuxCrypto.json` is committed in full.
+`core-oracle-LinuxCrypto.json` is committed in full. Headline: of a 318-function
+verifiable core, 182 never holed, and 154 of those have an empty body, leaving 28.
 
 > **Correction (see STRATEGY.md §40).** The "108 theorems" figure above was a `grep` count. No `Autoform/SpecsGen/*.lean` module was in the build, and `SpecsGen/Cachetools.lean` -- the 79 of those 108 that were about `cachetools` -- does not elaborate: its whole-table `tryFinally`-free premise became false when the exporter learned to translate `try/finally`. Run `scripts/check_specs.py` for the current, elaboration-based count.
 
+```mermaid
+flowchart LR
+  A["1,955 functions"] --> B["692 hole-free (35%)"]
+  B --> C["318 core (16%)"]
+  C --> D["182 never holed"]
+  C --> E["136 holed"]
+  D --> F["154 empty body"]
+  D --> G["28 do anything (1.4%)"]
+```
 
 Reproduce:
 
@@ -56,15 +66,15 @@ python3 scripts/sacm.py --module LinuxCrypto --root <dir holding the three artif
 | **survivors that do anything at all** | **28** (1.4% of the module) | recomputed from the AST |
 
 Static overstatement of runtime hole-freedom: **1.75x** (318 → 182), or **11.4x**
-(318 → 28) once empty bodies are excluded. The Python (cachetools) figure is 2.47x
-(74 → 30). C's ratio looks better only because C's static core is already small; it is
-not better, it is emptier.
+(318 → 28) once empty bodies are excluded. Python (cachetools): 2.47x (74 → 30). C's
+ratio looks better only because its static core is already small; it is not better, it
+is emptier.
 
 The 154 empty bodies are a transpiler artifact: Joern materialises `EXPORT_SYMBOL`,
 `DEFINE_MUTEX`, `MODULE_ALIAS_CRYPTO`, `DECLARE_WORK` and per-file `<global>` nodes as
 functions with no body. All 154 land in the survivor set (0 of the 136 refuted functions
-has an empty body), and they are counted inside the 1,955 / 692 / 318 figures too. An
-empty body cannot hole; it also cannot be evidence.
+has an empty body) and are counted inside the 1,955 / 692 / 318 figures. An empty body
+cannot hole; it also cannot be evidence.
 
 ## Why the refutations happen
 
@@ -72,16 +82,18 @@ Top runtime hole labels over the claimed core: `unop:-` (298), `op:indirection:p
 (96), `control:FOR` (84), `field:sk:non-object` (84), `call:crypto_skcipher_reqtfm` (72),
 `call:ahash_request_ctx` (60), `op:alloc:array-decl` (48).
 
-Two of these deserve separate treatment.
+```mermaid
+flowchart LR
+  R["136 refuted"] --> H["29 only field:X:non-object<br/>synthetic int for struct pointer<br/>weaker evidence (§27)"]
+  R --> K["107 constructs no argument avoids"]
+```
 
-* **29 of the 136** refutations hole only on `field:X:non-object` / `setField:X:non-object`
-  — a synthetic integer was passed where the C code expects a pointer to a struct. The
-  apparatus chose that shape, so this is weaker evidence (§27). The other **107** hole on
-  constructs no choice of argument avoids.
 * **`call:` labels refute call closure itself.** `crypto_skcipher_reqtfm`,
   `ahash_request_ctx` and `kpp_tfm_ctx` fail to resolve at runtime *inside functions the
   ledger declared call-closed*. Call closure was correction number two to "hole-free";
   it is now measured as overstated in its own right.
+* The 29 hole only on `field:X:non-object` / `setField:X:non-object`; the apparatus chose
+  that argument shape.
 
 ## Assurance case
 
@@ -97,8 +109,8 @@ Top claim `G1` is **UNDEVELOPED**. Nothing was tuned to make a goal green.
 | G5 theorems kernel-checked, no unsound axiom | UNDEVELOPED | there are no theorems about LinuxCrypto |
 
 `sacm.py` reads the fixed filename `core-oracle.json` and checks its `module` tag. Run
-from the repo root it therefore reports G3.2 UNSUPPORTED at 0% coverage, because the
-tracked `core-oracle.json` is tagged `Cachetools`. That provenance check is correct — the
+from the repo root it reports G3.2 UNSUPPORTED at 0% coverage, because the tracked
+`core-oracle.json` is tagged `Cachetools`. That provenance check is correct — the
 per-module filename is the gap — so the case above was produced with `--root` pointing at
 a directory holding this module's three artifacts.
 
@@ -107,9 +119,9 @@ a directory holding this module's three artifacts.
 `scripts/core_oracle.py`'s Lean harness called
 `applyFunc ctx fuel h fn self args` after `applyFunc` gained a trailing keyword-argument
 parameter. The scratch module did not elaborate, so **Lean answered nothing for every
-case** and the run would have reported 318/318 INCONCLUSIVE and zero refutations on a
-corpus where 136 functions demonstrably hole. Fixed by passing `[]`, and by adding a
-smoke gate that aborts with Lean's diagnostics if the first case produces no answer.
+case**; the run would have reported 318/318 INCONCLUSIVE and zero refutations on a
+corpus where 136 functions demonstrably hole. Fixed by passing `[]`, and by a smoke gate
+that aborts with Lean's diagnostics if the first case produces no answer.
 
 `scripts/differential.py` emits the same stale call and is owned by another agent this
 session; it was **not** touched and will fail the same way until updated.
