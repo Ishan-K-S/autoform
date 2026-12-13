@@ -10,11 +10,7 @@ Python 3.10+ on macOS or Linux. External prerequisites: Git, Lean via `elan`, Jo
 source language you want compared (CPython, `cc`, Java, Go, Node, Kotlin). `autoform doctor` names every missing one
 and how to install it.
 
-```sh
-git clone https://github.com/mbhatt1/autoform && cd autoform
-python -m pip install '.[machine]'      # omit [machine] for source code only
-autoform doctor
-```
+{{gen install}}
 
 The distribution is `autoform-lean`; the command and import name are `autoform`. Pip installs the package with a
 bundled runtime; the heavy toolchains run in a **workspace** (`--workspace`, default `.autoform-work`) that holds

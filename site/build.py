@@ -24,6 +24,7 @@ from pathlib import Path
 import markdown
 
 SITE = Path(__file__).resolve().parent
+URL = "https://mbhatt1.github.io/autoform/"
 ROOT = SITE.parent
 REPO = "mbhatt1/autoform"
 BLOB = f"https://github.com/{REPO}/blob/main/"
@@ -309,6 +310,57 @@ def autolink(html_text: str) -> str:
     return "".join(out)
 
 
+# Numbers quoted on the Results page. Each must still appear in README.md, so the page cannot
+# drift from the repository's own record (which scripts/check_docs.py binds to run artifacts).
+CORPORA = [  # name, version, hole-free, total, core, agree, diverge, specs
+    ("cachetools", "7.1.7", 204, 209, 150, 94, 0, None),
+    ("requests", "2.32.5", 226, 260, 134, 180, 0, 35),
+    ("click", "8.2.1", 475, 549, 264, 210, 0, 73),
+    ("jinja2", "3.1.6", 662, 817, 439, 209, 0, 68),
+]
+README_CLAIMS = [
+    "94 agree, 0 divergences, 133 INCONCLUSIVE",
+    "**204 of 209**", "requests 2.32.5 — 226/260 hole-free, core 134, 180 agree / 0 diverge, 35 specs",
+    "click 8.2.1 — 475/549, core 264, 210 / 0, 73 specs", "jinja2 3.1.6 — 662/817, core 439, 209 / 0, 68 specs",
+    "104 of 109 (95.4%)", "10,658 functions", "244 s at 3.3 GB", "459 s at 16.7 GB",
+    "fmod(6, -9)", "3,833 of 9,352",
+]
+
+
+def check_readme_claims() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for c in README_CLAIMS:
+        if c not in readme:
+            errors.append(f"Results page quotes a figure that README.md no longer contains: {c!r}")
+
+
+def gen_corpus_table() -> str:
+    rows = []
+    for n, v, hf, tot, core, ag, dv, sp in CORPORA:
+        pct = 100 * hf / tot
+        bar = f'<div class="bar"><i style="width:{pct:.1f}%"></i></div>'
+        rows.append([f"<b>{n}</b> <small>{v}</small>", f"{hf} / {tot}<br>{bar}<small>{pct:.0f}% hole-free</small>", str(core), f"{ag} agree · {dv} diverge", "—" if sp is None else str(sp)])
+    return table(["corpus", "functions translated without a hole", "verifiable core", "runtime comparison", "proved specs"], rows, cls="results") + (
+        "<p class='note'>From the README's “Fidelity, measured” section: re-landed 2026-10-09 on the current exporter. "
+        "“Hole-free” is an upper bound; the verifiable core additionally needs every callee to resolve. "
+        "Cachetools also has 133 further cases the oracle could not compare (INCONCLUSIVE), each with a named reason.</p>"
+    )
+
+
+def gen_install() -> str:
+    cfg = json.loads((SITE / "release.json").read_text())
+    if cfg.get("on_pypi"):
+        return (
+            "```sh\npython -m pip install 'autoform-lean[machine]'   # omit [machine] for source code only\nautoform doctor\n```\n\n"
+            "Then, to work from source instead: `git clone https://github.com/mbhatt1/autoform`."
+        )
+    return (
+        "```sh\ngit clone https://github.com/mbhatt1/autoform && cd autoform\n"
+        "python -m pip install '.[machine]'      # omit [machine] for source code only\nautoform doctor\n```\n\n"
+        "A PyPI release (`autoform-lean`) is being prepared; until it is published, install from a checkout."
+    )
+
+
 FIG = json.loads((SITE / "figures.json").read_text())
 FIGS = {f[0]: f for f in FIG}
 
@@ -361,6 +413,8 @@ SHORT = {
     "stats": gen_stats,
     "gallery": gen_gallery,
     "glossary": gen_glossary,
+    "corpora": gen_corpus_table,
+    "install": gen_install,
     "env": lambda: gen_cli_table("Environment variables"),
     "subcommands": lambda: gen_cli_table("Subcommands", filt=False),
     "artifacts": lambda: gen_cli_table("What a run leaves behind"),
@@ -431,6 +485,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="build, report problems, write nothing")
     a = ap.parse_args()
     out = Path(a.out)
+    check_readme_claims()
     pages = load_pages()
     md = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "attr_list", "md_in_html", "sane_lists"], extension_configs={"toc": {"permalink": "#", "toc_depth": "2-3"}})
     sha = (run("git", "rev-parse", "--short", "HEAD").strip() or "dev")
@@ -476,6 +531,7 @@ def main():
             .replace("{{slug}}", p["slug"])
             .replace("{{edit}}", f"https://github.com/{REPO}/edit/main/site/pages/{p['slug']}.md")
             .replace("{{sha}}", sha)
+            .replace("{{url}}", URL + ("" if p["slug"] == "index" else p["slug"] + ".html"))
         )
         (out / f"{p['slug']}.html").write_text(page_html, encoding="utf-8")
         heads = [dict(t=t["name"], a=t["id"]) for t in toc]
@@ -484,6 +540,15 @@ def main():
         index.append(dict(slug=p["slug"], title=p["title"], summary=p.get("summary", ""), heads=heads, text=plain(h)[:6000]))
     (out / "assets" / "search-index.json").write_text(json.dumps(index), encoding="utf-8")
     (out / ".nojekyll").write_text("")
+    shutil.copy(SITE / "assets" / "favicon.svg", out / "favicon.svg")
+    urls = [URL if p["slug"] == "index" else f"{URL}{p['slug']}.html" for p, _, _ in rendered]
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {URL}sitemap.xml\n")
+    nf = (SITE / "template.html").read_text(encoding="utf-8")
+    nf = nf.replace("{{title}}", "Page not found").replace("{{summary}}", "That page does not exist.").replace("{{nav}}", "".join(nav)).replace("{{toc}}", "").replace("{{slug}}", "404").replace("{{edit}}", f"https://github.com/{REPO}").replace("{{sha}}", sha).replace("{{url}}", URL)
+    nf = nf.replace("{{content}}", '<p>Try the <a href="index.html">home page</a>, the <a href="glossary.html">glossary</a>, or press <kbd>/</kbd> to search.</p>')
+    nf = nf.replace('href="assets/', 'href="/autoform/assets/').replace('src="assets/', 'src="/autoform/assets/').replace('href="index.html"', 'href="/autoform/"')
+    (out / "404.html").write_text(nf, encoding="utf-8")
     print(f"built {len(pages)} pages -> {out}")
 
 

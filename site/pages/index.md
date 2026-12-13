@@ -13,7 +13,7 @@ mean anything. It writes an evidence folder where every claim is tied to files y
 
 Where it cannot model something faithfully, it says so with a named gap (a {{term hole}}). It never guesses.
 
-<div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="trust.html">Can I trust it?</a></div>
+<div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="results.html">See the results</a><a class="btn" href="trust.html">Can I trust it?</a></div>
 </div>
 
 <div class="callout warn"><b>Alpha.</b> Autoform does not warrant the correctness of arbitrary software, and its reports
@@ -38,7 +38,7 @@ say so. Read an exit code of <code>1</code> as "finished, with named gaps", whic
 
 <div class="three">
 <div><b>Try it</b><p>Install, check your toolchain with <code>autoform doctor</code>, run one command. <a href="quickstart.html">Quickstart →</a></p></div>
-<div><b>Judge whether to trust it</b><p>The four independent checks, what the five statuses mean, and what is never claimed. <a href="trust.html">Trust model →</a></p></div>
+<div><b>Judge whether to trust it</b><p>What it measured on four real libraries, what it found, and what it has not shown. <a href="results.html">Results →</a> · <a href="trust.html">Trust model →</a></p></div>
 <div><b>Understand or contribute</b><p>The pipeline stage by stage, the Core language, and a filterable map of every source file. <a href="pipeline.html">Pipeline →</a> · <a href="modules.html">Source map →</a></p></div>
 </div>
 
