@@ -54,6 +54,10 @@ rules.
 | `E4` | axiom basis, theorem count | `axioms.json`, falling back to `audit.json`'s `axiom_sweep` | `#audit_axioms` (`Autoform/Harness/Audit.lean`) |
 | `E5` | population context: function count, purity, effect histogram | `formalization-graph.json` | `cartographer/formalization_graph.sc` |
 | `E6` | call-closed core (`verifiableCore` = `closedByTranslation`), `closedByContract` with `contractsUsed`, `dynamicHoleRisk` | `ledger-<Module>.json` | `Program.ledgerJson` (`Autoform/Ledger.lean`) |
+| `E7` | execution over the claimed core: `claimed`, `survived`, `refuted`, `refutedOnRealInput`, `neverExercised`; `TEST`, `DEFEATED` if any function holed | `core-oracle.json` (only when tagged for this module) | `scripts/core_oracle.py` |
+
+Besides the artifacts above, `sacm.py` also reads `contracts-<Module>.json` (contract-relative
+theorems, see below) and `audit.json` (the repo-wide fallback for `E4`/`G5`).
 
 `E5` is **context, not support**: the formalization graph is corpus-scoped, not
 module-scoped, so it is attached to the strategy with an explicit context claim saying so.
@@ -73,6 +77,8 @@ G1  module M behaves as specified
     └── G5  proof validity — kernel-checked, no unsound axiom                   ← E4
         └── G5.1  … over the repository the sweep actually covers  [PROOF]
     + one Assumption node per distinct hole label
+    + one Assumption node `A.dialect:<language>` when conformance.json has `dialect_is_exact: false`
+    + G3.3 / G.CONTRACT, D3.1, E7 when ledger / contracts / core-oracle artifacts are present
 ```
 
 The four legs are chosen to be the four independent ways the pipeline can be wrong
@@ -179,21 +185,43 @@ them apart:
 - Defeater `D3` records the reason: `Func.total` is computed from the same AST it
   describes, so it cannot see what the interpreter does with that AST.
 
-**R3 (adequacy, `G4`).** `SUPPORTED` iff every mutant is killed, `evidenceKind: TEST`.
+**R3 (adequacy, `G4`).** `SUPPORTED` iff every mutant is killed, `evidenceKind: TEST`,
+and the run is complete: any `UNTESTED` specification, any inconclusive or coarsely
+attributed result, or a `mutation.json` whose `status` is not `OK` (or whose
+`restored_build.exit_code` is not 0) caps it at `WEAK`; survivors make it `UNSUPPORTED`.
 Absent `mutation.json`, `UNDEVELOPED`. Mutation evidence scoped to a different subject is
 `UNDEVELOPED`, not borrowed: the gate runs over the Imp reference semantics, not over
 translated modules, so its score is real but off-subject.
 
-**R4 (proof validity, `G5`).** `DEFEATED` if `sorryAx` or any leak appears in the basis.
-Otherwise `SUPPORTED` requires at least one recorded declaration **and** a basis confined
-to `Classical.choice`, `propext`, `Quot.sound` **and** module scope. The fallback source
+**R4 (proof validity, `G5`).** `DEFEATED` if an axiom whose name contains `sorry`, or any
+leak, appears in the basis, or if the audit / independent kernel replay did not pass
+(`verdict.pass`, sweep `CLEAN`, `lean4checker` `VERIFIED`). Otherwise `SUPPORTED` requires
+at least one recorded declaration **and** module scope; an audit not bound to the current
+proof source and compiled imports (`artifact_current` false, i.e. a legacy `axioms.json` or
+a non-fresh `lean4checker` mode) caps it at `WEAK`. The fallback source
 `audit.json:axiom_sweep` is **repo-wide**, so by the same provenance standard applied to
 `conformance.json` and `mutation.json` it caps `G5` at `WEAK` — it is not off-subject (the
 module is interpreted by the very environment that was swept), but it is not evidence about
 theorems specific to this module, of which there are none. What the sweep *does* earn is
 asserted as the narrowed sibling `G5.1`, `SUPPORTED; PROOF`, over the repository, with the
-`lean4checker` result attached and a context claim `C2` saying so. Zero declarations is
+`lean4checker` result attached and a context claim `C2` saying so. When `audit.json`'s
+`root_module` is `Autoform.SpecsGen.<Module>` the sweep is treated as module-scoped (using
+`root_theorems`/`root_axioms`) and no repo-wide cap applies. Zero declarations is
 `UNSUPPORTED`.
+
+**R-contract (contract-relative theorems).** If `contracts-<Module>.json` is tagged for the
+module, claim `G.CONTRACT` (`PROOF`) is linked to the top claim with one
+`G.CONTRACT.<theorem>` child per entry; each `relativeTo` item becomes an Assumption
+`A.<theorem>.<label>` attached to that theorem only, never to `G1`. A theorem with
+`satisfiable: false` is `DEFEATED` (an unsatisfiable environment proves every spec,
+`refinesUnder_of_unsatisfiable`), and `G.CONTRACT` takes the weakest child. No theorems means
+`UNDEVELOPED`.
+
+**R-oracle (execution over the core).** If `core-oracle.json` is tagged for the module, `G3.2`
+is settled by it rather than estimated from conformance coverage: `DEFEATED` if any claimed-core
+function holed, `SUPPORTED` if all survived, else `WEAK`; `E7` records the counts. When
+any function holed, defeater `D3.1` (`DEFEATED`) counters `G3.1`. `D3` is attached only while
+`G3.2` is not `SUPPORTED`.
 
 **R5 (holes become assumptions).** Every distinct hole label becomes a named `Assumption`
 node carrying its occurrence count and example sites, linked to both `G3` and `G1`. An
@@ -218,6 +246,15 @@ scripts/sacm.py --module Cachetools [--out sacm-Cachetools.json] \
 Reads whichever artifacts exist and marks the rest `UNDEVELOPED`. Writes an in-toto
 Statement whose predicate is the SACM case, and prints the argument tree. Exit status is 0
 only if the top claim is assertable, so it can be used as a CI gate.
+
+## The `ledger-<Module>.json` record (`E6`)
+
+Emitted by `Program.ledgerJson` (`Autoform/Ledger.lean`), rendered by `scripts/ledger.py`
+through `scripts/ledger.lean.tmpl`, which fails loudly if `callClosureAgrees` is false.
+Fields: `module`, `dialect`, `functions`, `nodes`, `holes`, `holeFree`, `verifiableCore`,
+`closedByTranslation` (always equal to `verifiableCore`), `closedByContract`,
+`contractsUsed` (`[{callee, sites}]`), `dynamicHoleRisk`, `holesByLabel`
+(`[{label, count}]`). `sacm.py` accepts it only when `module` matches the case's module.
 
 ## Closure by contract in `E6`
 

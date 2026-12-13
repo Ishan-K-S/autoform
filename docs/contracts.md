@@ -106,7 +106,7 @@ In order. A theorem that fails any of these is not weak evidence, it is no evide
    two-function slice of the translated `cachetools`, using the generated `Func` values
    verbatim. The only thing a slice can change is name resolution, since `Ctx.resolve`
    falls back to a unique-suffix match over the function table. `#eval`s at the end of the
-   demonstration section run the *full* 208-function program and confirm it agrees. That
+   demonstration section run the *full* 209-function program and confirm it agrees. That
    is evidence, not proof, and it is listed here as a reader obligation rather than
    claimed as one.
 
@@ -123,12 +123,15 @@ def methodkey(self, *args, **kwargs):
 common hole label in the corpus (36 occurrences on the committed AST). That one node was
 the entire reason the function was outside the verifiable core.
 
-It no longer is. STRATEGY.md §35 added the calling convention, so `methodkey` is hole-free
-and `Autoform/Contracts.lean` proves **`methodkey_refines` unconditionally** — an ordinary
-`Refine.Refines`, `Γ = []`. The contract-relative theorems below are kept and re-pointed
-at `keysProgramHoled`, which is `methodkey` **as the transpiler used to emit it**. Read
-them as a worked example of the mechanism on a historical program, not as the current
-state of `cachetools`.
+It no longer is. STRATEGY.md §35 added the calling convention, so `methodkey` is hole-free.
+`Autoform/Contracts.lean` once proved `methodkey_refines` unconditionally (an ordinary
+`Refine.Refines`, `Γ = []`), but that theorem and `methodkey_unconditional` are **retired**
+(RELAND 2026-10-09, `Autoform/Contracts.lean`, "The unconditional theorem"): the re-landed
+exporter reads `hashkey` through the module object at call time, which the two-function
+slice run from the empty heap cannot answer. The contract-relative theorems below are kept
+and re-pointed at `keysProgramHoled`, which is `methodkey` **as the transpiler used to emit
+it**. Read them as a worked example of the mechanism on a historical program, not as the
+current state of `cachetools`.
 
 * `methodkey_holes` — on `keysProgramHoled`, it reports `hole "op:starredUnpack"` at any
   adequate fuel. This is what the status quo used to be.
@@ -196,17 +199,23 @@ def assumptionsJson (theoremName : String) (Γ : ContractEnv)
   "satisfiabilityProof": "Autoform.Contracts.Demo.satisfiable_pureValue" }
 ```
 
-What `scripts/sacm.py` should do with it:
+The registry is `Autoform.Contracts.Demo.contractRecords` (two records, both about
+`op:starredUnpack` on `keysProgramHoled`); `scripts/emit_contracts.py [Module]` renders it
+to `contracts-<Module>.json` and prints any theorem with no satisfiability proof. Only
+`Cachetools` has records; any other module gets an empty `theorems` list rather than a
+relabelled demo.
 
-1. Attach each `relativeTo` entry as an `Assumption` node **of the goal supported by that
-   theorem**, not of the module — the label matches the module-level assumption node the
-   ledger already emits, so the two can be cross-referenced rather than duplicated.
-2. Treat `"satisfiable": false` as a **disqualification** of the supporting evidence, at
-   least as severe as the unattributed-evidence cap it already applies. By
+What `scripts/sacm.py` does with it (`docs/ledger-schema.md`, R-contract):
+
+1. Attaches each `relativeTo` entry as an `Assumption` node `A.<theorem>.<label>` **of the
+   claim `G.CONTRACT.<theorem>` supported by that theorem**, not of the module or of `G1`.
+2. Treats `"satisfiable": false` as a **disqualification**: that theorem's claim is
+   `DEFEATED` and linked `COUNTERS`, and the parent `G.CONTRACT` claim is `DEFEATED`. By
    `refinesUnder_of_unsatisfiable` such a theorem supports every claim equally, which is
-   to say none.
-3. Record `fuelBound`, so the assumed cost of the untranslated construct appears in the
-   case rather than only in the Lean source.
+   to say none. `satisfiable: true` is not treated as sufficient
+   (`methodkey_not_refinable_under_top`).
+3. Writes `fuelBound` into the assumption text (`at fuel >= N`), so the assumed cost of the
+   untranslated construct appears in the case rather than only in the Lean source.
 
 > **Figures for `cachetools` are regenerated, not typed.** The authoritative source is
 > `ledger-Cachetools.json`; `scripts/check_docs.py` compares this document against it and
@@ -304,10 +313,12 @@ The table is honest about what it finds: many of the top entries are not the sta
 library at all but **closure-local names** (`info`, `wrapper`, `cache_clear`,
 `this.delegate`, `value`) — calls to a variable holding a function, which is the
 value-callee gap of milestone 2, not a contract. The library calls that do appear
-(`strlen`, `requireNonNull`, `Sprintf`, `functools.update_wrapper`, `startsWith`,
-`equals`, `Math.max`) are the initial contracted set in `Ledger.lean`'s
-`contractedCallees`, each annotated *modelled* (executed by `Stdlib.lean`) or *assumed*
-(a boundary assumption, pure and total on its documented domain — nothing proves it).
+(`strlen`, `requireNonNull`, `Sprintf`, `functools.update_wrapper`, `Math.max`) are in the
+contracted set in `Ledger.lean`'s `contractedCallees` (a per-dialect list: `.python`,
+`.cLike`, `.java`, `.go`, `.javascript`), each annotated *modelled* (executed by
+`Stdlib.lean`) or *assumed* (a boundary assumption, pure and total on its documented
+domain — nothing proves it). `startsWith` and `equals` also rank in the table below but
+are not on any dialect's list.
 
 | # | external callee | sites | blocks | corpora |
 |--:|---|--:|--:|---|

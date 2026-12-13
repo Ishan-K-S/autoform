@@ -201,8 +201,8 @@ exit 2.
 `.github/workflows/rust.yml` downloads the linux-x86_64 Aeneas asset and the matching
 prebuilt Aeneas Lean library by URL and sha256, installs the pinned nightly, builds the
 scratch project (mathlib cache via `lake exe cache get`, cached between runs), downloads
-gcd 2.3.0 by URL and sha256, and runs `tests/test_rust_unit.py` and `tests/test_rust_aeneas.py`
-with `AUTOFORM_RUST_REQUIRED=1`: a missing prerequisite fails the job, and a JUnit check
+gcd 2.3.0 by URL and sha256, and runs `tests/test_rust_unit.py`, `tests/test_rust_aeneas.py` and
+`tests/test_rust_regress.py` with `AUTOFORM_RUST_REQUIRED=1`: a missing prerequisite fails the job, and a JUnit check
 asserts nothing was skipped. Every action is pinned by commit SHA; the job has
 `contents: read` only. The run's evidence is uploaded as an artifact.
 

@@ -173,8 +173,13 @@ equal the number of functions in the AST it was computed from. It reports:
 * two artifacts that disagree with each other, naming which is stale;
 * **a pattern that no longer matches at all** — the failure where a document is
   restructured and the check silently stops checking;
-* an absent input, as a failure rather than a skip. The cross-artifact check went quiet on
-  a fresh clone for exactly this reason.
+* an absent input, as a failure rather than a skip (exit 2 when nothing is stale; exit 1
+  when any figure is stale). The cross-artifact check went quiet on a fresh clone for
+  exactly this reason;
+* for figures whose artifact CI does not regenerate (the `OPTIONAL` rows, e.g.
+  `ledger-Django.json`), an `UNBOUND` line naming the documented number when the artifact
+  is absent: checked exactly like the others when the artifact is on disk, never silently
+  passed when it is not.
 
 Negative-tested in both directions. A checker that has only ever passed has not been
 tested.
@@ -192,7 +197,8 @@ so a concurrent rebuild cannot change the program mid-run.
 conformance run taken during a mutation reports divergences that are artifacts of the
 mutant. `conformance.json` now carries `build_stable` and `mutation_in_progress`, and
 `scripts/synth_specs.py` refuses to run (exit 3) against a subject that is git-dirty,
-carries a `.mutate-backup` sibling, or contains a `__mutated` marker.
+carries a `.mutate-backup` sibling, or contains a `__mutated` marker
+(`--allow-dirty-subject` overrides all three).
 
 **Marker-based detection is not sufficient on its own.** A one-line value mutation
 (`.int 0` → `.int 1`) carries no marker. The git-dirty check is what catches that class,

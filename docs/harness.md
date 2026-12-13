@@ -37,7 +37,10 @@ autoform formalize diff old/report.json new/report.json                         
 autoform formalize bench fit-temperature out/*/jevbench.jsonl --out temps.json
 ```
 
-The same commands work as `python -m autoform.harness …`. Output goes to
+The same commands work as `python -m autoform.harness …`. `autoform formalize` exits `0`
+when there are no findings, `1` when there is a finding or, with `--baseline report.json`, a
+proof was lost, and `2` on a handled error (e.g. a stale module or missing AST); `diff` exits
+`1` if a claim was lost. Output goes to
 `artifacts/harness/<Module>/`:
 
 | File | Content |
@@ -201,7 +204,10 @@ established claims. It is a ranking, not a score, and it never feeds a status.
   {"externals": [{"name": "verify_ed25519", "semantics": "UNINTERPRETED", "trust_class": "assumed"}]}
   ```
 * **The LLM generator** (`--generators llm`) calls Claude with structured output and
-  validates every candidate. Its output is subject to the same critic and judge. It is
+  validates every candidate. It always uses the Messages API through the `anthropic` SDK
+  (`AUTOFORM_CLAUDE_AUTH` does not select its backend; `AUTOFORM_LLM_ALLOWED_BACKENDS` must
+  allow `api`), with the model in `AUTOFORM_GENERATOR_MODEL` (default `claude-opus-5`). If
+  the SDK or policy makes it unavailable, the run notes that and continues without it. Its output is subject to the same critic and judge. It is
   optional; the default generator is deterministic.
 * **Judge quality is model quality.** The zero-shot 4B baseline separates intended
   readings well when names carry intent (see the example below), and weakly when they do

@@ -44,10 +44,11 @@ autoform doctor [--strict] [--json]
 
 Required: Python 3.10+, git, `lake`, `lean`, `leanchecker`, `joern` — each checked
 against `lean-toolchain` and `joern-version`, because the neutral AST is a function of
-the frontend build. Optional: the language runtimes (`python3`, `cc`, `clang`, `java`,
-`javac`, `go`, `node`, `kotlinc`), the Rust path (`cargo`, `rust-toolchain`, `charon`,
-`aeneas`, `aeneas-lean-project`, each checked against `rust-pins.json`) and the `[machine]`
-extra. A missing runtime only
+the frontend build. Optional: the language runtimes (`cc`, `clang`, `java`,
+`javac`, `go`, `node`, `kotlinc`), `ld.lld` (only for `regress --machine`), the Rust path
+(`cargo`, `rust-toolchain`, `charon`, `aeneas`, `aeneas-lean-project`, each checked against
+`rust-pins.json`), the `[machine]` extra, and the `sandbox` mechanism that confines the
+code under test. A missing runtime only
 disables that language's differential oracle; `--strict` makes it fatal too. `--json`
 prints a `schema_version: 1` document, one entry per tool with `path`, `found_version`,
 `expected_version`, `status`, `required`, an install `hint`, and the languages a missing
@@ -123,7 +124,8 @@ outcome changed (a **behaviour change**, `proven_both` when the theorem holds at
 commits). Reports land in `artifacts/regression/<Module>/{base,head}/` plus
 `runs.json` (each run's ref, resolved commit and exit code), `regression.json` and
 `regression.md`. `--lang` and `--rust-lean-project` mean what they do for `source`: a
-Cargo library crate at `--base` takes the Rust leg (`docs/rust.md`) under `auto`. With `--machine` the listed files are compiled at
+Cargo library crate at `--base` of a local checkout takes the Rust leg (`docs/rust.md`) under `auto`
+(a Git URL source stays on the Joern pipeline unless `--lang rust`). With `--machine` the listed files are compiled at
 both commits for a Linux target, linked, lifted through SLEIGH, searched for diverging
 inputs (type-width boundaries and seeded random values, run natively when the host can)
 and each divergence is kernel-checked. Exit `1` on a regression or a divergence.
@@ -141,7 +143,7 @@ autoform pr SRC [Module] --base REF [--head REF] [--subdir PATH] [--ast FILE] [-
 Runs the chain for the functions a change touched and reports each one's **evidence
 level** -- `none`, `hole`, `translated`, `oracle-agreed`, `proved` or `refuted` -- with
 the artifact it traces to (`docs/evidence-levels.md`). `SRC` is a Git URL or a local
-checkout; `--head` defaults to the working tree, untracked files included. Python
+checkout; `--head` defaults to the working tree, untracked files included (for a Git URL it is the ref that is cloned, default the remote's HEAD). Python
 functions are found by comparing the standard-library `ast` of each changed file at
 both commits, which is also where the SARIF line numbers come from; for other
 languages every function the exporter exported from a changed file is reported. The
@@ -264,9 +266,10 @@ seconds, log), the selected `ast-<Module>.json`, and the same `conformance.json`
 | `AUTOFORM_CLAUDE_AUTH` | `autoformalize`, `formalize --prover` | `login` (default) or `api-key` (the `claude` CLI), `api` (the Messages API through the `anthropic` SDK; text stages only), or `bedrock` (Claude on Amazon Bedrock through the same SDK, text stages only; needs `AUTOFORM_LLM_MODEL`, `AWS_REGION` and AWS credentials) |
 | `AUTOFORM_LLM_ALLOWED_BACKENDS` | every model call, `doctor` | comma list of `AUTOFORM_CLAUDE_AUTH` values that may be used; any other backend, including the backend a `claude` CLI child would reach, is refused before anything is sent. Set but empty refuses all; unset is no policy (SECURITY.md, "Operating on proprietary code") |
 | `AUTOFORM_LLM_CACHE` | `autoformalize` | prompt-hash cache of model answers (default `~/.cache/autoform/llm`; directory 0700, entries 0600) |
+| `AUTOFORM_GENERATOR_MODEL` | `formalize --generators llm` (`harness/generator.py`) | model for the LLM claim generator (default `claude-opus-5`); it always uses the Messages API through the SDK, so `api` must be allowed by `AUTOFORM_LLM_ALLOWED_BACKENDS` and it needs `ANTHROPIC_API_KEY` |
 | `AUTOFORM_LLM_MODEL` | `autoformalize` | model for the text stages (`api`: default `claude-opus-5-5`, must have a row in `llm.PRICES`) |
 | `AUTOFORM_PROOF_CACHE` | `autoformalize` (`nl/prove.py`, `nl/refine.py`) | cache of previously found proofs (default `~/.cache/autoform/proofs`); a cached proof is re-checked by the kernel before it counts, and the report says so |
-| `AUTOFORM_NL_FUZZ_CASES`, `AUTOFORM_NL_FUZZ_SEED`, `AUTOFORM_NL_FUZZ_TIMEOUT` | `autoformalize` model stage (`nl/fuzz.py`) | inputs compared with the Lean model per fuzz round (default 300; `0` disables), the seed (default 0), seconds per real CPython call (default 2.0); the `--fuzz-cases/--fuzz-seed/--fuzz-timeout` flags override them |
+| `AUTOFORM_NL_FUZZ_CASES`, `AUTOFORM_NL_FUZZ_SEED`, `AUTOFORM_NL_FUZZ_TIMEOUT` | `autoformalize` model stage (`nl/fuzz.py`) | inputs compared with the Lean model per fuzz round (default 300; `0` disables), the seed (default 0), seconds per real CPython call (default 2.0); the `--fuzz-cases/--fuzz-seed/--fuzz-timeout` flags override them, but only on `python -m autoform.nl.model` (`autoform autoformalize` has no such flags) |
 | `AUTOFORM_NEURAL`, `AUTOFORM_NEURAL_BACKEND`, `AUTOFORM_NEURAL_MODEL` | `scripts/prover/propose.py` (the proof portfolio's neural proposer) | off unless `AUTOFORM_NEURAL=1`, so a build never silently depends on a model; backend `ollama` (default), `anthropic` or `openai`; the model name, whose default depends on the backend (`qwen2.5:7b`, `claude-opus-5-5`, `gpt-4o-mini`) |
 | `AUTOFORM_NEURAL_MODEL_<BACKEND>` | `scripts/prover/propose.py` | per-backend model name (e.g. `AUTOFORM_NEURAL_MODEL_OLLAMA`); falls back to `AUTOFORM_NEURAL_MODEL`, then the backend default |
 | `AUTOFORM_SMT_TIMEOUT` | `scripts/prover/smt.py` (the proof portfolio's solver driver) | per-solver budget in seconds (default 30) for the `cvc5` and `z3` binaries and the `z3` Python module; a solver that exists but exceeds it reports `timed out`, never `unavailable` (which means no solver was tried at all) |

@@ -96,18 +96,21 @@ target's functions (and its own test suite where present) in the real runtime;
 user. Analyse untrusted code only in a disposable environment.
 
 * **Sandbox.** One layer, `scripts/sandbox.py`, confines the oracle, its Node/JVM/Go
-  drivers, the native C worker, the harness native replay and the nl runners: no network,
-  writes only under the work directory. macOS uses `sandbox-exec` (seatbelt), Linux uses
+  drivers, the native C worker, the WebAssembly runner, the Rust path's rustdoc, Charon and
+  cargo build/harness steps (`scripts/rust_aeneas.py`), the harness native replay and the nl
+  runners: no network, writes only under the work directory. macOS uses `sandbox-exec` (seatbelt), Linux uses
   `bwrap`, falling back to `unshare -rn`. `tests/test_sandbox.py` is the check: a
   subject that connects to a port and writes beside its work directory fails at both.
   The record `sandbox: {mechanism, enforced}` is written into the artifacts; a run with no
-  mechanism refuses unless `AUTOFORM_SANDBOX=off`, which is recorded as `enforced: false`.
+  mechanism refuses unless `AUTOFORM_SANDBOX=off`, which is recorded as `enforced: false`;
+  `AUTOFORM_SANDBOX=strict` also refuses the `unshare` fallback (`scripts/sandbox.py`).
 * **What the sandbox does not do** ([trust-model.md](trust-model.md)): it is not a
   container or syscall filter, does not limit CPU, memory or descriptors, does not hide
   readable files from the subject, and the `unshare` fallback confines the network only.
   The documented list of confined processes does not include Joern, `lake` builds or
-  compiler steps, and I found nothing in `scripts/sandbox.py` that routes them; treat
-  them as unconfined and run them where a compromised build would be acceptable.
+  the C compiler steps (`scripts/native_c.py` runs `cc` directly; only the Rust crate's
+  cargo build is routed through the sandbox), and I found nothing in `scripts/sandbox.py`
+  that routes them; treat them as unconfined and run them where a compromised build would be acceptable.
 * **Linux in CI** needs unprivileged user namespaces. On Ubuntu 24.04 the workflows run
   `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` on the ephemeral runner so
   `bwrap` works. If your CI images do not allow that, bubblewrap will not start and the
@@ -144,8 +147,8 @@ user. Analyse untrusted code only in a disposable environment.
   the shape GitHub code scanning ingests; the committed fixture output was checked against
   the SARIF 2.1.0 schema ([evidence-levels.md](evidence-levels.md)). Other SARIF
   consumers have not been tried.
-* **GitHub Action.** `action.yml`; see [github-action.md](github-action.md). Not yet run
-  on GitHub.
+* **GitHub Action.** `action.yml`; see [github-action.md](github-action.md). One recorded
+  real run (PR #14, 2026-10-11).
 * **Bazel and Buck are not integrated.** The tool takes a Git checkout and a directory;
   there are no rules, aspects or build-graph integration. A monorepo needs `--subdir`
   and a Git history with the base commit.

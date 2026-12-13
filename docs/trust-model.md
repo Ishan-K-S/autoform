@@ -191,9 +191,12 @@ binds its source observations, specification and mutation reports to this snapsh
    A failed sweep command, project-declared axioms and nonstandard assumptions also fail
    the audit, even if the command emitted a JSON payload.
 2. **Source sweep** — greps for the escape hatches that do not appear as axioms: `sorry`,
-   `partial`, `unsafe`, `native_decide`, `@[implemented_by]`, `axiom`. Comments and
-   docstrings are stripped first, so prose *about* `sorry` is not reported as one. The Core
-   semantics is claimed to be free of all of these; this verifies the claim.
+   `sorryAx`, `partial`, `unsafe`, `native_decide`, `@[implemented_by]`, `axiom`,
+   `@[extern]`. Comments and docstrings are stripped first, so prose *about* `sorry` is not
+   reported as one. The trusted semantics (`Autoform/Lang/Core` and `Autoform/Lang/PCode`)
+   is claimed to be free of all of these; this verifies the claim. Outside the demonstration
+   files, only `sorry` and `native_decide` fail the build on their own; any finding under
+   the trusted semantics fails it too.
 3. **Kernel re-verification** — `leanchecker` replays the compiled `.olean`s through the
    kernel from an empty environment.
 

@@ -81,6 +81,14 @@ the location. The script validates it against the shape GitHub code scanning
 ingests before writing it (`validate_sarif` in `scripts/pr_mode.py`); the committed
 fixture output was also checked against the OASIS SARIF 2.1.0 JSON schema.
 
+Exit status (`scripts/pr_mode.py`): `1` when any function is `refuted` (or, with
+`--fail-on behaviour-changed`, when a changed function's behaviour `changed`); `2` when the
+exporter was unavailable for a changed supported source file, or when the Rust leg could not
+run and nothing else was analysed; `3` when a `--fail-on` gate (`behaviour-changed` or
+`no-evidence`) compared nothing; otherwise `0`. When the base is a Cargo library, a Rust
+leg (`rust_regress`, `docs/rust.md`) runs across the revisions and a public function whose
+rustdoc span lies on the changed lines is *changed* (`detection: rustdoc`).
+
 `pr.md` is the review comment: the level counts, one row per function with its reason
 and artifacts, the removed and unanalysed items by name, and the stage table.
 

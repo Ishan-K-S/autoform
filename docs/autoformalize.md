@@ -372,7 +372,7 @@ collide with a module of the same name in the target's suite) or to `--emit-dir 
 `--no-emit` disables the stage. The stage needs real executions: with `--no-runtime` every
 survivor is recorded as not emitted. Languages other than Python are not emitted. The
 stage can be rerun alone: `python -m autoform.nl.emit <run-dir> [--emit-dir DIR] [--tests DIR]
-[--domain-size N] [--lean-root DIR] [--python PY]`.
+[--domain-size N] [--lean-root DIR] [--python PY] [--no-run]` (`--no-run` writes the tests without running them).
 
 To feed the observations back, pass the generated directory to the synthesizer like any
 test suite (`scripts/synth_specs.py <ast> <source> <Module> --tests DIR` takes one
@@ -399,7 +399,7 @@ reaches level L1. Otherwise it stays at L0, and the reason is recorded.
   (`AUTOFORM_CLAUDE_AUTH=login`, the default, or `api-key`), or the Anthropic Messages API
   through the `anthropic` SDK (`AUTOFORM_CLAUDE_AUTH=api`). The proving agents always need
   the CLI.
-- The Python the analysed code needs (`AUTOFORM_PYTHON`, default `python3`), with the
+- The Python the analysed code needs (`AUTOFORM_PYTHON`, default the interpreter running autoform), with the
   code's own dependencies importable. The model stage runs the real functions.
 
 **The analysed code is executed.** The model, fuzz and check stages import the repository and

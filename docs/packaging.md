@@ -10,6 +10,11 @@ autoform --version
 autoform doctor
 ```
 
+The one runtime dependency is `hypothesis>=6,<7`. Optional extras (`pyproject.toml`):
+`machine` (pinned `pypcode`, `pyelftools`, `macholib`, `pefile`), `llm` (`anthropic>=1,<2`,
+for `AUTOFORM_CLAUDE_AUTH=api`), `bedrock` (`anthropic[bedrock]`, for `AUTOFORM_CLAUDE_AUTH=bedrock`)
+and `test`.
+
 CI builds `autoform_lean-<version>-py3-none-any.whl` and a source distribution.
 Download the `python-distributions` artifact from the **Python package** workflow
 and install the wheel with `python -m pip install /path/to/the.whl`. The source

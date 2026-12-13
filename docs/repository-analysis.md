@@ -44,8 +44,11 @@ Mixed-language runs add child modules such as `TranslatedJava` and
   retains child certificates without promoting their claims to whole-repository proof.
 
 The inventory hashes regular files without following symlinks or reading special
-files. VCS metadata and the active output workspace are explicitly excluded, and so
-are the Gradle/Maven build products and test sources described below. File
+files. VCS metadata (`vcs_metadata`) and caller-named paths such as the active output
+workspace (`caller_excluded`) are explicitly excluded, and so are the Gradle/Maven build
+products and test sources described below. A supported file larger than the per-file cap
+(`AUTOFORM_MAX_FILE_BYTES`, default 16 MiB, `0` = none) stays in `files` as unsupported and
+is listed under `excluded` as `max_file_bytes`. File
 presence in an AST does not show that every function parsed successfully. Export
 truncation and the lack of an independent compiler function census remain visible.
 Files outside the selected directory, including external dependencies, are outside
