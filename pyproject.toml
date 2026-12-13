@@ -69,3 +69,14 @@ norecursedirs = [
 packages = ["autoform", "autoform.harness", "autoform.nl"]
 package-dir = {"" = "src"}
 include-package-data = false
+
+[tool.ruff]
+# Used by scripts/tidy.py --format and the tidy workflow. Formatting is limited to src/ and
+# tests/ there; scripts/ and cartographer/ feed cache keys and provenance digests.
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Report-only checks that find real defects; the tidy workflow never auto-fixes these
+# (an "unused" import can be a re-export that another script or test relies on).
+select = ["F401", "F811", "F841", "E711", "E712", "E722", "B006"]
