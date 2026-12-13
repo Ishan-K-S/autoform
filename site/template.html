@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}} · autoform</title>
+<meta name="description" content="{{summary}}">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="{{slug}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search the site  ( / )" aria-label="Search" autocomplete="off"><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages">{{nav}}</nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">{{title}}</h1>
+    <p class="lede">{{summary}}</p>
+    {{content}}
+    <footer class="foot">Built from commit <code>{{sha}}</code>. Tables marked “built from the repository” are regenerated on every build. <a href="{{edit}}">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4>{{toc}}</aside>
+</div>
+<div id="lightbox" hidden><button aria-label="Close">×</button><img alt=""></div>
+<script src="assets/site.js"></script>
+</body>
+</html>
