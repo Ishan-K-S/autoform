@@ -21,7 +21,7 @@ import json
 import os
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict
 from pathlib import Path
 
@@ -441,23 +441,36 @@ def describe(
     batches = [keyed[i : i + batch_size] for i in range(0, len(keyed), batch_size)]
     answers, cost, errors, over = {}, 0.0, [], []
     if use_model and batches:
-        # Waves of `parallel` batches; before each wave the budget is checked against the
-        # dearest batch measured so far, so the stage stops at a function, never mid-wave.
+        # A sliding window of `parallel` batches: a finished batch is replaced at once, so one
+        # slow batch no longer idles the other workers. Before each submit the budget is checked
+        # against the dearest batch measured so far times the batches then in flight, so the stage
+        # still stops at a function and overshoots by at most that estimate. Results are folded
+        # in batch order, so the output does not depend on which batch finished first.
         width = max(1, parallel)
-        waves = [batches[i : i + width] for i in range(0, len(batches), width)]
-        per_batch = 0.0
+        results, pending, next_batch, per_batch, spent = {}, {}, 0, 0.0, 0.0
         with ThreadPoolExecutor(max_workers=width) as pool:
-            for wi, wave in enumerate(waves):
-                if llm.over_budget(cost, budget_usd, per_batch * len(wave)):
-                    over = [fn for later in waves[wi:] for b in later for _, fn in b]
-                    break
-                results = list(pool.map(lambda b: _ask_batch(b, language, model), wave))
-                for got, c, err in results:
-                    answers.update(got)
-                    cost += c
-                    if err:
-                        errors.append(err)
-                per_batch = max([per_batch] + [c for _, c, _ in results])
+            while next_batch < len(batches) or pending:
+                while next_batch < len(batches) and len(pending) < width:
+                    if llm.over_budget(spent, budget_usd, per_batch * (len(pending) + 1)):
+                        break
+                    future = pool.submit(_ask_batch, batches[next_batch], language, model)
+                    pending[future] = next_batch
+                    next_batch += 1
+                if not pending:
+                    break  # over budget with nothing in flight: the rest is skipped
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index = pending.pop(future)
+                    results[index] = future.result()
+                    spent += results[index][1]
+                    per_batch = max(per_batch, results[index][1])
+        over = [fn for later in batches[next_batch:] for _, fn in later]
+        for index in sorted(results):
+            got, c, err = results[index]
+            answers.update(got)
+            cost += c
+            if err:
+                errors.append(err)
         if budget_usd is not None:
             skips = [llm.budget_skip(fn["name"], cost, budget_usd, per_batch) for fn in over]
             llm.record_skips(out_dir, "describe", skips)

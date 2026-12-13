@@ -117,6 +117,7 @@ def test_api_backend_prices_usage_and_caches(api_env, monkeypatch):
 
 
 def test_api_backend_errors_are_llm_errors(api_env, monkeypatch):
+    monkeypatch.setenv("AUTOFORM_LLM_RETRIES", "0")  # this test is about error translation
     httpx2 = pytest.importorskip("httpx2")
     calls = []
 
