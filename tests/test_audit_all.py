@@ -128,3 +128,34 @@ def test_project_axioms_prevent_passing_audit(tmp_path, monkeypatch, kind):
     monkeypatch.setattr('sys.argv', ['audit_all.py','--strict','-o',str(report)])
     assert audit.main() == 1
     assert 'project axioms' in str(json.loads(report.read_text())['verdict'])
+
+
+def _help_text(capsys, monkeypatch):
+    audit = load(str(Path(SCRIPTS) / "audit_all.py"), "af_audit_help")
+    monkeypatch.setattr("sys.argv", ["audit_all.py", "--help"])
+    with pytest.raises(SystemExit):
+        audit.main()
+    return " ".join(capsys.readouterr().out.split())
+
+
+def test_strict_help_matches_behaviour(capsys, monkeypatch):
+    """--strict fails on a missing/skipped kernel replay (audit_all.py strict branches), and
+    does not change how demonstration sorries are treated, so the help must not claim it does."""
+    text = _help_text(capsys, monkeypatch)
+    strict = text.split("--strict ", 1)[1].split(" --no-fresh", 1)[0]
+    assert "fail on demonstration" not in strict.lower()
+    assert "never fail" in strict
+    assert "leanchecker" in strict and "skipped" in strict
+
+
+def test_strict_fails_on_skipped_replay_but_not_on_demonstration_sorry(tmp_path, monkeypatch):
+    audit = load(str(Path(SCRIPTS) / "audit_all.py"), "af_audit_strict")
+    demo = tmp_path / "Autoform" / "Demo.lean"
+    demo.parent.mkdir(parents=True)
+    demo.write_text("theorem t : True := by sorry\n")
+    monkeypatch.setattr(audit, "REPO", tmp_path)
+    report = tmp_path / "audit.json"
+    monkeypatch.setattr("sys.argv", ["audit_all.py", "--skip-lean", "--strict", "-o", str(report)])
+    assert audit.main() == 1
+    failures = json.loads(report.read_text())["verdict"]["failures"]
+    assert failures == ["kernel replay skipped (--strict)"]

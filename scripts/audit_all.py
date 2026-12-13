@@ -521,7 +521,9 @@ def main() -> int:
     ap.add_argument("--skip-lean", action="store_true",
                     help="source sweep only (no lake invocation)")
     ap.add_argument("--strict", action="store_true",
-                    help="also fail on demonstration sorries and on a missing leanchecker")
+                    help="also fail when the kernel replay did not run: leanchecker missing "
+                         "(UNVERIFIED) or skipped (--skip-lean). Sorries in demonstration files "
+                         "are reported but never fail the source sweep, with or without --strict")
     ap.add_argument("--no-fresh", action="store_true",
                     help="run leanchecker without --fresh (faster, weaker: it may check "
                          "almost nothing for a re-export-only root module)")
