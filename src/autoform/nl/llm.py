@@ -33,6 +33,21 @@ too (the per-call CLI and the proving agents): their backend is `login` or `api-
 them there, and it must be on the list as well. Unset means no policy. `autoform doctor`
 reports it (`policy_report`). Cache entries are written owner-only (`private_write`).
 
+Concurrency and failure handling live here, in one place, for every stage:
+
+  * Backpressure. At most `AUTOFORM_LLM_CONCURRENCY` (default 8) backend calls are in
+    flight process-wide, whatever each stage's own `--parallel` is; a caller over the limit
+    blocks. The limit is adaptive (AIMD): a rate-limit or overload response halves it, at most
+    once every two seconds, and every `limit` successes win one slot back.
+  * Retries. A rate limit, an overloaded or 5xx response, or a dropped connection is retried
+    up to `AUTOFORM_LLM_RETRIES` (default 3) times, with full-jitter exponential backoff capped
+    at `AUTOFORM_LLM_BACKOFF_MAX` seconds (default 60) and the server's `retry-after` honoured.
+    The backoff sleeps outside the gate, so a waiting call holds no slot. A refusal, a bad
+    key, an exhausted plan, a timeout (30 minutes already spent) and an unparseable answer are
+    not retried.
+  * Single flight. Concurrent identical cacheable calls share one backend call.
+  * The cache is written atomically, and an unreadable entry is a miss, not a crash.
+
 Spend is reported per call as `(text, cost_usd)`; the CLI reports its own cost, the api
 backend prices its usage. The per-run budget (`--budget-usd`) is enforced by the stages
 with `over_budget` / `record_skips` here: a stage starts no new function once the spend
@@ -49,7 +64,11 @@ import os
 import re
 import shutil
 import signal
+import random
 import subprocess
+import tempfile
+import threading
+import time
 from pathlib import Path
 
 CACHE = Path(os.environ.get("AUTOFORM_LLM_CACHE", Path.home() / ".cache/autoform/llm"))
@@ -77,6 +96,148 @@ PRICES = {
 
 class LLMError(RuntimeError):
     pass
+
+
+class TransientLLMError(LLMError):
+    """A failure worth retrying. `throttle` says the server pushed back (rate limit or
+    overload), so the concurrency gate shrinks; `retry_after` is the server's hint in seconds."""
+
+    def __init__(self, message: str, *, throttle: bool = False, retry_after: float | None = None):
+        super().__init__(message)
+        self.throttle = throttle
+        self.retry_after = retry_after
+
+
+# Text of a failure that more waiting cannot fix is checked first, so "usage limit reached" is
+# never mistaken for a rate limit.
+_PERMANENT_RE = re.compile(
+    r"usage limit|limit reached|credit balance|billing|quota|invalid api key|authentication"
+    r"|not logged in|/login|permission",
+    re.I,
+)
+_THROTTLE_RE = re.compile(r"rate.?limit|overloaded|too many requests|\b(429|529)\b", re.I)
+_TRANSIENT_RE = re.compile(
+    r"\b(500|502|503|504)\b|internal server error|bad gateway|service unavailable"
+    r"|gateway time-?out|econnreset|econnrefused|etimedout|enotfound|socket hang up"
+    r"|fetch failed|connection (reset|error|refused|closed)|network error|temporar(y|ily)"
+    r"|try again",
+    re.I,
+)
+
+
+def classify_failure(text: str) -> str | None:
+    """'throttle', 'transient' or None for the text of a failed call."""
+    if _PERMANENT_RE.search(text or ""):
+        return None
+    if _THROTTLE_RE.search(text or ""):
+        return "throttle"
+    if _TRANSIENT_RE.search(text or ""):
+        return "transient"
+    return None
+
+
+def _failure(message: str, kind: str | None, retry_after: float | None = None) -> LLMError:
+    if kind in ("throttle", "transient"):
+        return TransientLLMError(message, throttle=kind == "throttle", retry_after=retry_after)
+    return LLMError(message)
+
+
+def _env_number(name: str, default: float, minimum: float, cast=int):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = cast(raw)
+    except ValueError:
+        raise LLMError(f"{name}={raw!r} is not a number") from None
+    if value < minimum:
+        raise LLMError(f"{name}={raw!r} must be at least {minimum}")
+    return value
+
+
+class _Gate:
+    """A process-wide concurrency limit that backs off under pushback (AIMD)."""
+
+    COOLDOWN = 2.0  # seconds between halvings: one burst of 429s is one signal, not N
+
+    def __init__(self, limit: int):
+        self.max = self.limit = limit
+        self.inflight = self.successes = 0
+        self._last_cut = float("-inf")
+        self._cond = threading.Condition()
+
+    def acquire(self) -> None:
+        with self._cond:
+            while self.inflight >= self.limit:
+                self._cond.wait()
+            self.inflight += 1
+
+    def release(self, outcome: str) -> None:
+        with self._cond:
+            self.inflight -= 1
+            if outcome == "throttle":
+                now = _now()
+                if now - self._last_cut >= self.COOLDOWN:
+                    self.limit = max(1, self.limit // 2)
+                    self._last_cut = now
+                self.successes = 0
+            elif outcome == "ok":
+                self.successes += 1
+                if self.successes >= self.limit and self.limit < self.max:
+                    self.limit += 1
+                    self.successes = 0
+            self._cond.notify_all()
+
+
+_now = time.monotonic
+_sleep = time.sleep
+_GATE: _Gate | None = None
+_GATE_LOCK = threading.Lock()
+_FLIGHTS: dict[str, threading.Event] = {}
+_FLIGHT_LOCK = threading.Lock()
+
+
+def gate() -> _Gate:
+    global _GATE
+    with _GATE_LOCK:
+        if _GATE is None:
+            _GATE = _Gate(_env_number("AUTOFORM_LLM_CONCURRENCY", 8, 1))
+        return _GATE
+
+
+def reset_limits() -> None:
+    """Forget the gate, so the next call re-reads `AUTOFORM_LLM_CONCURRENCY` (tests, and a
+    caller that changed the environment)."""
+    global _GATE
+    with _GATE_LOCK:
+        _GATE = None
+
+
+def with_retries(call):
+    """Run `call()` under the gate, retrying transient failures with jittered backoff. The
+    sleep is outside the gate, so a call waiting to retry occupies no slot."""
+    retries = _env_number("AUTOFORM_LLM_RETRIES", 3, 0)
+    base = _env_number("AUTOFORM_LLM_BACKOFF", 2.0, 0.0, float)
+    cap = _env_number("AUTOFORM_LLM_BACKOFF_MAX", 60.0, 0.0, float)
+    g = gate()
+    for attempt in range(retries + 1):
+        g.acquire()
+        outcome, failure = "other", None
+        try:
+            result = call()
+            outcome = "ok"
+            return result
+        except TransientLLMError as exc:
+            outcome, failure = ("throttle" if exc.throttle else "other"), exc
+        finally:
+            g.release(outcome)
+        if attempt == retries:
+            raise failure
+        if failure.retry_after is not None:
+            delay = min(cap, failure.retry_after) + random.uniform(0, 1)
+        else:
+            delay = random.uniform(0, min(cap, base * 2**attempt))
+        _sleep(delay)
 
 
 ALLOWED_ENV = "AUTOFORM_LLM_ALLOWED_BACKENDS"
@@ -174,11 +335,30 @@ def private_write(path: Path, text: str) -> bool:
         os.chmod(path.parent, 0o700)  # also tightens a cache an older version left 0755
     except OSError:
         return False
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as stream:
-        os.fchmod(stream.fileno(), 0o600)  # an entry an older version left 0644
-        stream.write(text)
+    # Write beside the target and rename over it: a reader (or a crash) never sees a half-written
+    # entry. mkstemp creates the file 0600.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return True
+
+
+def read_cache(path: Path) -> str | None:
+    """The cached text, or None when the entry is missing, unreadable or malformed (a cache
+    entry left by a crash must cost a re-ask, not the run)."""
+    try:
+        text = json.loads(Path(path).read_text())["text"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return text if isinstance(text, str) else None
 
 
 _API_CLIENT = None
@@ -327,6 +507,36 @@ def _api_errors() -> tuple:
     return errors
 
 
+_CONNECTION_ERRORS = {
+    "APIConnectionError",
+    "APITimeoutError",
+    "EndpointConnectionError",
+    "ConnectTimeoutError",
+    "ReadTimeoutError",
+}
+
+
+def _api_failure_kind(exc: BaseException) -> str | None:
+    status = getattr(exc, "status_code", None)
+    name = type(exc).__name__
+    if status in (429, 529) or name == "RateLimitError":
+        return "throttle"
+    if (
+        name in _CONNECTION_ERRORS
+        or status in (408, 409)
+        or (isinstance(status, int) and status >= 500)
+    ):
+        return "transient"
+    return None
+
+
+def _retry_after(exc: BaseException) -> float | None:
+    try:
+        return float(exc.response.headers["retry-after"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def ask_api(prompt: str, *, model: str | None = None, timeout: int = 1800) -> tuple[str, float]:
     """One Messages API call; (text, cost_usd) with the cost priced from the response usage."""
     model = api_model(model)
@@ -337,7 +547,11 @@ def ask_api(prompt: str, *, model: str | None = None, timeout: int = 1800) -> tu
             model=model, max_tokens=API_MAX_TOKENS, messages=[{"role": "user", "content": prompt}]
         )
     except _api_errors() as exc:  # the SDK's APIError family: status, connection and timeout errors
-        raise LLMError(f"model error ({type(exc).__name__}): {str(exc)[:500]}") from exc
+        raise _failure(
+            f"model error ({type(exc).__name__}): {str(exc)[:500]}",
+            _api_failure_kind(exc),
+            _retry_after(exc),
+        ) from exc
     except ImportError as exc:  # boto3 is imported when the first Bedrock request is signed
         if claude_auth() == "bedrock":
             raise LLMError(
@@ -375,23 +589,41 @@ def ask(
     """Return (text, cost_usd). Tool-using calls (tools != '') are never cached."""
     key = prompt_key(prompt, tools, max_turns, model)
     hit = CACHE / (key + ".json")
-    if cache and not tools and hit.is_file():
-        data = json.loads(hit.read_text())
-        return data["text"], 0.0
+    if not cache or tools:
+        return _ask_backend(prompt, cwd, tools, max_turns, timeout, model)
+    while True:
+        cached = read_cache(hit)
+        if cached is not None:
+            return cached, 0.0
+        with _FLIGHT_LOCK:
+            flight = _FLIGHTS.get(key)
+            if flight is None:
+                _FLIGHTS[key] = threading.Event()
+                break
+        # Another thread is already asking this exact question: wait for it, then re-read the
+        # cache (if it failed, the first waiter to wake asks for itself).
+        flight.wait()
+    try:
+        text, cost = _ask_backend(prompt, cwd, tools, max_turns, timeout, model)
+        if text:
+            private_write(hit, json.dumps({"text": text}))
+        return text, cost
+    finally:
+        with _FLIGHT_LOCK:
+            _FLIGHTS.pop(key).set()
+
+
+def _ask_backend(prompt, cwd, tools, max_turns, timeout, model) -> tuple[str, float]:
     if claude_auth() in SDK_MODES:
         if tools:
             raise LLMError(
                 f"the {claude_auth()} backend runs no tools; AUTOFORM_CLAUDE_AUTH=login or api-key for a "
                 f"call with tools={tools!r}"
             )
-        text, cost = ask_api(prompt, model=model, timeout=timeout)
-    else:
-        text, cost = ask_cli(
-            prompt, cwd, tools=tools, max_turns=max_turns, timeout=timeout, model=model
-        )
-    if cache and not tools and text:
-        private_write(hit, json.dumps({"text": text}))
-    return text, cost
+        return with_retries(lambda: ask_api(prompt, model=model, timeout=timeout))
+    return with_retries(
+        lambda: ask_cli(prompt, cwd, tools=tools, max_turns=max_turns, timeout=timeout, model=model)
+    )
 
 
 def ask_cli(
@@ -437,12 +669,11 @@ def ask_cli(
     try:
         data = json.loads(out)
     except ValueError:
-        raise LLMError("unparseable CLI output: " + (out or err)[-500:])
+        tail = (out or err)[-500:]
+        raise _failure("unparseable CLI output: " + tail, classify_failure(err or out)) from None
     if data.get("is_error"):
-        raise LLMError(
-            "model error: "
-            + str(data.get("result") or [data.get("subtype"), data.get("errors")])[:500]
-        )
+        detail = str(data.get("result") or [data.get("subtype"), data.get("errors")])[:500]
+        raise _failure("model error: " + detail, classify_failure(detail))
     return data.get("result") or "", float(data.get("total_cost_usd") or 0)
 
 

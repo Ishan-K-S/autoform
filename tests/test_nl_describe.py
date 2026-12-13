@@ -282,3 +282,88 @@ def test_fallback_on_c_fixture_mentions_c_semantics():
     spec = describe.fallback(add, "c")
     assert "C expression `a + b`" in spec.properties[0].text
     assert len(spec.properties) >= 2
+
+
+# --- scheduling: a sliding window, not barrier waves ----------------------------------------
+
+
+def test_a_slow_batch_does_not_hold_back_the_next_ones(monkeypatch, tmp_path):
+    """With two workers, batch 0 blocks until batches 1-5 have all started. Barrier waves
+    could not start batch 2 until batch 0 finished, so this would time out."""
+    import threading
+
+    started, lock, all_started = [], threading.Lock(), threading.Event()
+    state = {"now": 0, "peak": 0}
+
+    def ask_batch(batch, language, model):
+        index = int(batch[0][0][1:]) - 1
+        with lock:
+            started.append(index)
+            state["now"] += 1
+            state["peak"] = max(state["peak"], state["now"])
+            if len(started) == 6:
+                all_started.set()
+        ok = all_started.wait(timeout=5) if index == 0 else True
+        with lock:
+            state["now"] -= 1
+        assert ok, "batch 0 was still running but batches 2.. had not started"
+        return {}, 0.0, None
+
+    monkeypatch.setattr(describe, "_ask_batch", ask_batch)
+    describe.describe(
+        translation([fn(f"g{i}") for i in range(6)]),
+        tmp_path,
+        batch_size=1,
+        parallel=2,
+        use_model=True,
+    )
+    assert sorted(started) == list(range(6))
+    assert state["peak"] <= 2  # the window never exceeds `parallel`
+
+
+def test_the_budget_stops_submission_and_names_what_was_skipped(monkeypatch, tmp_path):
+    monkeypatch.setattr(describe, "_ask_batch", lambda batch, language, model: ({}, 1.0, None))
+    describe.describe(
+        translation([fn(f"g{i}") for i in range(6)]),
+        tmp_path,
+        batch_size=1,
+        parallel=2,
+        use_model=True,
+        budget_usd=2.5,
+    )
+    meta = json.loads((tmp_path / "english.meta.json").read_text())
+    skipped = [s for s in meta["skipped"] if "budget" in s["reason"].lower()]
+    assert meta["cost_usd"] == 2.0  # two batches ran before the estimate crossed the cap
+    assert len(skipped) == 4
+
+
+def test_output_does_not_depend_on_which_batch_finishes_first(monkeypatch, tmp_path):
+    import time
+
+    def run(delays):
+        def ask_batch(batch, language, model):
+            key = batch[0][0]
+            time.sleep(delays[int(key[1:]) - 1])
+            return {key: good_entry(key, "f")}, 0.01, f"err-{key}"
+
+        monkeypatch.setattr(describe, "_ask_batch", ask_batch)
+        out = tmp_path / str(sorted(delays))
+        describe.describe(
+            translation([fn(f"g{i}") for i in range(4)]),
+            out,
+            batch_size=1,
+            parallel=4,
+            use_model=True,
+        )
+        return json.loads((out / "english.meta.json").read_text())["errors"]
+
+    assert (
+        run([0.0, 0.03, 0.06, 0.09])
+        == run([0.09, 0.06, 0.03, 0.0])
+        == [
+            "err-f1",
+            "err-f2",
+            "err-f3",
+            "err-f4",
+        ]
+    )

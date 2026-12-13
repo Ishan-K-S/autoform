@@ -36,6 +36,31 @@ Each stage reads and writes JSON in one run directory (default `artifacts/nl/<Mo
 skips any stage whose inputs and outputs are unchanged, and a failed stage does not stop
 the rest: later stages run on whatever exists, and the report is always written.
 
+## Concurrency and failure handling
+
+Every stage reaches the model through `autoform.nl.llm.ask`, which is where load and failure
+are handled, once, for all of them:
+
+- **Backpressure.** At most `AUTOFORM_LLM_CONCURRENCY` backend calls (default 8) run at a
+  time across the whole process, whatever the stages' own `--parallel` values add up to; a
+  caller over the limit waits. The limit adapts: a rate-limit or overload response halves
+  it (at most once every two seconds, so one burst counts once), and each `limit`
+  successes win one slot back, up to the configured maximum.
+- **Retries.** A transient failure (rate limit, overloaded or 5xx response, dropped
+  connection) is retried up to `AUTOFORM_LLM_RETRIES` times (default 3) after a
+  full-jitter exponential backoff, using the server's `retry-after` when it sends one. The
+  wait happens outside the gate, so a call waiting to retry holds no slot. A refusal, a bad
+  key, an exhausted plan, a timeout and an unparseable answer fail at once. A failed
+  attempt costs nothing and is never cached.
+- **Single flight.** Concurrent identical calls (same prompt and options) share one
+  backend call; the others read its cached answer at no cost.
+- **The cache.** Entries are written atomically, and an entry that cannot be read is
+  treated as a miss, so a crash mid-write costs one re-ask, not the run.
+
+The `describe` stage keeps a sliding window of `--parallel` batches in flight, refilled as
+each finishes, instead of waiting for the slowest batch of a wave; the budget is still
+checked before every submission, and its output does not depend on completion order.
+
 ## The model stage
 
 `src/autoform/nl/model.py` (`python -m autoform.nl.model <src> --out DIR [--tests DIR]`):
