@@ -21,7 +21,7 @@ The task premise "cut v0.0.1" cannot be carried out. Verified on 2026-12-13:
 - `pyproject.toml:7`, `src/autoform/__init__.py:3`, `lakefile.toml:3` all already say
   `0.0.1`; `CHANGELOG.md:79` already has a `## [0.0.1] - 2026-10-11` section, and the
   `## [Unreleased]` section (line 15) holds the work since `v0.0.1` (`fde1166`).
-- `git log --oneline v0.0.1..HEAD` is 5 commits on this branch's first-parent view and
+- `git log --oneline v0.0.1..HEAD` lists 5 commits (excluding this doc commit; includes merges of PRs #5 and #15) and
   `git diff v0.0.1 HEAD --stat` is 454 files changed, so the tree is far past the tag.
 
 `docs/releasing.md` section 5 step 4 and `scripts/release_check.sh` (tag check, lines
