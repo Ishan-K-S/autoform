@@ -42,6 +42,8 @@ needs one as `unsupported-import` rather than faking a return value.
 """
 import json, os, re, shutil, subprocess
 
+import sandbox
+
 RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wasm_run.mjs")
 
 # Where a wasm-capable clang and wasm-ld tend to live on a machine that has one but has
@@ -206,9 +208,12 @@ class WasmCaller:
             with open(req, "w") as fh:
                 json.dump(pending, fh)
             try:
-                r = subprocess.run([self.tc["node"], RUNNER, self.wasm, req],
-                                   capture_output=True, text=True,
-                                   timeout=self.timeout + 2 * len(pending))
+                # The wasm module is the code under test: node runs it with no network and
+                # writes only under `self.work` (which already holds the module and requests).
+                r = sandbox.sandboxed([self.tc["node"], RUNNER, self.wasm, req],
+                                      work=self.work).run(
+                    capture_output=True, text=True,
+                    timeout=self.timeout + 2 * len(pending))
                 out, timed_out = r.stdout, False
             except subprocess.TimeoutExpired as e:
                 out = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) \

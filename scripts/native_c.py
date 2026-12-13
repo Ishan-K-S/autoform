@@ -253,6 +253,15 @@ def _link_failure(diagnostics):
                  or 'Undefined symbols' in diagnostics or 'ld returned' in diagnostics))
 
 
+def _compile_run(command, work):
+    """Run a compiler step under `scripts/sandbox.py`: it preprocesses and parses the
+    subject's sources (`#include`, `__has_include`), so it gets the worker's confinement --
+    no network, writes only under `work`, which holds every output (`-o`, `-MF`) and,
+    through the sandbox's TMPDIR, the compiler's scratch files. System headers stay readable.
+    With `AUTOFORM_SANDBOX=off` the command runs as before."""
+    return sandbox.sandboxed(command, work=work).run(capture_output=True, text=True, timeout=60)
+
+
 def _cpp_admit(unit, path, lines, bindings, flags, skipped, source):
     """C++ only: syntax-check a unit's thunks before any library is built from it.
 
@@ -268,8 +277,7 @@ def _cpp_admit(unit, path, lines, bindings, flags, skipped, source):
     for _ in range(3):
         unit.write_text('\n'.join(lines) + '\n')
         try:
-            proc = subprocess.run(['c++', '-fsyntax-only', *flags, '-x', 'c++', str(unit)],
-                                  capture_output=True, text=True, timeout=60)
+            proc = _compile_run(['c++', '-fsyntax-only', *flags, '-x', 'c++', str(unit)], unit.parent)
         except (OSError, subprocess.TimeoutExpired):
             return lines, bindings   # the build reports it
         if proc.returncode == 0:
@@ -419,15 +427,15 @@ def compile_sources(source, funcs, work, population=None):
         if partners:
             record['link_partners'] = [str(p.relative_to(source)) for p in partners]
         try:
-            proc = subprocess.run(command, capture_output=True, text=True, timeout=60)
+            proc = _compile_run(command, scratch_root)
             record.update(exit_code=proc.returncode, diagnostics=proc.stdout + proc.stderr)
             if proc.returncode:
                 return False, record
             if len(selected) + len(partners) > 1:
                 # A shared -MF is overwritten by each translation unit. Ask for
                 # the union before accepting evidence from the combined library.
-                dep = subprocess.run([compiler, *arch, *flags, '-MM', '-MT', 'autoform', *inputs],
-                                     capture_output=True, text=True, timeout=60)
+                dep = _compile_run([compiler, *arch, *flags, '-MM', '-MT', 'autoform', *inputs],
+                                   scratch_root)
                 if dep.returncode:
                     record.update(exit_code=dep.returncode, diagnostics=dep.stderr)
                     return False, record
