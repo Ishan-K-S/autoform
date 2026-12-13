@@ -128,12 +128,12 @@ Optional, NOT recommended (TestFixturePython): to force it into the build, add
    CI job and `leanchecker --fresh` would fail with it. Before merging, run
    `lake build Autoform.Specs.CharLiteralSpec Autoform.Specs.VariadicSpec` on a machine with Lean.
 2. `#guard_msgs` expectations are exact strings of `Repr` output. In particular
-   `CharLiteralSpec.lean:66-72,76-78` expect `Autoform.Core.EResult.val (Autoform.Core.Val.int 3)`
-   and `VariadicSpec.lean:61,65` expect `...Val.tuple [Autoform.Core.Val.int 1, Autoform.Core.Val.int 2]`
+   `CharLiteralSpec.lean:68-79` expect `Autoform.Core.EResult.val (Autoform.Core.Val.int 3)`
+   and `VariadicSpec.lean:56-61` expect `...Val.tuple [Autoform.Core.Val.int 1, Autoform.Core.Val.int 2]`
    and `EResult.exn (Autoform.Core.Val.str "TypeError")`. The derived `Repr` formatting (line
    wrapping at width 120, parenthesisation) was not checked. A one-character mismatch fails
-   the build. The long VariadicSpec message line (`:61`) is the most likely to wrap.
-3. The `rfl` theorems (`CharLiteralSpec.lean:84-86,90-92`, `VariadicSpec.lean:69-72`) rely on
+   the build. The long VariadicSpec message line (`:56`) is the most likely to wrap.
+3. The `rfl` theorems (`CharLiteralSpec.lean:82-93`, `VariadicSpec.lean:66-69`) rely on
    kernel reduction of `applyFunc` through `strByte`, `binop "=="`, `loop` and `bindParams`.
    `applyFunc` is defined by structural recursion on fuel and the comment at
    `Semantics.lean:1021-1022` shows proofs about it are sensitive to unfolding. If any of those
