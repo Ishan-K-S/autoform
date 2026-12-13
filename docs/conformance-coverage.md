@@ -94,7 +94,7 @@ compared 34, blocked (unexercised) 343, not-translated-fully (holes) 83, blocked
 (`conformance.json` `skipped`). The case cap (`MAX_TOTAL_CASES`, default 600,
 `differential.py:176`) dropped 4228 of 4828 recorded cases (`case_cap`). Within the
 unencodable skips (`unencodable_reasons`): `Cache.__getitem__: wide` 4000, remaining
-dominated by `local-class-captures` (about 160 summed) and
+dominated by `local-class-captures` (168 summed) and
 `class-identity-unresolved:...dict_keyiterator` 23. These are Python-side encoder refusals
 (`differential.py:469` `local-class-captures`, `:499/:511` `container-subclass-state`,
 `:506/:512` `wide` with `MAX_ELEMS = 512` at `:183`), and they are not counted as
@@ -141,9 +141,9 @@ above. The doc's own statement, evidence-cachetools.md:140-143, is that modellin
    `threading.Lock`/`RLock`/`Condition` (enter returns the receiver or true, exit returns
    false, no state change), and have the case builder in `differential.py` encode a lock
    argument as that contract object rather than whatever it encodes today. Step 1 is
-   diagnostic and Python-side: run one case with `lean_repr` printed (`adjudicate` already
-   stores `"lean_repr": line[:400]` for conclusive cases only, `:5397-5398`; store it for
-   `incon` cases too, `:5395-5396`, so the receiver value reaching the hole is visible).
+   diagnostic and Python-side: run one case with `lean_repr` printed (`adjudicate` stores `"lean_repr": line[:400]` for agree/diverge and for
+   `undecidable` verdicts, `:5395-5398`, but the `hole`/`outOfFuel` return at `:5348-5352`
+   carries only the label; add `lean_repr` there so the value reaching the hole is visible).
    Expected effect if all 13 flip to conclusive: 13 cases, about 33%.
 2. Non-callable callee (`call:value:not-callable`, 7 of 40 = 17.5%; 8 of 36 = 22.2%).
    Proposal: first record which value reaches `Semantics.lean:3142` (same diagnostic as
@@ -189,4 +189,4 @@ suite-traced only), so the two shares are not comparable.
   `:2969`) fires for `__enter__`, and which value reaches `call:value:not-callable`: no
   Lean here and the artifact stores no `lean_repr` for inconclusive cases.
 * That causes in the 227-case run match the defect runs' ranking.
-* Rendered effort and the effect of any proposed fix; none was implemented.
+* The effect of any proposed fix; none was implemented.
