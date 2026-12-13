@@ -82,7 +82,10 @@ report; see `docs/repository-analysis.md`.
   holds the whole corpus. See `docs/scale.md`.
 * `--timeout` bounds the whole run (exit `143`; `pipeline.json` or `run.json` names the
   stage it stopped in; for `regress` it bounds **each** of the two pipeline runs instead); `--stage-timeout` (`assure`, default 7200 s) bounds each stage,
-  and a timed-out stage keeps its log and withholds the guarantee.
+  and a timed-out stage keeps its log and withholds the guarantee. On the Rust path
+  (`--lang rust`, or a Cargo library crate under `auto`), `assure` passes `--stage-timeout`,
+  not `--timeout`, as the limit on the whole `rust_aeneas.py` run, and `--timeout` has no
+  effect there; `source` on the Rust path is bounded by `--timeout`.
 * `--max-file-bytes N` (default 16 MiB, `0` = no cap) keeps a supported source file
   larger than N bytes away from Joern. It is never dropped silently: the inventory keeps
   it as an unsupported file listed under `excluded` with reason `max_file_bytes`, and

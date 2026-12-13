@@ -200,7 +200,7 @@ binds its source observations, specification and mutation reports to this snapsh
 3. **Kernel re-verification** — `leanchecker` replays the compiled `.olean`s through the
    kernel from an empty environment.
 
-Three facts about check 3:
+Four facts about check 3:
 
 * `leanchecker` **ships with the Lean toolchain** (v4.28.0+). The standalone `lean4checker`
   is deprecated; there is nothing to install and no Homebrew formula.
@@ -208,8 +208,11 @@ Three facts about check 3:
   only imports and no declarations of its own — the shape of `Autoform.lean`. The naive
   invocation produces a VERIFIED result that checked nothing. The audit records which mode
   ran, because the two are not equally strong.
+* **The record is keyed `lean4checker`.** `audit.json` stores the `leanchecker` result under
+  the key `lean4checker` (`scripts/audit_all.py`, `report["lean4checker"]`), a name kept from
+  the standalone tool; `scripts/sacm.py` reads that key for `G5`/`G5.1`.
 * **A missing checker is UNVERIFIED, never a pass**, and `--strict` (which CI uses) turns
-  that into a build failure.
+  that, and a replay skipped by `--skip-lean`, into a build failure.
 
 That the checker rejects bad input has been demonstrated twice rather than assumed: by
 installing a bogus declaration with `Environment.addDeclCore (doCheck := false)`, and by
@@ -257,9 +260,9 @@ wrong:
 
 | Goal | Claim | Evidence | Kind |
 |---|---|---|---|
-| **G1** | The module behaves as specified. | roll-up of G2–G5 | — |
+| **G1** | The module behaves as specified. | roll-up of G2–G5, additionally capped at `UNSUPPORTED` by any hole occurrence and at `WEAK` while G2 is `TEST` evidence | — |
 | **G2** | Faithfulness: the Lean semantics agrees with the real runtime on this module. | `conformance.json` | TEST |
-| **G3** | Coverage: the module is translated without holes. Split into **G3.1** (the call-closed verifiable core) and **G3.2** (the claim people read G3.1 as making — that these functions do not hole at runtime), the latter answerable only by execution. | `ast-*.json`, `ledger-*.json`, `core-oracle.json` | STATIC / TEST |
+| **G3** | Coverage: the module is translated without holes. Split into **G3.1** (the call-closed verifiable core) and **G3.2** (the claim people read G3.1 as making — that these functions do not hole at runtime), the latter answerable only by execution. A **G3.3** (closure by contract) is added when the ledger reports contract-closed functions. | `ast-*.json`, `ledger-*.json`, `core-oracle.json` | STATIC / TEST |
 | **G4** | Adequacy: the specifications are non-vacuous — they constrain the behaviour they appear to. | `mutation.json` | TEST |
 | **G5** | Validity: all theorems are kernel-checked and depend on no unsound axiom. **G5.1** narrows this to what the repo-wide sweep earns. | `audit.json` | PROOF |
 
@@ -381,7 +384,7 @@ Every figure in this repository is regenerable.
 
 ```sh
 lake build && python3 scripts/audit_all.py --strict   # axioms, escapes, kernel replay
-cat audit.json                                        # incl. which leanchecker mode ran
+cat audit.json                                        # lean4checker key: which leanchecker mode ran
 python3 scripts/differential.py ast-<M>.json <src> <M> 5 && cat conformance.json
 python3 scripts/core_oracle.py ast-<M>.json <M> <src>  && cat core-oracle.json
 python3 scripts/mutate.py <lean-file> <module>         && cat mutation.json
