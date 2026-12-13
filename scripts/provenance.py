@@ -44,6 +44,7 @@ Subcommands
 
 `scripts/check_provenance.py` is the enforcement half.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -144,6 +145,7 @@ def pinned_joern() -> str:
 # Digests and source revisions
 # --------------------------------------------------------------------------- #
 
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -154,13 +156,22 @@ def sha256_file(path: Path) -> str:
 
 def exporter_sources(path: Path) -> dict[str, str]:
     from compiler_sources import source_files
+
     return {relrepo(p): sha256_file(p) for p in source_files(path)}
 
 
 # Tool caches only: never source a frontend would parse, so they neither demote a
 # checkout to the digest fallback nor enter the digest.
-SKIP_DIRS = {".git", "__pycache__", ".lake", "node_modules", ".mypy_cache",
-             ".pytest_cache", ".hypothesis", ".ruff_cache"}
+SKIP_DIRS = {
+    ".git",
+    "__pycache__",
+    ".lake",
+    "node_modules",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".hypothesis",
+    ".ruff_cache",
+}
 
 
 def tree_sha256(root: Path) -> str:
@@ -197,9 +208,9 @@ def git_source_commit(src: Path) -> str | None:
     """
     src = Path(src).resolve()
     try:
+
         def git(*args):
-            return subprocess.run(["git", "-C", str(src), *args],
-                                  capture_output=True, timeout=60)
+            return subprocess.run(["git", "-C", str(src), *args], capture_output=True, timeout=60)
 
         head = git("rev-parse", "--verify", "HEAD")
         tracked = git("ls-tree", "-r", "--name-only", "-z", "HEAD", "--", ".")
@@ -251,8 +262,15 @@ def relrepo(p: Path) -> str:
 SCHEMA_VERSION = 1
 
 REQUIRED_FIELDS = (
-    "schema_version", "artifact", "artifact_sha256", "joern_version",
-    "exporter", "exporter_sha256", "source_path", "source_revision", "command",
+    "schema_version",
+    "artifact",
+    "artifact_sha256",
+    "joern_version",
+    "exporter",
+    "exporter_sha256",
+    "source_path",
+    "source_revision",
+    "command",
 )
 
 
@@ -263,8 +281,11 @@ def cmd_record(args) -> int:
         return 2
     src = Path(args.source).resolve()
     if not src.exists():
-        print(f"provenance: source tree {src} does not exist; a provenance record whose "
-              f"source_revision is invented is worse than none.", file=sys.stderr)
+        print(
+            f"provenance: source tree {src} does not exist; a provenance record whose "
+            f"source_revision is invented is worse than none.",
+            file=sys.stderr,
+        )
         return 2
     exporter = Path(args.exporter)
     exporter_abs = exporter if exporter.is_absolute() else REPO / exporter
@@ -280,8 +301,11 @@ def cmd_record(args) -> int:
         det = detect_joern()
     except JoernAbsent as e:
         print(f"provenance: cannot record — {e}", file=sys.stderr)
-        print("provenance: recording an artifact without knowing which Joern made it is "
-              "the gap this tool closes; refusing.", file=sys.stderr)
+        print(
+            "provenance: recording an artifact without knowing which Joern made it is "
+            "the gap this tool closes; refusing.",
+            file=sys.stderr,
+        )
         return 2
 
     rec = {
@@ -307,8 +331,10 @@ def cmd_record(args) -> int:
     PROV_DIR.mkdir(exist_ok=True)
     out = record_path(artifact)
     out.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n")
-    print(f"provenance: wrote {relrepo(out)} (joern {rec['joern_version']}, "
-          f"source {rec['source_revision'][:24]}…)")
+    print(
+        f"provenance: wrote {relrepo(out)} (joern {rec['joern_version']}, "
+        f"source {rec['source_revision'][:24]}…)"
+    )
     return 0
 
 
@@ -335,12 +361,15 @@ def cmd_joern_version(args) -> int:
             print(f"joern-version: {e}", file=sys.stderr)
             return 2
         if det["joern_version"] != want:
-            print(f"joern-version: MISMATCH — installed {det['joern_version']}, "
-                  f"`joern-version` pins {want}. The neutral AST is a function of the "
-                  f"front end: regenerating with this build may change ast-*.json for "
-                  f"reasons that have nothing to do with the source. Install the pinned "
-                  f"release (docs/running.md) or change the pin deliberately and "
-                  f"regenerate every artifact.", file=sys.stderr)
+            print(
+                f"joern-version: MISMATCH — installed {det['joern_version']}, "
+                f"`joern-version` pins {want}. The neutral AST is a function of the "
+                f"front end: regenerating with this build may change ast-*.json for "
+                f"reasons that have nothing to do with the source. Install the pinned "
+                f"release (docs/running.md) or change the pin deliberately and "
+                f"regenerate every artifact.",
+                file=sys.stderr,
+            )
             return 1
         print(f"joern-version: matches pin ({want})")
     return 0
@@ -359,8 +388,11 @@ def main() -> int:
     rc.add_argument("--source", required=True, help="source tree the CPG was built from")
     rc.add_argument("--exporter", required=True, help="the .sc script that produced it")
     rc.add_argument("--command", required=True, help="the exact command line used")
-    rc.add_argument("--note", help="free-text statement recorded with the artifact "
-                    "(e.g. that the export is not byte-stable)")
+    rc.add_argument(
+        "--note",
+        help="free-text statement recorded with the artifact "
+        "(e.g. that the export is not byte-stable)",
+    )
     rc.set_defaults(fn=cmd_record)
 
     sh = sub.add_parser("show", help="print an artifact's provenance record")

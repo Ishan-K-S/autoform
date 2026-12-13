@@ -35,6 +35,7 @@ Usage:
 Exit: 0 no regression and no behaviour change; 1 at least one; 2 refused (a tool, the base
 model run, a build, or the control failed).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -87,12 +88,19 @@ def cargo_library_at(repo, ref, subdir=None):
     read with git; pr mode asks it of the base revision before it runs the leg here."""
     prefix = (subdir.strip("/") + "/") if subdir and subdir.strip("/") not in ("", ".") else ""
     try:
-        shown = subprocess.run(["git", "-C", str(repo), "show", "%s:%sCargo.toml" % (ref, prefix)],
-                               capture_output=True, text=True, timeout=60)
+        shown = subprocess.run(
+            ["git", "-C", str(repo), "show", "%s:%sCargo.toml" % (ref, prefix)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         if shown.returncode or not re.search(r"^\s*\[package\]", shown.stdout, re.M):
             return False
-        lib = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "%s:%ssrc/lib.rs" % (ref, prefix)],
-                             capture_output=True, timeout=60)
+        lib = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "-e", "%s:%ssrc/lib.rs" % (ref, prefix)],
+            capture_output=True,
+            timeout=60,
+        )
     except (OSError, subprocess.SubprocessError):
         return False
     return lib.returncode == 0 or bool(re.search(r"^\s*\[lib\]", shown.stdout, re.M))
@@ -147,12 +155,20 @@ def prepare(label, src, work, env, toolchain, need_doc=True):
     crate = os.path.join(root, "crate")
     shutil.copytree(src, crate, ignore=shutil.ignore_patterns("target", ".git"))
     cenv = dict(env, RUSTUP_TOOLCHAIN=toolchain, CARGO_TARGET_DIR=os.path.join(root, "target"))
-    r = ra.run(["cargo", "fetch", "--manifest-path", os.path.join(crate, "Cargo.toml")], env=cenv, timeout=900)
+    r = ra.run(
+        ["cargo", "fetch", "--manifest-path", os.path.join(crate, "Cargo.toml")],
+        env=cenv,
+        timeout=900,
+    )
     if r.returncode:
-        raise RustPathError("cargo-fetch-failed", "%s: cargo fetch failed: %s" % (label, ra.first_line(r.stderr)))
+        raise RustPathError(
+            "cargo-fetch-failed", "%s: cargo fetch failed: %s" % (label, ra.first_line(r.stderr))
+        )
     meta = ra.cargo_metadata(crate, env, toolchain)
     offline = dict(cenv, CARGO_NET_OFFLINE="true")
-    cargo_home = os.path.realpath(env.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo"))
+    cargo_home = os.path.realpath(
+        env.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+    )
     writable = [cargo_home, work]
     doc = ra.rustdoc_json(crate, work, offline, writable, meta)[0] if need_doc else None
     return dict(root=root, crate=crate, meta=meta, doc=doc, offline=offline, writable=writable)
@@ -161,9 +177,19 @@ def prepare(label, src, work, env, toolchain, need_doc=True):
 def native(tree, cases, work, env):
     if not cases:
         return {}, {}, None
-    return ra.native_results([(c["callee"], [ra.rust_lit(t, x) for t, x in zip(c["arg_types"], c["args"])])
-                              for c in cases], tree["crate"], tree["meta"], os.path.join(tree["root"], "harness"),
-                             work, env, tree["offline"], tree["writable"])
+    return ra.native_results(
+        [
+            (c["callee"], [ra.rust_lit(t, x) for t, x in zip(c["arg_types"], c["args"])])
+            for c in cases
+        ],
+        tree["crate"],
+        tree["meta"],
+        os.path.join(tree["root"], "harness"),
+        work,
+        env,
+        tree["offline"],
+        tree["writable"],
+    )
 
 
 def main(argv=None):
@@ -208,9 +234,22 @@ def run(a, out):
     # 1. the base model and its oracle cases
     base_out = os.path.join(out, "base-model")
     cases_path = os.path.join(base_out, "rust-cases.json")
-    cmd = [sys.executable, os.path.join(HERE, "rust_aeneas.py"), "--crate", os.path.abspath(a.base),
-           "--out", base_out, "--cases-out", cases_path, "--seed", str(a.seed),
-           "--cases", str(a.cases), "--random", str(a.random)]
+    cmd = [
+        sys.executable,
+        os.path.join(HERE, "rust_aeneas.py"),
+        "--crate",
+        os.path.abspath(a.base),
+        "--out",
+        base_out,
+        "--cases-out",
+        cases_path,
+        "--seed",
+        str(a.seed),
+        "--cases",
+        str(a.cases),
+        "--random",
+        str(a.random),
+    ]
     if a.lean_project:
         cmd += ["--lean-project", a.lean_project]
     if a.module:
@@ -219,17 +258,25 @@ def run(a, out):
     r = subprocess.run(cmd, env=env)
     if r.returncode not in (0, 1) or not os.path.exists(cases_path):
         err = os.path.join(base_out, "rust-error.json")
-        detail = json.load(open(err)) if os.path.exists(err) else {"error": "exit %d" % r.returncode}
-        raise RustPathError("base-model-failed", "the Rust path did not complete on the base revision: %s: %s"
-                            % (detail.get("error"), detail.get("message", "")), detail.get("hint"))
+        detail = (
+            json.load(open(err)) if os.path.exists(err) else {"error": "exit %d" % r.returncode}
+        )
+        raise RustPathError(
+            "base-model-failed",
+            "the Rust path did not complete on the base revision: %s: %s"
+            % (detail.get("error"), detail.get("message", "")),
+            detail.get("hint"),
+        )
     recorded = json.load(open(cases_path))
     toolchain = ra.pinned_rust_toolchain(env)
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="rust_regress_"))
     try:
-        trees = {"base": prepare("base", a.base, work, env, toolchain),
-                 "control": prepare("control", a.base, work, env, toolchain, need_doc=False),
-                 "head": prepare("head", a.head, work, env, toolchain)}
+        trees = {
+            "base": prepare("base", a.base, work, env, toolchain),
+            "control": prepare("control", a.base, work, env, toolchain, need_doc=False),
+            "head": prepare("head", a.head, work, env, toolchain),
+        }
         base_sigs, head_sigs = signatures(trees["base"]["doc"]), signatures(trees["head"]["doc"])
 
         # 2. inputs: the base model's cases, then native-only inputs for encodable holes
@@ -242,9 +289,19 @@ def run(a, out):
                 continue
             native_only.append(name)
             for v in ra.cases_for(sig[0], rng, cap=a.cases, nrand=a.random):
-                cases.append({"function": name, "callee": callee, "arg_types": sig[0], "ret_type": sig[1],
-                              "args": canon(list(v)), "rust": None, "aeneas": None, "verdict": None,
-                              "evidence": "native-only"})
+                cases.append(
+                    {
+                        "function": name,
+                        "callee": callee,
+                        "arg_types": sig[0],
+                        "ret_type": sig[1],
+                        "args": canon(list(v)),
+                        "rust": None,
+                        "aeneas": None,
+                        "verdict": None,
+                        "evidence": "native-only",
+                    }
+                )
 
         # 3. which functions can be called at head with the same signature
         not_comparable = {}
@@ -253,17 +310,24 @@ def run(a, out):
                 continue
             got = head_sigs.get(c["callee"])
             if got is None:
-                not_comparable[c["callee"]] = "removed at head (no public function %s)" % c["callee"]
+                not_comparable[c["callee"]] = (
+                    "removed at head (no public function %s)" % c["callee"]
+                )
             elif got[0] is None:
                 not_comparable[c["callee"]] = "not encodable at head: %s" % got[1]
             elif got[0] != [canon(c["arg_types"]), canon(c["ret_type"])]:
                 not_comparable[c["callee"]] = "signature changed at head"
-        added = sorted(name for callee, (_, _, name) in head_sigs.items() if callee not in base_sigs)
+        added = sorted(
+            name for callee, (_, _, name) in head_sigs.items() if callee not in base_sigs
+        )
         replay = [i for i, c in enumerate(cases) if c["callee"] not in not_comparable]
 
         # 4. native runs on the same inputs
-        print("rust_regress: %d cases (%d replayed at head); native runs: base, control, head"
-              % (len(cases), len(replay)), flush=True)
+        print(
+            "rust_regress: %d cases (%d replayed at head); native runs: base, control, head"
+            % (len(cases), len(replay)),
+            flush=True,
+        )
         base_res, base_notes, sandbox_rec = native(trees["base"], cases, work, env)
         ctrl_res, ctrl_notes, _ = native(trees["control"], cases, work, env)
         head_raw, head_notes_raw, _ = native(trees["head"], [cases[i] for i in replay], work, env)
@@ -274,13 +338,35 @@ def run(a, out):
             shutil.rmtree(work, ignore_errors=True)
 
     # 5. verdicts, the control first
-    counts = {k: 0 for k in ("regression", "behaviour-change", "unchanged", "inconclusive",
-                             "unstable", "not-comparable")}
-    control = {"cases": len(cases), "reproduced_base_model_run": 0, "flagged": 0, "flagged_detail": []}
+    counts = {
+        k: 0
+        for k in (
+            "regression",
+            "behaviour-change",
+            "unchanged",
+            "inconclusive",
+            "unstable",
+            "not-comparable",
+        )
+    }
+    control = {
+        "cases": len(cases),
+        "reproduced_base_model_run": 0,
+        "flagged": 0,
+        "flagged_detail": [],
+    }
     per_fn, findings = {}, []
     for i, c in enumerate(cases):
-        fn = per_fn.setdefault(c["callee"], {"function": c["function"], "callee": c["callee"],
-                                             "evidence": c["evidence"], "cases": 0, **{k: 0 for k in counts}})
+        fn = per_fn.setdefault(
+            c["callee"],
+            {
+                "function": c["function"],
+                "callee": c["callee"],
+                "evidence": c["evidence"],
+                "cases": 0,
+                **{k: 0 for k in counts},
+            },
+        )
         fn["cases"] += 1
         b = base_res.get(i)
         unstable = None
@@ -291,10 +377,20 @@ def run(a, out):
         cv, cwhy = classify(c, b, ctrl_res.get(i))
         if cv in ("regression", "behaviour-change", "inconclusive"):
             control["flagged"] += 1
-            unstable = unstable or "control: %s (%s)" % (cv, cwhy or ctrl_notes.get(i) or "%r vs %r" % (b, ctrl_res.get(i)))
+            unstable = unstable or "control: %s (%s)" % (
+                cv,
+                cwhy or ctrl_notes.get(i) or "%r vs %r" % (b, ctrl_res.get(i)),
+            )
             if len(control["flagged_detail"]) < 20:
-                control["flagged_detail"].append({"function": c["function"], "verdict": cv, "base": b,
-                                                  "control": ctrl_res.get(i), "note": base_notes.get(i) or ctrl_notes.get(i)})
+                control["flagged_detail"].append(
+                    {
+                        "function": c["function"],
+                        "verdict": cv,
+                        "base": b,
+                        "control": ctrl_res.get(i),
+                        "note": base_notes.get(i) or ctrl_notes.get(i),
+                    }
+                )
         if c["callee"] in not_comparable:
             v, why = "not-comparable", not_comparable[c["callee"]]
         elif unstable:
@@ -308,39 +404,71 @@ def run(a, out):
         if v in ("regression", "behaviour-change"):
             fn.setdefault("examples", [])
             if len(fn["examples"]) < EXAMPLES:
-                fn["examples"].append({"args": [ra.rust_lit(t, x) for t, x in zip(c["arg_types"], c["args"])],
-                                       "base_native": b, "base_model": c.get("aeneas"), "head_native": head_res.get(i)})
+                fn["examples"].append(
+                    {
+                        "args": [ra.rust_lit(t, x) for t, x in zip(c["arg_types"], c["args"])],
+                        "base_native": b,
+                        "base_model": c.get("aeneas"),
+                        "head_native": head_res.get(i),
+                    }
+                )
         elif v in ("inconclusive", "unstable"):
             fn.setdefault("reasons", {})
             fn["reasons"][why] = fn["reasons"].get(why, 0) + 1
     for callee, fn in per_fn.items():
-        fn["status"] = ("not-comparable" if callee in not_comparable else
-                        "regression" if fn["regression"] else
-                        "behaviour-change" if fn["behaviour-change"] else
-                        "unchanged" if fn["unchanged"] else "inconclusive")
+        fn["status"] = (
+            "not-comparable"
+            if callee in not_comparable
+            else "regression"
+            if fn["regression"]
+            else "behaviour-change"
+            if fn["behaviour-change"]
+            else "unchanged"
+            if fn["unchanged"]
+            else "inconclusive"
+        )
         if callee in not_comparable:
             fn["reason"] = not_comparable[callee]
         if fn["status"] in ("regression", "behaviour-change"):
             findings.append(fn)
 
-    base_led = next((json.load(open(os.path.join(base_out, n))) for n in sorted(os.listdir(base_out))
-                     if n.startswith("ledger-") and n.endswith(".json")), {})
+    base_led = next(
+        (
+            json.load(open(os.path.join(base_out, n)))
+            for n in sorted(os.listdir(base_out))
+            if n.startswith("ledger-") and n.endswith(".json")
+        ),
+        {},
+    )
     report = {
-        "language": "rust", "kind": "rust-regression",
-        "base": a.base_label, "head": a.head_label, "crate": recorded["crate"],
+        "language": "rust",
+        "kind": "rust-regression",
+        "base": a.base_label,
+        "head": a.head_label,
+        "crate": recorded["crate"],
         "oracle": "native Rust at head vs the base revision's Aeneas model (where translated) and "
-                  "vs native Rust at base, on the same inputs; debug profile",
-        "base_model": {"functions": base_led.get("functions"), "translated": base_led.get("holeFree"),
-                       "holes": base_led.get("holes"),
-                       "conformance": {k: json.load(open(os.path.join(base_out, "conformance.json"))).get(k)
-                                       for k in ("agree", "total", "divergences", "inconclusive")}},
+        "vs native Rust at base, on the same inputs; debug profile",
+        "base_model": {
+            "functions": base_led.get("functions"),
+            "translated": base_led.get("holeFree"),
+            "holes": base_led.get("holes"),
+            "conformance": {
+                k: json.load(open(os.path.join(base_out, "conformance.json"))).get(k)
+                for k in ("agree", "total", "divergences", "inconclusive")
+            },
+        },
         "functions_model_backed": sorted(modelled),
         "functions_native_only": sorted(native_only),
-        "functions_not_encodable": {n: why for _, (s, why, n) in sorted(base_sigs.items()) if s is None},
+        "functions_not_encodable": {
+            n: why for _, (s, why, n) in sorted(base_sigs.items()) if s is None
+        },
         "functions_added_at_head": added,
         "not_comparable": not_comparable,
-        "function_spans": {side: spans(trees[side]["doc"], trees[side]["crate"]) for side in ("base", "head")},
-        "cases": counts, "total_cases": len(cases),
+        "function_spans": {
+            side: spans(trees[side]["doc"], trees[side]["crate"]) for side in ("base", "head")
+        },
+        "cases": counts,
+        "total_cases": len(cases),
         "control": control,
         "functions": sorted(per_fn.values(), key=lambda f: f["function"]),
         "regressions": [f for f in findings if f["status"] == "regression"],
@@ -350,7 +478,8 @@ def run(a, out):
             "Rust panic == Rust panic and panic <-> Aeneas `fail` of any kind; kinds are not compared",
             "a function is replayed at head only under the same callee path and the same encoded signature",
             "native-only functions (holes at base) have no model: a change is reported, never called a regression",
-            "a case the control run flags, or whose base rebuild differs from the base model run, is unstable and excluded"],
+            "a case the control run flags, or whose base rebuild differs from the base model run, is unstable and excluded",
+        ],
         "sandbox": sandbox_rec,
         "wall_clock_seconds": round(time.time() - t0, 1),
     }
@@ -358,44 +487,91 @@ def run(a, out):
         json.dump(report, fh, indent=1)
     with open(os.path.join(out, "rust-regression.md"), "w") as fh:
         fh.write(markdown(report))
-    print("rust_regress [%s -> %s]: %d cases: %d regression, %d behaviour-change, %d unchanged, "
-          "%d inconclusive, %d unstable, %d not comparable; control flagged %d; "
-          "%d regressed functions, %d changed functions"
-          % (a.base_label, a.head_label, len(cases), counts["regression"], counts["behaviour-change"],
-             counts["unchanged"], counts["inconclusive"], counts["unstable"], counts["not-comparable"],
-             control["flagged"], len(report["regressions"]), len(report["behaviour_changes"])))
+    print(
+        "rust_regress [%s -> %s]: %d cases: %d regression, %d behaviour-change, %d unchanged, "
+        "%d inconclusive, %d unstable, %d not comparable; control flagged %d; "
+        "%d regressed functions, %d changed functions"
+        % (
+            a.base_label,
+            a.head_label,
+            len(cases),
+            counts["regression"],
+            counts["behaviour-change"],
+            counts["unchanged"],
+            counts["inconclusive"],
+            counts["unstable"],
+            counts["not-comparable"],
+            control["flagged"],
+            len(report["regressions"]),
+            len(report["behaviour_changes"]),
+        )
+    )
     for f in findings:
         ex = f["examples"][0]
-        print("  %s %s(%s): base %s, base model %s, head %s"
-              % (f["status"].upper(), f["function"], ", ".join(ex["args"]), ex["base_native"],
-                 ex["base_model"], ex["head_native"]))
+        print(
+            "  %s %s(%s): base %s, base model %s, head %s"
+            % (
+                f["status"].upper(),
+                f["function"],
+                ", ".join(ex["args"]),
+                ex["base_native"],
+                ex["base_model"],
+                ex["head_native"],
+            )
+        )
     return 1 if findings else 0
 
 
 def markdown(r):
-    lines = ["# Rust regression: %s -> %s (%s)" % (r["base"], r["head"], r["crate"]), "",
-             r["oracle"] + ".", "",
-             "| verdict | cases |", "|---|---|"]
+    lines = [
+        "# Rust regression: %s -> %s (%s)" % (r["base"], r["head"], r["crate"]),
+        "",
+        r["oracle"] + ".",
+        "",
+        "| verdict | cases |",
+        "|---|---|",
+    ]
     lines += ["| %s | %d |" % (k, v) for k, v in r["cases"].items()]
     c = r["control"]
-    lines += ["", "Control (the base tree rebuilt and run again): %d of %d cases flagged; "
-              "%d model-backed cases reproduced the base model run." % (c["flagged"], c["cases"],
-                                                                        c["reproduced_base_model_run"]), ""]
-    for title, key in (("Regressions (head departs from the base model where base matched it)", "regressions"),
-                       ("Behaviour changes (no model verdict; head differs from base)", "behaviour_changes")):
+    lines += [
+        "",
+        "Control (the base tree rebuilt and run again): %d of %d cases flagged; "
+        "%d model-backed cases reproduced the base model run."
+        % (c["flagged"], c["cases"], c["reproduced_base_model_run"]),
+        "",
+    ]
+    for title, key in (
+        ("Regressions (head departs from the base model where base matched it)", "regressions"),
+        ("Behaviour changes (no model verdict; head differs from base)", "behaviour_changes"),
+    ):
         lines += ["## " + title, ""]
         if not r[key]:
             lines += ["None.", ""]
         for f in r[key]:
-            lines.append("* `%s` (%s): %d of %d cases" % (f["function"], f["evidence"], f[f["status"]], f["cases"]))
+            lines.append(
+                "* `%s` (%s): %d of %d cases"
+                % (f["function"], f["evidence"], f[f["status"]], f["cases"])
+            )
             for ex in f["examples"]:
-                lines.append("  * `(%s)`: base `%s`, base model `%s`, head `%s`"
-                             % (", ".join(ex["args"]), ex["base_native"], ex["base_model"], ex["head_native"]))
+                lines.append(
+                    "  * `(%s)`: base `%s`, base model `%s`, head `%s`"
+                    % (
+                        ", ".join(ex["args"]),
+                        ex["base_native"],
+                        ex["base_model"],
+                        ex["head_native"],
+                    )
+                )
         lines.append("")
     lines += ["## Not compared", ""]
     lines += ["* `%s`: %s" % (k, v) for k, v in sorted(r["not_comparable"].items())]
-    lines += ["* `%s`: added at head (no base to compare with)" % n for n in r["functions_added_at_head"]]
-    lines += ["* `%s`: not encodable by the harness: %s" % kv for kv in sorted(r["functions_not_encodable"].items())]
+    lines += [
+        "* `%s`: added at head (no base to compare with)" % n for n in r["functions_added_at_head"]
+    ]
+    lines += [
+        "* `%s`: not encodable by the harness: %s" % kv
+        for kv in sorted(r["functions_not_encodable"].items())
+    ]
     if not (r["not_comparable"] or r["functions_added_at_head"] or r["functions_not_encodable"]):
         lines.append("Nothing.")
     return "\n".join(lines) + "\n"

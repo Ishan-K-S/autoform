@@ -1,4 +1,5 @@
 """scripts/tidy.py: behaviour-preserving cleanup. Every rewrite must keep the syntax tree."""
+
 from __future__ import annotations
 
 import ast
@@ -59,10 +60,18 @@ def test_report_mode_does_not_write_and_returns_one(tmp_path, capsys):
     assert tidy.main(["--root", str(repo)]) == 0
 
 
-@pytest.mark.parametrize("name", [
-    "Autoform/X.lean", "tests/fixtures/f.py", "examples/e.py", "artifacts/a.py",
-    "provenance/p.json", "licenses/L.txt", "data.json",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Autoform/X.lean",
+        "tests/fixtures/f.py",
+        "examples/e.py",
+        "artifacts/a.py",
+        "provenance/p.json",
+        "licenses/L.txt",
+        "data.json",
+    ],
+)
 def test_protected_and_unknown_files_are_never_touched(tmp_path, name):
     src = "x = 1   \n"
     repo = make_repo(tmp_path, {name: src})
@@ -93,11 +102,22 @@ def test_crlf_python_is_normalised_and_still_parses(tmp_path):
 def test_format_step_changes_only_format_paths_and_keeps_the_tree(tmp_path):
     pytest.importorskip("ruff", reason="ruff is only needed for --format")
     ugly = "def f( a,b ):\n    return {  'k':a,'v':b }\n"
-    repo = make_repo(tmp_path, {"src/m.py": ugly, "scripts/s.py": ugly})
+    repo = make_repo(tmp_path, {"src/m.py": ugly, "other/s.py": ugly})
     tidy.run(repo, apply=True, fmt=True)
-    assert (repo / "scripts" / "s.py").read_text() == ugly
+    assert (repo / "other" / "s.py").read_text() == ugly
     new = (repo / "src" / "m.py").read_text()
     assert new != ugly and ast.dump(ast.parse(new)) == ast.dump(ast.parse(ugly))
+
+
+def test_file_named_in_a_provenance_record_is_never_touched(tmp_path):
+    ugly = "def f( a,b ):   \n    return a\n"
+    repo = make_repo(tmp_path, {
+        "scripts/bound.py": ugly, "scripts/free.py": ugly,
+        "provenance/x.prov.json": '{"exporter_sources": ["scripts/bound.py"]}',
+    })
+    tidy.run(repo, apply=True, fmt=True)
+    assert (repo / "scripts" / "bound.py").read_text() == ugly
+    assert (repo / "scripts" / "free.py").read_text() != ugly
 
 
 def test_the_real_tree_is_idempotent_under_hygiene():

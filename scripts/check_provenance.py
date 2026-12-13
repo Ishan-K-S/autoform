@@ -55,6 +55,7 @@ Usage:  scripts/check_provenance.py [--strict] [--verify-source] [--root .]
                                   [--artifact ast-Module.json ...]
 Exit:   0 everything attributed or explicitly baselined; 1 a violation; 2 nothing checked.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -87,17 +88,27 @@ def git_classify(root: Path, names: list[str]) -> dict[str, str]:
     """
     out = {n: "tracked" for n in names}
     try:
-        ls = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--"] + names,
-                            capture_output=True, timeout=60)
+        ls = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--"] + names,
+            capture_output=True,
+            timeout=60,
+        )
         if ls.returncode != 0:
             return out
         tracked = {n for n in ls.stdout.decode().split("\0") if n}
-        ci = subprocess.run(["git", "-C", str(root), "check-ignore", "--stdin"],
-                            input="\n".join(names), capture_output=True, text=True,
-                            timeout=60)
+        ci = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "--stdin"],
+            input="\n".join(names),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         # check-ignore exits 0 (some ignored), 1 (none ignored) or 128 (error).
-        ignored = ({l.strip() for l in ci.stdout.splitlines() if l.strip()}
-                   if ci.returncode in (0, 1) else set())
+        ignored = (
+            {l.strip() for l in ci.stdout.splitlines() if l.strip()}
+            if ci.returncode in (0, 1)
+            else set()
+        )
     except (OSError, subprocess.SubprocessError):
         return out
     for n in names:
@@ -113,13 +124,21 @@ def git_classify(root: Path, names: list[str]) -> dict[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
-    ap.add_argument("--strict", action="store_true",
-                    help="treat baselined (unattributed) artifacts as failures")
-    ap.add_argument("--verify-source", action="store_true",
-                    help="re-derive source_revision where the source tree is present")
-    ap.add_argument("--artifact", action="append", default=[],
-                    help="check only this artifact basename during regeneration; repeatable. "
-                         "Does not establish repository-wide provenance")
+    ap.add_argument(
+        "--strict", action="store_true", help="treat baselined (unattributed) artifacts as failures"
+    )
+    ap.add_argument(
+        "--verify-source",
+        action="store_true",
+        help="re-derive source_revision where the source tree is present",
+    )
+    ap.add_argument(
+        "--artifact",
+        action="append",
+        default=[],
+        help="check only this artifact basename during regeneration; repeatable. "
+        "Does not establish repository-wide provenance",
+    )
     a = ap.parse_args()
     root = Path(a.root).resolve()
     P.REPO = root
@@ -134,8 +153,7 @@ def main() -> int:
         pin = P.pinned_joern()
     except P.JoernAbsent as e:
         print(f"FAIL  {e}", file=sys.stderr)
-        print("check_provenance: without a pin there is nothing to check against.",
-              file=sys.stderr)
+        print("check_provenance: without a pin there is nothing to check against.", file=sys.stderr)
         return 1
 
     # --- artifacts --------------------------------------------------------- #
@@ -147,17 +165,26 @@ def main() -> int:
         available = {p.name for p in artifacts}
         missing = selected - available
         if missing:
-            print("FAIL  selected artifact(s) absent or not recognized: " +
-                  ", ".join(sorted(missing)), file=sys.stderr)
+            print(
+                "FAIL  selected artifact(s) absent or not recognized: "
+                + ", ".join(sorted(missing)),
+                file=sys.stderr,
+            )
             return 1
         artifacts = [p for p in artifacts if p.name in selected]
-        print("SCOPE  selected artifacts only: " + ", ".join(sorted(selected)) +
-              ". Repository-wide provenance was not checked.")
+        print(
+            "SCOPE  selected artifacts only: "
+            + ", ".join(sorted(selected))
+            + ". Repository-wide provenance was not checked."
+        )
     if not artifacts:
         # Silence must never read as success: finding no artifacts at all means the
         # check looked in the wrong place, not that everything is attributed.
-        print(f"check_provenance: found no {' / '.join(P.JOERN_ARTIFACT_GLOBS)} under "
-              f"{root}. Nothing was checked; this is not a pass.", file=sys.stderr)
+        print(
+            f"check_provenance: found no {' / '.join(P.JOERN_ARTIFACT_GLOBS)} under "
+            f"{root}. Nothing was checked; this is not a pass.",
+            file=sys.stderr,
+        )
         return 2
 
     bpath = root / BASELINE
@@ -165,8 +192,10 @@ def main() -> int:
     if bpath.exists():
         b = load_json(bpath)
         if isinstance(b, Exception):
-            fail.append(f"{BASELINE} is unreadable ({b}); the backlog it records cannot "
-                        f"be honoured, so nothing may rely on it.")
+            fail.append(
+                f"{BASELINE} is unreadable ({b}); the backlog it records cannot "
+                f"be honoured, so nothing may rely on it."
+            )
         else:
             baseline = b.get("artifacts", {})
 
@@ -189,10 +218,12 @@ def main() -> int:
             if is_local:
                 # Gitignored and untracked: this file does not exist in a fresh clone, so
                 # the repository is not wrong about it and CI cannot be. Named, not hidden.
-                local.append(f"{rel}: gitignored build product, untracked, no record. Not a "
-                             f"repository defect -- a fresh clone has no such file. If you "
-                             f"regenerate it locally, scripts/export_with_provenance.sh "
-                             f"records provenance beside it.")
+                local.append(
+                    f"{rel}: gitignored build product, untracked, no record. Not a "
+                    f"repository defect -- a fresh clone has no such file. If you "
+                    f"regenerate it locally, scripts/export_with_provenance.sh "
+                    f"records provenance beside it."
+                )
                 continue
             entry = baseline.get(rel)
             if entry is None:
@@ -200,13 +231,15 @@ def main() -> int:
                     f"{rel}: no provenance record ({rp.relative_to(root)}) and not in "
                     f"{BASELINE}. Record one with:  scripts/provenance.py record "
                     f"--artifact {rel} --source <tree> --exporter cartographer/export_ast.sc "
-                    f"--command '<exact command>'")
+                    f"--command '<exact command>'"
+                )
             elif entry.get("artifact_sha256") != actual:
                 fail.append(
                     f"{rel}: listed in {BASELINE} as unattributed, but its digest changed "
                     f"({entry.get('artifact_sha256', '?')[:12]}… -> {actual[:12]}…). It was "
                     f"regenerated, so its provenance is knowable now: record it and remove "
-                    f"the baseline entry. A stale excuse is not an excuse.")
+                    f"the baseline entry. A stale excuse is not an excuse."
+                )
             else:
                 baselined.append(f"{rel}: {entry.get('reason', 'no reason recorded')}")
             continue
@@ -218,20 +251,24 @@ def main() -> int:
 
         missing = [f for f in P.REQUIRED_FIELDS if not rec.get(f)]
         if missing:
-            fail.append(f"{rel}: provenance record is missing {', '.join(missing)}; a "
-                        f"regeneration from it would be a reconstruction, not a replay.")
+            fail.append(
+                f"{rel}: provenance record is missing {', '.join(missing)}; a "
+                f"regeneration from it would be a reconstruction, not a replay."
+            )
             continue
         if rec["artifact_sha256"] != actual:
             fail.append(
                 f"{rel}: record says sha256 {rec['artifact_sha256'][:12]}…, file is "
                 f"{actual[:12]}…. The artifact changed after it was recorded — re-record "
-                f"it, or restore the artifact the record describes.")
+                f"it, or restore the artifact the record describes."
+            )
         if rec["joern_version"] != pin:
             fail.append(
                 f"{rel}: produced by Joern {rec['joern_version']}, but `joern-version` "
                 f"pins {pin}. Either the pin moved without regenerating the artifact, or "
                 f"the artifact was made with an unpinned front end. The neutral AST is a "
-                f"function of the front end; this difference is not cosmetic.")
+                f"function of the front end; this difference is not cosmetic."
+            )
         exp = root / rec["exporter"]
         if not exp.exists():
             fail.append(f"{rel}: recorded exporter {rec['exporter']} does not exist.")
@@ -244,29 +281,38 @@ def main() -> int:
                     f"tracked, so the committed AST cannot be re-verified in place; "
                     f"regenerate it with the recorded command and re-record:\n"
                     f"        {rec['command']}\n"
-                    f"        source: {rec['source_path']} @ {rec['source_revision']}")
+                    f"        source: {rec['source_path']} @ {rec['source_revision']}"
+                )
             try:
                 sources = P.exporter_sources(exp)
                 recorded_sources = rec.get("exporter_sources")
                 if recorded_sources is None and len(sources) > 1:
-                    fail.append(f"{rel}: exporter has multiple source files but its record "
-                                "has no exporter_sources; regenerate and record the complete compiler.")
+                    fail.append(
+                        f"{rel}: exporter has multiple source files but its record "
+                        "has no exporter_sources; regenerate and record the complete compiler."
+                    )
                 elif recorded_sources is not None and recorded_sources != sources:
-                    fail.append(f"{rel}: exporter source dependencies changed since export; "
-                                "regenerate with the recorded command and re-record.")
+                    fail.append(
+                        f"{rel}: exporter source dependencies changed since export; "
+                        "regenerate with the recorded command and re-record."
+                    )
             except (OSError, ValueError) as error:
                 fail.append(f"{rel}: cannot read exporter source dependencies: {error}")
         if a.verify_source:
             src = Path(rec["source_path"])
             if not src.exists():
-                notes.append(f"{rel}: source tree {src} absent — source_revision "
-                             f"{rec['source_revision'][:28]}… UNVERIFIED (not re-derived).")
+                notes.append(
+                    f"{rel}: source tree {src} absent — source_revision "
+                    f"{rec['source_revision'][:28]}… UNVERIFIED (not re-derived)."
+                )
             else:
                 got = P.source_revision(src)
                 if got != rec["source_revision"]:
-                    fail.append(f"{rel}: source at {src} is now {got[:36]}…, record says "
-                                f"{rec['source_revision'][:36]}…. Regenerating today would "
-                                f"not reproduce this artifact.")
+                    fail.append(
+                        f"{rel}: source at {src} is now {got[:36]}…, record says "
+                        f"{rec['source_revision'][:36]}…. Regenerating today would "
+                        f"not reproduce this artifact."
+                    )
                 else:
                     notes.append(f"{rel}: source_revision re-derived and matches.")
         attributed += 1
@@ -277,8 +323,10 @@ def main() -> int:
         if rp.name not in seen_records:
             art = rp.name[: -len(".prov.json")]
             if not (root / art).exists():
-                fail.append(f"{rp.relative_to(root)}: describes {art}, which does not "
-                            f"exist. An orphan record is a claim about nothing.")
+                fail.append(
+                    f"{rp.relative_to(root)}: describes {art}, which does not "
+                    f"exist. An orphan record is a claim about nothing."
+                )
 
     # --- report ------------------------------------------------------------ #
     for n in notes:
@@ -291,19 +339,22 @@ def main() -> int:
         print(f"FAIL   {f}", file=sys.stderr)
 
     total = len(artifacts) - len(local)
-    print(f"\ncheck_provenance: {attributed}/{total} in-repository artifacts fully "
-          f"attributed to Joern {pin}; {len(baselined)} unattributed (baselined); "
-          f"{len(local)} local-only (gitignored, not judged); {len(fail)} violation(s).")
+    print(
+        f"\ncheck_provenance: {attributed}/{total} in-repository artifacts fully "
+        f"attributed to Joern {pin}; {len(baselined)} unattributed (baselined); "
+        f"{len(local)} local-only (gitignored, not judged); {len(fail)} violation(s)."
+    )
     if baselined and a.strict:
-        print("check_provenance: --strict, so the baseline is not accepted.",
-              file=sys.stderr)
+        print("check_provenance: --strict, so the baseline is not accepted.", file=sys.stderr)
         return 1
     if fail:
         return 1
     if baselined:
-        print("check_provenance: PASS with a named gap — the artifacts above predate "
-              "provenance recording and are listed, not hidden. Regenerating any of them "
-              "requires recording real provenance.")
+        print(
+            "check_provenance: PASS with a named gap — the artifacts above predate "
+            "provenance recording and are listed, not hidden. Regenerating any of them "
+            "requires recording real provenance."
+        )
     else:
         print("check_provenance: PASS")
     return 0

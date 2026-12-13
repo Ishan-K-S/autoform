@@ -13,6 +13,7 @@ test fails and names this command, because a fixture that outlived its AST pins 
 
 This script never computes a ledger. It copies one that Lean wrote.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,9 +24,20 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures", "ledger-lean")
-LEAN_KEYS = ("module", "dialect", "functions", "nodes", "holes", "holeFree", "verifiableCore",
-             "closedByTranslation", "closedByContract", "contractsUsed", "dynamicHoleRisk",
-             "holesByLabel")
+LEAN_KEYS = (
+    "module",
+    "dialect",
+    "functions",
+    "nodes",
+    "holes",
+    "holeFree",
+    "verifiableCore",
+    "closedByTranslation",
+    "closedByContract",
+    "contractsUsed",
+    "dynamicHoleRisk",
+    "holesByLabel",
+)
 
 
 def sha256_file(path):
@@ -44,17 +56,20 @@ def main(argv=None):
     ap.add_argument("--name", default=None)
     ap.add_argument("--part", type=int, default=None)
     ap.add_argument("--shard-functions", type=int, default=0)
-    ap.add_argument("--command", default=None,
-                    help="how the ledger was produced (recorded verbatim)")
+    ap.add_argument(
+        "--command", default=None, help="how the ledger was produced (recorded verbatim)"
+    )
     a = ap.parse_args(argv)
     ledger_path = a.ledger or os.path.join(ROOT, f"ledger-{a.module}.json")
     ast_path = a.ast or os.path.join(ROOT, f"ast-{a.module}.json")
     with open(ledger_path) as fh:
         ledger = json.load(fh)
     if ledger.get("producer") == "scripts/ledger.py":
-        raise SystemExit(f"{ledger_path} was written by scripts/ledger.py; a fixture must be "
-                         f"the LEAN ledger (scripts/ledger.lean.tmpl), or the test checks "
-                         f"the script against itself.")
+        raise SystemExit(
+            f"{ledger_path} was written by scripts/ledger.py; a fixture must be "
+            f"the LEAN ledger (scripts/ledger.lean.tmpl), or the test checks "
+            f"the script against itself."
+        )
     missing = [k for k in LEAN_KEYS if k not in ledger]
     if missing:
         raise SystemExit(f"{ledger_path} lacks ledger fields {missing}")
@@ -65,7 +80,8 @@ def main(argv=None):
         "module": a.module,
         "ast": os.path.relpath(ast_path, ROOT),
         "astSha256": sha256_file(ast_path),
-        "producedBy": a.command or "scripts/ledger.lean.tmpl via `lake env lean` (Program.ledgerJson)",
+        "producedBy": a.command
+        or "scripts/ledger.lean.tmpl via `lake env lean` (Program.ledgerJson)",
         "ledger": {k: ledger[k] for k in LEAN_KEYS},
     }
     if a.part is not None:
@@ -78,8 +94,10 @@ def main(argv=None):
     with open(dst, "w") as fh:
         json.dump(record, fh, indent=1, sort_keys=True)
         fh.write("\n")
-    print(f"pinned {os.path.relpath(ledger_path, ROOT)} to {record['ast']} "
-          f"({record['astSha256'][:12]}) -> {os.path.relpath(dst, ROOT)}")
+    print(
+        f"pinned {os.path.relpath(ledger_path, ROOT)} to {record['ast']} "
+        f"({record['astSha256'][:12]}) -> {os.path.relpath(dst, ROOT)}"
+    )
     return 0
 
 

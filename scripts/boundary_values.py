@@ -11,6 +11,7 @@ def typed_boundary_pool(ctype):
     extremes, and their neighbours.
     """
     import ctypes
+
     bits = ctypes.sizeof(ctype) * 8
     signed = ctype(-1).value < 0
     return integer_boundary_pool(bits, signed)

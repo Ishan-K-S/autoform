@@ -24,6 +24,7 @@ What the numbers are, and are not:
   files this repository keeps for them, and says what is outside.
 * A path that does not exist is an error, never a silent zero.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,42 +42,85 @@ SIDECAR_OPEN = 'val pythonHandlerDecoder = """'
 # walked for the suffixes in `suffixes`), optional `exclude` (repo-relative files already
 # counted under another component), and `external` (what lives outside the repository).
 COMPONENTS = [
-    dict(id="lean-kernel", name="Lean kernel and toolchain (pins only)",
-         paths=["lean-toolchain", "lake-manifest.json"],
-         external="Lean 4 kernel, elaborator, lake, leanchecker (shipped with the toolchain)"),
-    dict(id="core-semantics", name="Core interpreter: Semantics.lean",
-         paths=["Autoform/Lang/Core/Semantics.lean"]),
-    dict(id="core-support", name="Rest of Autoform/Lang/Core (syntax, numerics, stdlib)",
-         paths=["Autoform/Lang/Core/"], exclude=["Autoform/Lang/Core/Semantics.lean"],
-         suffixes=(".lean",)),
-    dict(id="renderer", name="Renderer: JSON AST to Lean term",
-         paths=["cartographer/render_lean.py"]),
-    dict(id="lowering", name="Python lowering passes between exporter and renderer",
-         paths=["cartographer/ast_tools.py", "cartographer/generator_lowering.py",
-                "cartographer/python_truth_lowering.py", "cartographer/python_truth_values.py",
-                "cartographer/plain_class_values.py"]),
-    dict(id="exporter", name="Exporter entry points and JSON/numeric encoders",
-         paths=["cartographer/export_ast.sc", "cartographer/prepare_cpg.sc",
-                "cartographer/compiler/Json.scala", "cartographer/compiler/Numeric.scala"]),
-    dict(id="source-compiler", name="SourceCompiler.scala (every lowering rule)",
-         paths=[SCALA]),
-    dict(id="python-sidecar", name="Embedded Python sidecar (inside SourceCompiler.scala)",
-         paths=[SCALA], embedded=True),
-    dict(id="joern", name="Joern front end (pin files only)",
-         paths=["joern-version", "joern-sha512"],
-         external="Joern (version pinned in joern-version) and the CPG it builds"),
-    dict(id="differential-oracle", name="Differential oracle and its verdict cache",
-         paths=["scripts/differential.py", "scripts/oracle_cache.py"]),
-    dict(id="runtimes", name="Runtime drivers (CPython tracer is in the oracle)",
-         paths=["scripts/runtime_backends.py", "scripts/native_c.py",
-                "scripts/native_c_worker.py"],
-         external="CPython, Node, JVM, Go, the C compiler as installed on the host"),
-    dict(id="sandbox", name="Confinement of the code under test",
-         paths=["scripts/sandbox.py"], external="sandbox-exec, bwrap, unshare"),
+    dict(
+        id="lean-kernel",
+        name="Lean kernel and toolchain (pins only)",
+        paths=["lean-toolchain", "lake-manifest.json"],
+        external="Lean 4 kernel, elaborator, lake, leanchecker (shipped with the toolchain)",
+    ),
+    dict(
+        id="core-semantics",
+        name="Core interpreter: Semantics.lean",
+        paths=["Autoform/Lang/Core/Semantics.lean"],
+    ),
+    dict(
+        id="core-support",
+        name="Rest of Autoform/Lang/Core (syntax, numerics, stdlib)",
+        paths=["Autoform/Lang/Core/"],
+        exclude=["Autoform/Lang/Core/Semantics.lean"],
+        suffixes=(".lean",),
+    ),
+    dict(
+        id="renderer", name="Renderer: JSON AST to Lean term", paths=["cartographer/render_lean.py"]
+    ),
+    dict(
+        id="lowering",
+        name="Python lowering passes between exporter and renderer",
+        paths=[
+            "cartographer/ast_tools.py",
+            "cartographer/generator_lowering.py",
+            "cartographer/python_truth_lowering.py",
+            "cartographer/python_truth_values.py",
+            "cartographer/plain_class_values.py",
+        ],
+    ),
+    dict(
+        id="exporter",
+        name="Exporter entry points and JSON/numeric encoders",
+        paths=[
+            "cartographer/export_ast.sc",
+            "cartographer/prepare_cpg.sc",
+            "cartographer/compiler/Json.scala",
+            "cartographer/compiler/Numeric.scala",
+        ],
+    ),
+    dict(id="source-compiler", name="SourceCompiler.scala (every lowering rule)", paths=[SCALA]),
+    dict(
+        id="python-sidecar",
+        name="Embedded Python sidecar (inside SourceCompiler.scala)",
+        paths=[SCALA],
+        embedded=True,
+    ),
+    dict(
+        id="joern",
+        name="Joern front end (pin files only)",
+        paths=["joern-version", "joern-sha512"],
+        external="Joern (version pinned in joern-version) and the CPG it builds",
+    ),
+    dict(
+        id="differential-oracle",
+        name="Differential oracle and its verdict cache",
+        paths=["scripts/differential.py", "scripts/oracle_cache.py"],
+    ),
+    dict(
+        id="runtimes",
+        name="Runtime drivers (CPython tracer is in the oracle)",
+        paths=["scripts/runtime_backends.py", "scripts/native_c.py", "scripts/native_c_worker.py"],
+        external="CPython, Node, JVM, Go, the C compiler as installed on the host",
+    ),
+    dict(
+        id="sandbox",
+        name="Confinement of the code under test",
+        paths=["scripts/sandbox.py"],
+        external="sandbox-exec, bwrap, unshare",
+    ),
     dict(id="synth-specs", name="Specification synthesis", paths=["scripts/synth_specs.py"]),
     dict(id="mutate", name="Mutation gate", paths=["scripts/mutate.py"]),
-    dict(id="audit", name="Axiom sweep, source sweep, kernel replay driver",
-         paths=["scripts/audit_all.py", "Autoform/Harness/Audit.lean"]),
+    dict(
+        id="audit",
+        name="Axiom sweep, source sweep, kernel replay driver",
+        paths=["scripts/audit_all.py", "Autoform/Harness/Audit.lean"],
+    ),
     dict(id="guarantee", name="Guarantee publisher", paths=["scripts/guarantee.py"]),
     dict(id="sacm", name="Assurance-case roll-up", paths=["scripts/sacm.py"]),
 ]
@@ -115,7 +159,9 @@ def sidecar_region(root):
     first = next((i for i, l in enumerate(lines, 1) if SIDECAR_OPEN in l), None)
     if first is None:
         raise ValueError(f"{SCALA}: no `{SIDECAR_OPEN}` found; update tcb_size.py")
-    last = next((i for i in range(first + 1, len(lines) + 1) if lines[i - 1].strip() == '"""'), None)
+    last = next(
+        (i for i in range(first + 1, len(lines) + 1) if lines[i - 1].strip() == '"""'), None
+    )
     if last is None:
         raise ValueError(f"{SCALA}: the sidecar string literal is not closed")
     return first, last
@@ -126,8 +172,13 @@ def measure(root=REPO):
     rows = []
     seen = {}
     for comp in COMPONENTS:
-        row = dict(id=comp["id"], name=comp["name"], external=comp.get("external", ""),
-                   embedded=bool(comp.get("embedded")), region=None)
+        row = dict(
+            id=comp["id"],
+            name=comp["name"],
+            external=comp.get("external", ""),
+            embedded=bool(comp.get("embedded")),
+            region=None,
+        )
         if row["embedded"]:
             first, last = sidecar_region(root)
             row.update(files=[], lines=last - first + 1, region=f"{SCALA}:{first}-{last}")
@@ -160,8 +211,10 @@ def main(argv=None):
         if r["external"]:
             note = (note + "; " if note else "") + "outside the repo: " + r["external"]
         print(f"{r['id']:<{w}}  {r['lines']:>7}  {len(r['files']):>5}  {note}")
-    print(f"{'TOTAL':<{w}}  {total:>7}  {sum(len(r['files']) for r in rows):>5}  "
-          "distinct repository files; external components are not counted")
+    print(
+        f"{'TOTAL':<{w}}  {total:>7}  {sum(len(r['files']) for r in rows):>5}  "
+        "distinct repository files; external components are not counted"
+    )
     return 0
 
 

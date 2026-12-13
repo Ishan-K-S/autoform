@@ -128,6 +128,7 @@ Nothing here reads a CI system's environment: the base, head and output paths ar
 arguments, so the same command runs under any CI or none (docs/github-action.md, "Other
 CI systems").
 """
+
 from __future__ import annotations
 
 import argparse
@@ -158,32 +159,80 @@ SCHEMA_VERSION = 1
 LEVELS = ("none", "hole", "translated", "oracle-agreed", "proved", "refuted")
 RANK = {level: index for index, level in enumerate(LEVELS)}
 PYTHON_SUFFIXES = {".py"}
-CODE_SUFFIXES = {".py", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".java", ".go",
-                 ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts", ".kt", ".kts"}
-SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
-SARIF_LEVEL = {"none": "warning", "hole": "warning", "translated": "note",
-               "oracle-agreed": "note", "proved": "note", "refuted": "error"}
+CODE_SUFFIXES = {
+    ".py",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".hpp",
+    ".java",
+    ".go",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".kt",
+    ".kts",
+}
+SARIF_SCHEMA = (
+    "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
+)
+SARIF_LEVEL = {
+    "none": "warning",
+    "hole": "warning",
+    "translated": "note",
+    "oracle-agreed": "note",
+    "proved": "note",
+    "refuted": "error",
+}
 RULES = {
-    "none": ("No evidence", "The frontend exported nothing for this function, or there was "
-             "no exporter output; nothing about it is established."),
-    "hole": ("Translation hole", "The translation contains a hole: the model does not cover "
-             "the construct named by the label, so nothing about the function's behaviour "
-             "is established."),
-    "translated": ("Translated", "Hole-free and type-checked as Lean; the runtime oracle did "
-                   "not adjudicate any case, so the model is unconfirmed."),
-    "oracle-agreed": ("Oracle agreed", "Every recorded runtime case agreed with the model; "
-                      "no theorem about the function was proved."),
-    "proved": ("Proved", "A theorem about the recorded runtime cases is proved in the Lean "
-               "kernel. The claim is about those cases, not all inputs."),
-    "refuted": ("Refuted", "The model and the runtime disagree on a recorded input, or a "
-                "candidate theorem about the function was refuted. A witness is recorded."),
+    "none": (
+        "No evidence",
+        "The frontend exported nothing for this function, or there was "
+        "no exporter output; nothing about it is established.",
+    ),
+    "hole": (
+        "Translation hole",
+        "The translation contains a hole: the model does not cover "
+        "the construct named by the label, so nothing about the function's behaviour "
+        "is established.",
+    ),
+    "translated": (
+        "Translated",
+        "Hole-free and type-checked as Lean; the runtime oracle did "
+        "not adjudicate any case, so the model is unconfirmed.",
+    ),
+    "oracle-agreed": (
+        "Oracle agreed",
+        "Every recorded runtime case agreed with the model; "
+        "no theorem about the function was proved.",
+    ),
+    "proved": (
+        "Proved",
+        "A theorem about the recorded runtime cases is proved in the Lean "
+        "kernel. The claim is about those cases, not all inputs.",
+    ),
+    "refuted": (
+        "Refuted",
+        "The model and the runtime disagree on a recorded input, or a "
+        "candidate theorem about the function was refuted. A witness is recorded.",
+    ),
 }
 
 
-BEHAVIOUR_RULE = ("autoform/behaviour-changed", "Behaviour changed",
-                  "The model of the base revision and the runtime of the head revision disagree on "
-                  "a concrete input from the head's tests: the change altered what this function "
-                  "does on that input. A behaviour change is not a failure.")
+BEHAVIOUR_RULE = (
+    "autoform/behaviour-changed",
+    "Behaviour changed",
+    "The model of the base revision and the runtime of the head revision disagree on "
+    "a concrete input from the head's tests: the change altered what this function "
+    "does on that input. A behaviour change is not a failure.",
+)
 BEHAVIOURS = ("changed", "unchanged-on-inputs", "not-compared")
 MAX_COUNTER_INPUTS = 3
 ADDED_AT_HEAD = "added at head: it has no base model to compare"
@@ -217,13 +266,15 @@ def readable(text, cap=REASON_CAP):
     text = re.sub(r"\s+", " ", str(text or "")).strip()
     text = _ARCHIVE.sub("<classpath>", _CLASSPATH.sub("<classpath>", text))
     text = re.sub(r"<classpath>(?:[\s,'\"]*<classpath>)+", "<classpath>", text)
-    return text if len(text) <= cap else text[:cap - 3].rstrip() + "..."
+    return text if len(text) <= cap else text[: cap - 3].rstrip() + "..."
 
 
 def _without_dumps(text):
     """A stage-log tail with any printed dict/JSON dump cut off at its opening brace:
     `differential.py` prints `backend_info` as JSON, and that is not a reason."""
-    return " | ".join(re.sub(r"\s*[\{\[]['\"].*$", " {...}", part) for part in str(text or "").split(" | "))
+    return " | ".join(
+        re.sub(r"\s*[\{\[]['\"].*$", " {...}", part) for part in str(text or "").split(" | ")
+    )
 
 
 def skip_reason(text):
@@ -245,8 +296,11 @@ def skip_reason(text):
 def compile_failure(info, skipped):
     """Why an oracle that had candidates built no case, when compilation is why: javac's
     bucketed `compile_failure_causes`, or kotlinc's first error. None otherwise."""
-    candidates = (info.get("primitive_static_candidates") or 0) + \
-        (info.get("primitive_instance_candidates") or 0) + (info.get("files_candidate") or 0)
+    candidates = (
+        (info.get("primitive_static_candidates") or 0)
+        + (info.get("primitive_instance_candidates") or 0)
+        + (info.get("files_candidate") or 0)
+    )
     if not candidates:
         return None
     causes = info.get("compile_failure_causes") or {}
@@ -255,7 +309,9 @@ def compile_failure(info, skipped):
         scope = f" on {failed}/{total} candidate file(s)" if failed is not None and total else ""
         # `compile_kotlin` buckets kotlinc's errors the same way; name the compiler that ran.
         compiler = "kotlinc" if any(k.startswith("kotlin") for k in info) else "javac"
-        return f"{compiler} failed{scope}: " + ", ".join(f"{cause} x{n}" for cause, n in causes.items())
+        return f"{compiler} failed{scope}: " + ", ".join(
+            f"{cause} x{n}" for cause, n in causes.items()
+        )
     kotlin = next((v for v in skipped.values() if str(v).startswith("kotlinc failed")), None)
     return skip_reason(kotlin) if kotlin else None
 
@@ -286,17 +342,26 @@ def oracle_failure(conformance, name):
         own = ""
     # Capped short enough that the caller's prefix and the suffix both survive the cap.
     suffix = f" ({backend}, {built} cases built)"
-    return readable(f"{status}{': ' + own if own else ''}", cap=REASON_CAP - 80 - len(suffix)) + suffix
+    return (
+        readable(f"{status}{': ' + own if own else ''}", cap=REASON_CAP - 80 - len(suffix)) + suffix
+    )
 
 
 # --------------------------------------------------------------------------- git
 
+
 def git(repo, *args, check=True, binary=False):
-    result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=str(repo),
-                            text=not binary, capture_output=True)
+    result = subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", *args],
+        cwd=str(repo),
+        text=not binary,
+        capture_output=True,
+    )
     if check and result.returncode != 0:
         error = result.stderr if binary else (result.stderr.strip() or result.stdout.strip())
-        raise PrError(f"git {' '.join(args)}: {error.decode(errors='replace') if binary else error}")
+        raise PrError(
+            f"git {' '.join(args)}: {error.decode(errors='replace') if binary else error}"
+        )
     return result
 
 
@@ -310,9 +375,11 @@ def resolve_ref(repo, ref):
         result = git(repo, "rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}", check=False)
         if result.returncode == 0:
             return result.stdout.strip()
-    raise PrError(f"unknown ref {ref!r} in {repo} (a shallow CI clone may not hold it, and "
-                  "fetching it from `origin` failed: fetch more history first, e.g. "
-                  "`git fetch --unshallow`, or pass a commit id the clone has)")
+    raise PrError(
+        f"unknown ref {ref!r} in {repo} (a shallow CI clone may not hold it, and "
+        "fetching it from `origin` failed: fetch more history first, e.g. "
+        "`git fetch --unshallow`, or pass a commit id the clone has)"
+    )
 
 
 def changed_files(repo, base, head):
@@ -342,6 +409,7 @@ def read_at(repo, ref, path):
 
 # ------------------------------------------------------------ Python functions
 
+
 def python_functions(source, relfile):
     """`name -> {start, end, digest}` for every def in a Python file, named the way the
     exporter names them: `<relfile>:<module>.<qualified name>`."""
@@ -357,8 +425,11 @@ def python_functions(source, relfile):
                 qualified = scope + [child.name]
                 start = min([child.lineno] + [d.lineno for d in child.decorator_list])
                 name = f"{relfile}:<module>.{'.'.join(qualified)}"
-                found[name] = {"start": start, "end": child.end_lineno or child.lineno,
-                               "digest": hashlib.sha256(pyast.dump(child).encode()).hexdigest()}
+                found[name] = {
+                    "start": start,
+                    "end": child.end_lineno or child.lineno,
+                    "digest": hashlib.sha256(pyast.dump(child).encode()).hexdigest(),
+                }
                 visit(child, qualified)
             elif isinstance(child, pyast.ClassDef):
                 visit(child, scope + [child.name])
@@ -373,6 +444,7 @@ def _changed_head_lines(before, after):
     """Head line numbers (1-based) an edit touched: every inserted or replaced line, and
     for a pure deletion the head line that follows it (where the removed code ran)."""
     import difflib
+
     if after is None:
         return set()
     old = (before or b"").decode("utf-8", "replace").splitlines()
@@ -396,8 +468,13 @@ def source_string_literals(text, limit=24):
     for _, body in _STRING_LITERAL.findall(text):
         if "$" in body or len(body) > 64:
             continue
-        value = (body.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
-                 .replace("\\'", "'").replace("\\\\", "\\"))
+        value = (
+            body.replace("\\n", "\n")
+            .replace("\\t", "\t")
+            .replace('\\"', '"')
+            .replace("\\'", "'")
+            .replace("\\\\", "\\")
+        )
         if value not in out:
             out.append(value)
         if len(out) >= limit:
@@ -409,7 +486,7 @@ def _relative_to_source(path, subdir):
     if not subdir or subdir == ".":
         return path
     prefix = subdir.rstrip("/") + "/"
-    return path[len(prefix):] if path.startswith(prefix) else None
+    return path[len(prefix) :] if path.startswith(prefix) else None
 
 
 def changed_functions(repo, base, head, subdir=None):
@@ -423,10 +500,16 @@ def changed_functions(repo, base, head, subdir=None):
     for status, path in changed_files(repo, base, head):
         relfile = _relative_to_source(path, subdir)
         suffix = PurePosixPath(path).suffix.lower()
-        record = {"path": path, "status": status, "file": relfile,
-                  "language": "python" if suffix in PYTHON_SUFFIXES else
-                  ("rust" if suffix == ".rs" else
-                  ("other" if suffix in CODE_SUFFIXES else "non-code"))}
+        record = {
+            "path": path,
+            "status": status,
+            "file": relfile,
+            "language": "python"
+            if suffix in PYTHON_SUFFIXES
+            else (
+                "rust" if suffix == ".rs" else ("other" if suffix in CODE_SUFFIXES else "non-code")
+            ),
+        }
         files.append(record)
         if relfile is None or record["language"] == "non-code":
             record["analysed"] = False
@@ -458,18 +541,37 @@ def changed_functions(repo, base, head, subdir=None):
                 change = "modified"
             else:
                 continue
-            functions.append({"name": name, "path": path, "file": relfile, "change": change,
-                              "line": info["start"], "end_line": info["end"],
-                              "changed_lines": sorted(l for l in head_lines
-                                                      if info["start"] <= l <= info["end"]),
-                              "detection": "python-ast", "language": "python"})
+            functions.append(
+                {
+                    "name": name,
+                    "path": path,
+                    "file": relfile,
+                    "change": change,
+                    "line": info["start"],
+                    "end_line": info["end"],
+                    "changed_lines": sorted(
+                        l for l in head_lines if info["start"] <= l <= info["end"]
+                    ),
+                    "detection": "python-ast",
+                    "language": "python",
+                }
+            )
         for name in sorted(set(old) - set(new)):
-            removed.append({"name": name, "path": path, "file": relfile, "change": "removed",
-                            "detection": "python-ast", "language": "python"})
+            removed.append(
+                {
+                    "name": name,
+                    "path": path,
+                    "file": relfile,
+                    "change": "removed",
+                    "detection": "python-ast",
+                    "language": "python",
+                }
+            )
     return {"functions": functions, "removed": removed, "files": files, "errors": errors}
 
 
 # ---------------------------------------------------------------- the exporter
+
 
 def joern_home():
     home = Path(os.environ.get("JOERN_HOME") or Path.home() / "joern")
@@ -499,8 +601,10 @@ def export_ast(source, out, log_dir, timeout):
     (cartographer/prepare_cpg.sc)."""
     joern = joern_home()
     if not (joern / "joern-parse").exists():
-        raise PrError(f"no Joern frontend at {joern / 'joern-parse'} (set JOERN_HOME); "
-                      "pass --ast FILE to use an AST the exporter produced earlier")
+        raise PrError(
+            f"no Joern frontend at {joern / 'joern-parse'} (set JOERN_HOME); "
+            "pass --ast FILE to use an AST the exporter produced earlier"
+        )
     try:
         frontend_args = source_context.context(source)["frontend_args"]
     except ValueError as exc:
@@ -511,48 +615,101 @@ def export_ast(source, out, log_dir, timeout):
     # `autoform.sh` passes `--language $AUTOFORM_FRONTEND` before the frontend args
     # (its LANGUAGE_ARGS); a frontend forced for `autoform source` reaches the head and
     # base trees of a pull request too.
-    language_args = (["--language", os.environ["AUTOFORM_FRONTEND"]]
-                     if os.environ.get("AUTOFORM_FRONTEND") else [])
-    env = dict(os.environ, LANG=os.environ.get("LANG") or "C.UTF-8",
-               LC_ALL=os.environ.get("LC_ALL") or "C.UTF-8",
-               JAVA_TOOL_OPTIONS=(os.environ.get("JAVA_TOOL_OPTIONS", "") + " -Dfile.encoding=UTF-8"))
+    language_args = (
+        ["--language", os.environ["AUTOFORM_FRONTEND"]]
+        if os.environ.get("AUTOFORM_FRONTEND")
+        else []
+    )
+    env = dict(
+        os.environ,
+        LANG=os.environ.get("LANG") or "C.UTF-8",
+        LC_ALL=os.environ.get("LC_ALL") or "C.UTF-8",
+        JAVA_TOOL_OPTIONS=(os.environ.get("JAVA_TOOL_OPTIONS", "") + " -Dfile.encoding=UTF-8"),
+    )
     if os.environ.get("AUTOFORM_JOERN_XMX"):
         # The heap knob autoform.sh honours (docs/scale.md, "Operating limits").
         env["JAVA_OPTS"] = env.get("JAVA_OPTS", "") + " -Xmx" + os.environ["AUTOFORM_JOERN_XMX"]
     with tempfile.TemporaryDirectory(prefix="autoform-pr-export-") as work:
         cpg = Path(work) / "cpg.bin"
-        parse = subprocess.run([str(joern / "joern-parse"), str(source), "--output", str(cpg)]
-                               + language_args + frontend_args,
-                               cwd=work, env=env, text=True, capture_output=True, timeout=timeout)
+        parse = subprocess.run(
+            [str(joern / "joern-parse"), str(source), "--output", str(cpg)]
+            + language_args
+            + frontend_args,
+            cwd=work,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
         parse_log = parse.stdout + parse.stderr
         (Path(log_dir) / "parse.log").write_text(parse_log)
         overlays = None
         if parse.returncode != 0 and re.search(DATAFLOW_OVERLAY_FAILURE, parse_log):
             # The one failure with a fallback, as in autoform.sh's parse stage: the frontend
             # succeeded and the default dataflowOss overlay crashed after it (real Kotlin).
-            overlays = ("dataflowOss skipped: the default joern-parse failed in the dataflow "
-                        "overlay; the exporter reads no dataflow")
+            overlays = (
+                "dataflowOss skipped: the default joern-parse failed in the dataflow "
+                "overlay; the exporter reads no dataflow"
+            )
             raw = Path(work) / "cpg-raw.bin"
             parse_log += f"\nautoform: {overlays}; re-parsing with --nooverlays + cartographer/prepare_cpg.sc\n"
-            step = subprocess.run([str(joern / "joern-parse"), str(source), "--nooverlays", "--output", str(raw)]
-                                  + language_args + frontend_args,
-                                  cwd=work, env=env, text=True, capture_output=True, timeout=timeout)
+            step = subprocess.run(
+                [str(joern / "joern-parse"), str(source), "--nooverlays", "--output", str(raw)]
+                + language_args
+                + frontend_args,
+                cwd=work,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=timeout,
+            )
             parse_log += step.stdout + step.stderr
             if step.returncode == 0:
-                step = subprocess.run([str(joern / "joern"), "--script", str(ROOT / "cartographer/prepare_cpg.sc"),
-                                       "--param", f"cpgPath={raw}", "--param", f"out={cpg}"],
-                                      cwd=work, env=env, text=True, capture_output=True, timeout=timeout)
+                step = subprocess.run(
+                    [
+                        str(joern / "joern"),
+                        "--script",
+                        str(ROOT / "cartographer/prepare_cpg.sc"),
+                        "--param",
+                        f"cpgPath={raw}",
+                        "--param",
+                        f"out={cpg}",
+                    ],
+                    cwd=work,
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    timeout=timeout,
+                )
                 parse_log += step.stdout + step.stderr
             (Path(log_dir) / "parse.log").write_text(parse_log)
-            if step.returncode != 0 or not re.search(r"^prepared cpg without dataflowOss", step.stdout, re.M):
-                raise PrError("joern-parse failed in the dataflow overlay and the no-dataflow fallback "
-                              f"failed too (exit {step.returncode}); see parse.log")
+            if step.returncode != 0 or not re.search(
+                r"^prepared cpg without dataflowOss", step.stdout, re.M
+            ):
+                raise PrError(
+                    "joern-parse failed in the dataflow overlay and the no-dataflow fallback "
+                    f"failed too (exit {step.returncode}); see parse.log"
+                )
         elif parse.returncode != 0:
             raise PrError(f"joern-parse failed (exit {parse.returncode}); see parse.log")
-        export = subprocess.run([str(joern / "joern"), "--script", str(ROOT / "cartographer/export_ast.sc"),
-                                 "--param", f"cpgPath={cpg}", "--param", f"out={out}",
-                                 "--param", f"dataModel={os.environ.get('AUTOFORM_DATA_MODEL', 'lp64')}"],
-                                cwd=work, env=env, text=True, capture_output=True, timeout=timeout)
+        export = subprocess.run(
+            [
+                str(joern / "joern"),
+                "--script",
+                str(ROOT / "cartographer/export_ast.sc"),
+                "--param",
+                f"cpgPath={cpg}",
+                "--param",
+                f"out={out}",
+                "--param",
+                f"dataModel={os.environ.get('AUTOFORM_DATA_MODEL', 'lp64')}",
+            ],
+            cwd=work,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
         (Path(log_dir) / "export.log").write_text(export.stdout + export.stderr)
         if export.returncode != 0 or not re.search(r"^exported", export.stdout, re.M):
             raise PrError("export_ast.sc did not report success; see export.log")
@@ -623,7 +780,7 @@ def select_functions(functions, changed_names):
 # ------------------------------------------------- change identity (non-Python)
 
 _SIGNATURE = re.compile(r"(.*):([^:]*\(.*\))")
-_LAMBDA_SEGMENT = re.compile(r"[.:]<lambda>\d+")   # `.<lambda>3` (Python, JVM), `:<lambda>0` (JS)
+_LAMBDA_SEGMENT = re.compile(r"[.:]<lambda>\d+")  # `.<lambda>3` (Python, JVM), `:<lambda>0` (JS)
 
 
 def _fingerprint(record, rename=None):
@@ -649,7 +806,10 @@ def _fingerprint(record, rename=None):
             pending += reversed(item)
             pending.append(b"[")
         else:
-            digest.update(json.dumps(rename.get(item, item) if isinstance(item, str) else item).encode() + b",")
+            digest.update(
+                json.dumps(rename.get(item, item) if isinstance(item, str) else item).encode()
+                + b","
+            )
     return digest.hexdigest()
 
 
@@ -664,7 +824,7 @@ def _lambda_owner(name):
     """`p.C.f` for `p.C.f.<lambda>3:...` (nested lambdas included); None for a non-lambda."""
     method = _method_key(name) or name
     match = _LAMBDA_SEGMENT.search(method)
-    return method[:match.start()] if match else None
+    return method[: match.start()] if match else None
 
 
 def classify_against_base(changed, files, head_functions, base_functions):
@@ -699,33 +859,45 @@ def classify_against_base(changed, files, head_functions, base_functions):
     analysed = {r["file"]: r for r in files if r.get("analysed") == "changed-file"}
 
     def index(functions):
-        return {f["name"]: f for f in functions or []
-                if isinstance(f.get("name"), str) and f.get("file") in analysed
-                and not f["name"].endswith(":<module>")}
+        return {
+            f["name"]: f
+            for f in functions or []
+            if isinstance(f.get("name"), str)
+            and f.get("file") in analysed
+            and not f["name"].endswith(":<module>")
+        }
 
     head, base = index(head_functions), index(base_functions)
     verdict, rename, claimed = {}, {}, set()
     # Lambdas first, innermost first, so an enclosing lambda's body is read with its
     # inner lambdas' base names.
-    head_lambdas = sorted((n for n in head if _lambda_owner(n) is not None),
-                          key=lambda n: (-n.count("<lambda>"), n))
+    head_lambdas = sorted(
+        (n for n in head if _lambda_owner(n) is not None), key=lambda n: (-n.count("<lambda>"), n)
+    )
     by_identity = {}
     base_fp = {}
     for depth in sorted({n.count("<lambda>") for n in head_lambdas}, reverse=True):
-        for name in [n for n in base if _lambda_owner(n) is not None and n.count("<lambda>") == depth]:
+        for name in [
+            n for n in base if _lambda_owner(n) is not None and n.count("<lambda>") == depth
+        ]:
             base_fp[name] = _fingerprint(base[name], None)
-            by_identity.setdefault((base[name]["file"], _lambda_owner(name), base_fp[name]), []).append(name)
+            by_identity.setdefault(
+                (base[name]["file"], _lambda_owner(name), base_fp[name]), []
+            ).append(name)
         level = [n for n in head_lambdas if n.count("<lambda>") == depth]
         fps = {n: _fingerprint(head[n], rename) for n in level}
-        for name in level:   # a same-named identical base lambda is preferred
+        for name in level:  # a same-named identical base lambda is preferred
             if name in base and base_fp.get(name) == fps[name] and name not in claimed:
                 claimed.add(name)
                 verdict[name] = ("unchanged", name)
         for name in level:
             if name in verdict:
                 continue
-            pool = [b for b in by_identity.get((head[name]["file"], _lambda_owner(name), fps[name]), [])
-                    if b not in claimed]
+            pool = [
+                b
+                for b in by_identity.get((head[name]["file"], _lambda_owner(name), fps[name]), [])
+                if b not in claimed
+            ]
             if pool:
                 claimed.add(pool[0])
                 verdict[name] = ("unchanged", pool[0])
@@ -740,10 +912,18 @@ def classify_against_base(changed, files, head_functions, base_functions):
         left_head, left_base = {}, {}
         for name in level:
             if name not in verdict:
-                left_head.setdefault((head[name]["file"], _lambda_owner(name), signature(name)), []).append(name)
+                left_head.setdefault(
+                    (head[name]["file"], _lambda_owner(name), signature(name)), []
+                ).append(name)
         for name in base:
-            if name not in claimed and _lambda_owner(name) is not None and name.count("<lambda>") == depth:
-                left_base.setdefault((base[name]["file"], _lambda_owner(name), signature(name)), []).append(name)
+            if (
+                name not in claimed
+                and _lambda_owner(name) is not None
+                and name.count("<lambda>") == depth
+            ):
+                left_base.setdefault(
+                    (base[name]["file"], _lambda_owner(name), signature(name)), []
+                ).append(name)
         for key, names in left_head.items():
             if len(names) == 1 and len(left_base.get(key, [])) == 1:
                 (old,) = left_base[key]
@@ -780,9 +960,19 @@ def classify_against_base(changed, files, head_functions, base_functions):
         if kind == "unchanged" and regression.function_holes(head[name]):
             verdict[name] = ("holed", other)
 
-    out, unchanged, counts = [], [], {"unchanged": 0, "modified": 0, "added": 0,
-                                      "signature_changed": 0, "removed": 0,
-                                      "identical_but_holed": 0, "renumbered_lambdas": len(rename)}
+    out, unchanged, counts = (
+        [],
+        [],
+        {
+            "unchanged": 0,
+            "modified": 0,
+            "added": 0,
+            "signature_changed": 0,
+            "removed": 0,
+            "identical_but_holed": 0,
+            "renumbered_lambdas": len(rename),
+        },
+    )
     for function in changed:
         if function.get("detection") != "changed-file" or function["name"] not in verdict:
             out.append(function)
@@ -794,17 +984,24 @@ def classify_against_base(changed, files, head_functions, base_functions):
             continue
         record = dict(function, change="added" if kind == "added" else "modified")
         if kind == "signature":
-            record.update(base_name=other, signature_change={"base": other},
-                          change_detail=f"signature changed (base: {other})")
+            record.update(
+                base_name=other,
+                signature_change={"base": other},
+                change_detail=f"signature changed (base: {other})",
+            )
             counts["signature_changed"] += 1
         elif kind == "renumbered":
-            record.update(base_name=other, change_detail=f"lambda renumbered and edited (base: {other})")
+            record.update(
+                base_name=other, change_detail=f"lambda renumbered and edited (base: {other})"
+            )
             counts["modified"] += 1
         elif kind == "holed":
             labels = ", ".join(sorted(set(regression.function_holes(head[function["name"]]))))
-            record.update(change_detail=f"identical to the base export except inside its holes ({labels}), "
-                                        "which carry no source, so not provably unchanged",
-                          identical_but_holed=True)
+            record.update(
+                change_detail=f"identical to the base export except inside its holes ({labels}), "
+                "which carry no source, so not provably unchanged",
+                identical_but_holed=True,
+            )
             if other != function["name"]:
                 record["base_name"] = other
             counts["identical_but_holed"] += 1
@@ -819,8 +1016,12 @@ def classify_against_base(changed, files, head_functions, base_functions):
     # into the changed set as a gate subject, saying why; nothing else changes.
     owners = {}
     for record in out:
-        if (record.get("change") == "modified" and record.get("detection") == "changed-file"
-                and str(record.get("file", "")).endswith((".kt", ".kts")) and _lambda_owner(record["name"])):
+        if (
+            record.get("change") == "modified"
+            and record.get("detection") == "changed-file"
+            and str(record.get("file", "")).endswith((".kt", ".kts"))
+            and _lambda_owner(record["name"])
+        ):
             owners.setdefault(_lambda_owner(record["name"]), []).append(record["name"])
     for owner, lambdas in sorted(owners.items()):
         named = [n for n in head if _method_key(n) == owner and _lambda_owner(n) is None]
@@ -832,32 +1033,57 @@ def classify_against_base(changed, files, head_functions, base_functions):
         unchanged.remove(named[0])
         counts["unchanged"] -= 1
         counts["modified"] += 1
-        out.append(dict(source, change="modified", encloses_changed_lambdas=sorted(lambdas),
-                        change_detail="identical to the base export, compared for the changed lambda(s) "
-                                      "it encloses, which are not callable by name: "
-                                      + ", ".join(sorted(lambdas))))
+        out.append(
+            dict(
+                source,
+                change="modified",
+                encloses_changed_lambdas=sorted(lambdas),
+                change_detail="identical to the base export, compared for the changed lambda(s) "
+                "it encloses, which are not callable by name: " + ", ".join(sorted(lambdas)),
+            )
+        )
     removed = []
     for name in sorted(set(base) - claimed):
         record = analysed[base[name]["file"]]
-        removed.append({"name": name, "path": record["path"], "file": record["file"], "change": "removed",
-                        "detection": "changed-file", "language": source_language(record["file"])})
+        removed.append(
+            {
+                "name": name,
+                "path": record["path"],
+                "file": record["file"],
+                "change": "removed",
+                "detection": "changed-file",
+                "language": source_language(record["file"]),
+            }
+        )
     counts["removed"] = len(removed)
     for record in analysed.values():
         names = [n for n in head if head[n]["file"] == record["file"]]
-        if names and all(verdict[n][0] == "unchanged" for n in names) and not any(
-                r["file"] == record["file"] for r in removed):
-            record["note"] = ("every exported function is identical to the base export "
-                              "(the edit is outside every function body)")
-    return {"changed": out, "removed": removed, "unchanged": sorted(unchanged),
-            "renumbered": dict(sorted(rename.items())), "counts": counts}
+        if (
+            names
+            and all(verdict[n][0] == "unchanged" for n in names)
+            and not any(r["file"] == record["file"] for r in removed)
+        ):
+            record["note"] = (
+                "every exported function is identical to the base export "
+                "(the edit is outside every function body)"
+            )
+    return {
+        "changed": out,
+        "removed": removed,
+        "unchanged": sorted(unchanged),
+        "renumbered": dict(sorted(rename.items())),
+        "counts": counts,
+    }
 
 
 # ------------------------------------------------------------------ the chain
+
 
 def _write_json(path, value):
     """Serialise on a thread with a deep stack: a long function body is a right-nested
     `seq` chain, and `json.dumps` recurses once per level."""
     import threading
+
     box = {}
 
     def go():
@@ -905,23 +1131,30 @@ class Chain:
         start = time.monotonic()
         record = {"status": "failed", "command": [str(c) for c in command]}
         try:
-            result = subprocess.run([str(c) for c in command], cwd=str(cwd or self.root),
-                                    env=self.env, text=True, capture_output=True,
-                                    timeout=self.timeout)
+            result = subprocess.run(
+                [str(c) for c in command],
+                cwd=str(cwd or self.root),
+                env=self.env,
+                text=True,
+                capture_output=True,
+                timeout=self.timeout,
+            )
             record["exit_code"] = result.returncode
             output = result.stdout + result.stderr
             record["status"] = "passed" if result.returncode in ok else "failed"
         except subprocess.TimeoutExpired as exc:
-            output = ((exc.stdout or b"").decode(errors="replace") +
-                      (exc.stderr or b"").decode(errors="replace"))
+            output = (exc.stdout or b"").decode(errors="replace") + (exc.stderr or b"").decode(
+                errors="replace"
+            )
             record["reason"] = f"timed out after {self.timeout:g}s"
         record["seconds"] = round(time.monotonic() - start, 2)
         (self.report / (log_name or name + ".log")).write_text(output)
         record["log"] = log_name or name + ".log"
         if record["status"] == "failed" and "reason" not in record:
             tail = [line for line in output.splitlines() if line.strip()][-3:]
-            record["reason"] = readable(_without_dumps(f"exit {record.get('exit_code')}: " + " | ".join(tail)),
-                                        cap=400)
+            record["reason"] = readable(
+                _without_dumps(f"exit {record.get('exit_code')}: " + " | ".join(tail)), cap=400
+            )
         self.stages[name] = record
         return record["status"] == "passed"
 
@@ -929,22 +1162,31 @@ class Chain:
         target = self.root / "Autoform/Generated" / f"{self.module}.lean"
         if any(p.with_name(p.name + ".mutate-backup").exists() for p in [target]):
             raise PrError(f"{target}.mutate-backup exists: a mutation run owns this module")
-        return self.run("render", [self.python, self.root / "cartographer/render_lean.py",
-                                   ast_path, target, self.module])
+        return self.run(
+            "render",
+            [self.python, self.root / "cartographer/render_lean.py", ast_path, target, self.module],
+        )
 
     def build(self):
         if not self.lake:
             self.skip("build", "lake is not on PATH (install elan; see docs/running.md)")
             return False
-        return self.run("build", [self.lake, "build", "Autoform.Runtime",
-                                  f"Autoform.Generated.{self.module}"])
+        return self.run(
+            "build", [self.lake, "build", "Autoform.Runtime", f"Autoform.Generated.{self.module}"]
+        )
 
     def oracle(self, ast_path, cases, tests):
         if not self.lake:
             self.skip("oracle", "lake is not on PATH")
             return None
-        command = [self.python, self.root / "scripts/differential.py", ast_path, self.source,
-                   self.module, str(cases)]
+        command = [
+            self.python,
+            self.root / "scripts/differential.py",
+            ast_path,
+            self.source,
+            self.module,
+            str(cases),
+        ]
         if tests:
             command += ["--tests", tests]
         command += getattr(self, "oracle_extra", [])
@@ -956,7 +1198,9 @@ class Chain:
         if not self.lake:
             self.skip("ledger", "lake is not on PATH")
             return None
-        template = (self.root / "scripts/ledger.lean.tmpl").read_text().replace("@MODULE@", self.module)
+        template = (
+            (self.root / "scripts/ledger.lean.tmpl").read_text().replace("@MODULE@", self.module)
+        )
         with tempfile.TemporaryDirectory(prefix="autoform-pr-ledger-") as work:
             lean_file = Path(work) / "Ledger.lean"
             lean_file.write_text(template)
@@ -974,10 +1218,26 @@ class Chain:
             self.skip("specs", "lake is not on PATH")
             return None
         out = self.report / "specs.json"
-        self.run("specs", [self.python, "-u", self.root / "scripts/synth_specs.py", ast_path,
-                           self.source, self.module, "--conformance", self.report / "conformance.json",
-                           "--conformance-only", "--domain", str(cases), "--sample-subjects", "0",
-                           "--json", out])
+        self.run(
+            "specs",
+            [
+                self.python,
+                "-u",
+                self.root / "scripts/synth_specs.py",
+                ast_path,
+                self.source,
+                self.module,
+                "--conformance",
+                self.report / "conformance.json",
+                "--conformance-only",
+                "--domain",
+                str(cases),
+                "--sample-subjects",
+                "0",
+                "--json",
+                out,
+            ],
+        )
         return json.loads(out.read_text()) if out.is_file() else None
 
     def mutate(self, mutants):
@@ -986,29 +1246,50 @@ class Chain:
         first three are verdicts, recorded per theorem in `mutation.json`; only the last,
         or no report at all, is a failed stage."""
         out = self.report / "mutation.json"
-        self.run("mutation", [self.python, self.root / "scripts/mutate.py",
-                              self.root / "Autoform/Generated" / f"{self.module}.lean",
-                              f"Autoform.Generated.{self.module}",
-                              "--spec-file", self.root / "Autoform/SpecsGen" / f"{self.module}.lean",
-                              "--spec-module", f"Autoform.SpecsGen.{self.module}",
-                              "--spec-report", self.report / "specs.json",
-                              "--max-mutants", str(mutants), "--json", out], ok=(0, 1, 2))
+        self.run(
+            "mutation",
+            [
+                self.python,
+                self.root / "scripts/mutate.py",
+                self.root / "Autoform/Generated" / f"{self.module}.lean",
+                f"Autoform.Generated.{self.module}",
+                "--spec-file",
+                self.root / "Autoform/SpecsGen" / f"{self.module}.lean",
+                "--spec-module",
+                f"Autoform.SpecsGen.{self.module}",
+                "--spec-report",
+                self.report / "specs.json",
+                "--max-mutants",
+                str(mutants),
+                "--json",
+                out,
+            ],
+            ok=(0, 1, 2),
+        )
         report = json.loads(out.read_text()) if out.is_file() else None
         stage = self.stages["mutation"]
-        if stage["status"] != "passed" or report is None or report.get("status") == "ATTRIBUTION_BROKEN":
+        if (
+            stage["status"] != "passed"
+            or report is None
+            or report.get("status") == "ATTRIBUTION_BROKEN"
+        ):
             stage["status"] = "failed"
-            stage.setdefault("reason", (report or {}).get("reason") or "no mutation.json was written")
+            stage.setdefault(
+                "reason", (report or {}).get("reason") or "no mutation.json was written"
+            )
             return None
         verdicts = {}
         for theorem in (report.get("theorems") or {}).values():
             verdicts[theorem.get("verdict")] = verdicts.get(theorem.get("verdict"), 0) + 1
         stage.pop("reason", None)
-        stage["note"] = (f"{report.get('mutants_run', 0)} mutant(s) run; " +
-                         ", ".join(f"{n} {v}" for v, n in sorted(verdicts.items(), key=str)))
+        stage["note"] = f"{report.get('mutants_run', 0)} mutant(s) run; " + ", ".join(
+            f"{n} {v}" for v, n in sorted(verdicts.items(), key=str)
+        )
         return report
 
 
 # ----------------------------------------------------------------- evidence
+
 
 def _theorem_artifact(module, theorem):
     return {"kind": "theorem", "path": f"Autoform/SpecsGen/{module}.lean", "theorem": theorem}
@@ -1023,8 +1304,13 @@ def evidence(changed, selected, conformance, specs, mutation, stages, module, ex
     for case in (conformance or {}).get("runtime_cases") or []:
         bucket = cases.setdefault(case.get("name"), {"agree": 0, "diverge": 0, "inconclusive": 0})
         comparison = case.get("comparison")
-        bucket["agree" if comparison == "agree" else "diverge" if comparison == "diverge"
-               else "inconclusive"] += 1
+        bucket[
+            "agree"
+            if comparison == "agree"
+            else "diverge"
+            if comparison == "diverge"
+            else "inconclusive"
+        ] += 1
     divergences = {}
     for index, entry in enumerate((conformance or {}).get("divergence_detail") or []):
         divergences.setdefault(entry.get("function"), []).append(index)
@@ -1041,32 +1327,57 @@ def evidence(changed, selected, conformance, specs, mutation, stages, module, ex
     results = []
     for function in changed:
         name = function["name"]
-        record = dict(function, level="none", reason="", artifacts=[], holes=[],
-                      oracle=None, theorems=[], mutation=None)
+        record = dict(
+            function,
+            level="none",
+            reason="",
+            artifacts=[],
+            holes=[],
+            oracle=None,
+            theorems=[],
+            mutation=None,
+        )
         results.append(record)
         if exporter["status"] != "available":
             record["reason"] = f"no exporter output: {exporter['reason']}"
             continue
         if name not in lowered:
-            record["reason"] = ("the frontend exported no function by this name "
-                                f"(ast-{module}.json); its evidence cannot be looked up")
+            record["reason"] = (
+                "the frontend exported no function by this name "
+                f"(ast-{module}.json); its evidence cannot be looked up"
+            )
             continue
         record["artifacts"].append({"kind": "ast", "path": f"ast-{module}.json", "function": name})
         holes = regression.function_holes(lowered[name])
         if holes:
-            record.update(level="hole", holes=holes,
-                          reason="translation holes: " + ", ".join(sorted(set(holes))))
+            record.update(
+                level="hole",
+                holes=holes,
+                reason="translation holes: " + ", ".join(sorted(set(holes))),
+            )
             continue
         if not build_ok:
-            stage = stages.get("render" if stages.get("render", {}).get("status") != "passed" else "build", {})
-            record["reason"] = ("hole-free, but the rendered module was not type-checked: "
-                                + stage.get("reason", "stage did not run"))
+            stage = stages.get(
+                "render" if stages.get("render", {}).get("status") != "passed" else "build", {}
+            )
+            record["reason"] = (
+                "hole-free, but the rendered module was not type-checked: "
+                + stage.get("reason", "stage did not run")
+            )
             continue
         record.update(level="translated")
-        record["artifacts"].append({"kind": "render", "path": f"Autoform/Generated/{module}.lean",
-                                    "definition": "f_" + re.sub(r"[^A-Za-z0-9]", "_", name)})
+        record["artifacts"].append(
+            {
+                "kind": "render",
+                "path": f"Autoform/Generated/{module}.lean",
+                "definition": "f_" + re.sub(r"[^A-Za-z0-9]", "_", name),
+            }
+        )
         status = by_status.get(name)
-        record["oracle"] = {"status": status, **cases.get(name, {"agree": 0, "diverge": 0, "inconclusive": 0})}
+        record["oracle"] = {
+            "status": status,
+            **cases.get(name, {"agree": 0, "diverge": 0, "inconclusive": 0}),
+        }
         # A verdict the oracle replayed from its cache (`compared: cached from <time>`) is
         # about byte-identical inputs: the same model (function, rendering, callees, module
         # bodies, semantics, renderer, harness, toolchain), the same recorded cases and the
@@ -1075,15 +1386,22 @@ def evidence(changed, selected, conformance, specs, mutation, stages, module, ex
         # says it was replayed and when it was computed.
         cached_from = None
         if isinstance(status, str) and status.startswith("compared: cached from "):
-            cached_from = status[len("compared: cached from "):]
+            cached_from = status[len("compared: cached from ") :]
             status = "compared"
             record["oracle"]["cached_from"] = cached_from
         if name in divergences:
-            record.update(level="refuted",
-                          reason=f"the model and the runtime disagree on {len(divergences[name])} "
-                                 "recorded input(s)")
-            record["artifacts"].append({"kind": "divergence", "path": "conformance.json",
-                                        "divergence_detail": divergences[name]})
+            record.update(
+                level="refuted",
+                reason=f"the model and the runtime disagree on {len(divergences[name])} "
+                "recorded input(s)",
+            )
+            record["artifacts"].append(
+                {
+                    "kind": "divergence",
+                    "path": "conformance.json",
+                    "divergence_detail": divergences[name],
+                }
+            )
             continue
         if status != "compared" or record["oracle"]["agree"] == 0:
             oracle_stage = stages.get("oracle", {})
@@ -1095,53 +1413,87 @@ def evidence(changed, selected, conformance, specs, mutation, stages, module, ex
                 why = _without_dumps(oracle_stage.get("reason", "the oracle did not run"))
             record["reason"] = f"type-checked; not adjudicated by the oracle: {why}"
             continue
-        replayed = (f" (verdicts replayed from the oracle cache, computed {cached_from} on "
-                    "byte-identical model, cases and runtime source)" if cached_from else "")
-        record.update(level="oracle-agreed",
-                      reason=f"{record['oracle']['agree']} recorded case(s) agreed with the runtime"
-                             + replayed)
-        record["artifacts"].append({"kind": "conformance", "path": "conformance.json",
-                                    "runtime_cases": record["oracle"]["agree"]})
+        replayed = (
+            f" (verdicts replayed from the oracle cache, computed {cached_from} on "
+            "byte-identical model, cases and runtime source)"
+            if cached_from
+            else ""
+        )
+        record.update(
+            level="oracle-agreed",
+            reason=f"{record['oracle']['agree']} recorded case(s) agreed with the runtime"
+            + replayed,
+        )
+        record["artifacts"].append(
+            {
+                "kind": "conformance",
+                "path": "conformance.json",
+                "runtime_cases": record["oracle"]["agree"],
+            }
+        )
         own = theorems.get(name, [])
-        record["theorems"] = [{"id": t.get("id"), "status": t.get("status"), "proved": bool(t.get("proved")),
-                               "reason": t.get("reason", "")} for t in own]
+        record["theorems"] = [
+            {
+                "id": t.get("id"),
+                "status": t.get("status"),
+                "proved": bool(t.get("proved")),
+                "reason": t.get("reason", ""),
+            }
+            for t in own
+        ]
         refuted = [t for t in own if t.get("status") == "refuted"]
         if refuted:
-            record.update(level="refuted",
-                          reason="candidate theorem refuted: " + "; ".join(
-                              f"{t.get('id')} ({t.get('reason') or 'counterexample'})" for t in refuted))
-            record["artifacts"].append({"kind": "specs", "path": "specs.json",
-                                        "theorems": [t.get("id") for t in refuted]})
+            record.update(
+                level="refuted",
+                reason="candidate theorem refuted: "
+                + "; ".join(
+                    f"{t.get('id')} ({t.get('reason') or 'counterexample'})" for t in refuted
+                ),
+            )
+            record["artifacts"].append(
+                {"kind": "specs", "path": "specs.json", "theorems": [t.get("id") for t in refuted]}
+            )
             continue
         proved = [t for t in own if t.get("proved")]
         if proved and (specs or {}).get("build_clean"):
-            record.update(level="proved",
-                          reason="proved in the kernel: " + ", ".join(t["id"] for t in proved)
-                                 + f" ({record['oracle']['agree']} recorded case(s){replayed})")
+            record.update(
+                level="proved",
+                reason="proved in the kernel: "
+                + ", ".join(t["id"] for t in proved)
+                + f" ({record['oracle']['agree']} recorded case(s){replayed})",
+            )
             for theorem in proved:
                 record["artifacts"].append(_theorem_artifact(module, theorem["id"]))
-            record["artifacts"].append({"kind": "specs", "path": "specs.json",
-                                        "theorems": [t["id"] for t in proved]})
+            record["artifacts"].append(
+                {"kind": "specs", "path": "specs.json", "theorems": [t["id"] for t in proved]}
+            )
             verdicts = {t["id"]: gate[t["id"]] for t in proved if t["id"] in gate}
             if verdicts:
                 record["mutation"] = {
                     "killed": sum(v.get("killed", 0) for v in verdicts.values()),
                     "survived": sum(v.get("survived", 0) for v in verdicts.values()),
-                    "verdicts": {k: v.get("verdict") for k, v in verdicts.items()}}
-                record["artifacts"].append({"kind": "mutation", "path": "mutation.json",
-                                            "theorems": sorted(verdicts)})
+                    "verdicts": {k: v.get("verdict") for k, v in verdicts.items()},
+                }
+                record["artifacts"].append(
+                    {"kind": "mutation", "path": "mutation.json", "theorems": sorted(verdicts)}
+                )
             elif stages.get("mutation", {}).get("status") == "skipped":
                 record["mutation"] = {"skipped": stages["mutation"]["reason"]}
             continue
         if name in budget:
             record["reason"] += "; proof over budget: " + "; ".join(
-                f"{b.get('theorem')} ({b.get('reason')})" for b in budget[name])
+                f"{b.get('theorem')} ({b.get('reason')})" for b in budget[name]
+            )
         elif specs_stage.get("status") != "passed":
-            record["reason"] += "; proof stage " + specs_stage.get("status", "did not run") + (
-                ": " + specs_stage["reason"] if specs_stage.get("reason") else "")
+            record["reason"] += (
+                "; proof stage "
+                + specs_stage.get("status", "did not run")
+                + (": " + specs_stage["reason"] if specs_stage.get("reason") else "")
+            )
         elif own:
             record["reason"] += "; theorem(s) emitted but not proved: " + ", ".join(
-                f"{t.get('id')} ({t.get('status')})" for t in own)
+                f"{t.get('id')} ({t.get('status')})" for t in own
+            )
         else:
             record["reason"] += "; no theorem was emitted for it"
     for record in results:
@@ -1149,22 +1501,35 @@ def evidence(changed, selected, conformance, specs, mutation, stages, module, ex
     return results
 
 
-
 # ------------------------------------------------------ behaviour (cross-revision)
+
 
 def _show(value, heap, depth=0):
     """A recorded oracle value as short text."""
     if not isinstance(value, list) or not value:
         return repr(value)
     tag = value[0]
-    if tag == "ref" and len(value) > 1 and isinstance(value[1], int) and depth < 2 \
-            and 0 <= value[1] < len(heap or []):
+    if (
+        tag == "ref"
+        and len(value) > 1
+        and isinstance(value[1], int)
+        and depth < 2
+        and 0 <= value[1] < len(heap or [])
+    ):
         entry = heap[value[1]]
-        if isinstance(entry, list) and len(entry) >= 2 and isinstance(entry[1], list) and entry[1] \
-                and all(isinstance(f, list) and f and isinstance(f[0], str) for f in entry[1]):
+        if (
+            isinstance(entry, list)
+            and len(entry) >= 2
+            and isinstance(entry[1], list)
+            and entry[1]
+            and all(isinstance(f, list) and f and isinstance(f[0], str) for f in entry[1])
+        ):
             cls = str(entry[0]).rsplit(".", 1)[-1]
-            fields = ", ".join(f"{re.sub(r'^_[A-Za-z0-9]+__', '', f[0]).lstrip('_')}={_show(f[1], heap, depth + 1)}"
-                               for f in entry[1] if len(f) > 1)
+            fields = ", ".join(
+                f"{re.sub(r'^_[A-Za-z0-9]+__', '', f[0]).lstrip('_')}={_show(f[1], heap, depth + 1)}"
+                for f in entry[1]
+                if len(f) > 1
+            )
             return f"{cls}{{{fields}}}"
         return f"{entry[0] if isinstance(entry, list) and entry else 'object'}"
     if tag == "fn":
@@ -1196,8 +1561,13 @@ def _runtime_result(outcome):
 
 
 def _row_key(row):
-    return (row.get("function"), row.get("args"), row.get("detail"), row.get("lean_repr"),
-            json.dumps((row.get("observation") or {}).get("outcome")))
+    return (
+        row.get("function"),
+        row.get("args"),
+        row.get("detail"),
+        row.get("lean_repr"),
+        json.dumps((row.get("observation") or {}).get("outcome")),
+    )
 
 
 def _counter_input(row):
@@ -1207,14 +1577,21 @@ def _counter_input(row):
     name = str(row.get("function", ""))
     # Python `m.py:<module>.C.f` -> `C.f`; JS/TS `m.ts::program:C:f` -> `C.f`;
     # JVM `pkg.Cls.f:int(int)` -> `Cls.f`.
-    short = name.split(":<module>.")[-1] if ":<module>." in name else \
-        name.split("::program:")[-1].replace(":", ".") if "::program:" in name else \
-        ".".join(name.split(":", 1)[0].rsplit(".", 2)[-2:])
-    return {"call": f"{short}{row.get('args', '()')}",
-            "receiver": _show(receiver, heap) if receiver else None,
-            "base_model": _model_result(row.get("lean_repr")),
-            "head_runtime": _runtime_result(observation.get("outcome")),
-            "detail": row.get("detail"), "origin": row.get("origin")}
+    short = (
+        name.split(":<module>.")[-1]
+        if ":<module>." in name
+        else name.split("::program:")[-1].replace(":", ".")
+        if "::program:" in name
+        else ".".join(name.split(":", 1)[0].rsplit(".", 2)[-2:])
+    )
+    return {
+        "call": f"{short}{row.get('args', '()')}",
+        "receiver": _show(receiver, heap) if receiver else None,
+        "base_model": _model_result(row.get("lean_repr")),
+        "head_runtime": _runtime_result(observation.get("outcome")),
+        "detail": row.get("detail"),
+        "origin": row.get("origin"),
+    }
 
 
 def behaviour_results(changed, cross, control, notes):
@@ -1231,8 +1608,13 @@ def behaviour_results(changed, cross, control, notes):
     for case in (cross or {}).get("runtime_cases") or []:
         bucket = cases.setdefault(case.get("name"), {"agree": 0, "diverge": 0, "inconclusive": 0})
         comparison = case.get("comparison")
-        bucket["agree" if comparison == "agree" else "diverge" if comparison == "diverge"
-               else "inconclusive"] += 1
+        bucket[
+            "agree"
+            if comparison == "agree"
+            else "diverge"
+            if comparison == "diverge"
+            else "inconclusive"
+        ] += 1
     control_rows = {}
     for row in (control or {}).get("divergence_detail") or []:
         control_rows[_row_key(row)] = control_rows.get(_row_key(row), 0) + 1
@@ -1243,8 +1625,13 @@ def behaviour_results(changed, cross, control, notes):
     for function in changed:
         name = function["name"]
         if name in notes:
-            out[name] = {"status": "not-compared", "reason": notes[name], "compared": 0,
-                         "counter_inputs": [], "suppressed_as_model_noise": 0}
+            out[name] = {
+                "status": "not-compared",
+                "reason": notes[name],
+                "compared": 0,
+                "counter_inputs": [],
+                "suppressed_as_model_noise": 0,
+            }
             continue
         count = cases.get(name, {"agree": 0, "diverge": 0, "inconclusive": 0})
         real, noise = [], 0
@@ -1256,8 +1643,12 @@ def behaviour_results(changed, cross, control, notes):
             else:
                 real.append(row)
         suppressed_total += noise
-        base = {"compared": count["agree"] + len(real), "agree": count["agree"],
-                "inconclusive": count["inconclusive"], "suppressed_as_model_noise": noise}
+        base = {
+            "compared": count["agree"] + len(real),
+            "agree": count["agree"],
+            "inconclusive": count["inconclusive"],
+            "suppressed_as_model_noise": noise,
+        }
         if real:
             shown, seen = [], set()
             # One counter-input per distinct call and outcome, the shortest calls first:
@@ -1268,19 +1659,33 @@ def behaviour_results(changed, cross, control, notes):
                 if key not in seen and len(shown) < MAX_COUNTER_INPUTS:
                     seen.add(key)
                     shown.append(item)
-            out[name] = dict(base, status="changed", counter_inputs=shown, diverging=len(real),
-                reason=f"{len(real)} input(s) where the base model and the head runtime disagree")
+            out[name] = dict(
+                base,
+                status="changed",
+                counter_inputs=shown,
+                diverging=len(real),
+                reason=f"{len(real)} input(s) where the base model and the head runtime disagree",
+            )
         elif count["agree"]:
             coverage = ((cross or {}).get("change_coverage") or {}).get(name) or {}
             reached = coverage.get("covered")
-            out[name] = dict(base, status="unchanged-on-inputs", counter_inputs=[],
-                             reason=f"{count['agree']} case(s) compared, all agreed; this is not a proof "
-                                    "of equivalence on other inputs"
-                                    + (f"; {noise} divergent case(s) suppressed as model noise" if noise else "")
-                                    + (f"; branch coverage: the inputs did not reach the change "
-                                       f"({coverage.get('note')})" if reached is False else
-                                       "; branch coverage: every changed statement and branch outcome "
-                                       "was executed by a compared input" if reached else ""))
+            out[name] = dict(
+                base,
+                status="unchanged-on-inputs",
+                counter_inputs=[],
+                reason=f"{count['agree']} case(s) compared, all agreed; this is not a proof "
+                "of equivalence on other inputs"
+                + (f"; {noise} divergent case(s) suppressed as model noise" if noise else "")
+                + (
+                    f"; branch coverage: the inputs did not reach the change "
+                    f"({coverage.get('note')})"
+                    if reached is False
+                    else "; branch coverage: every changed statement and branch outcome "
+                    "was executed by a compared input"
+                    if reached
+                    else ""
+                ),
+            )
             if coverage:
                 out[name]["change_coverage"] = coverage
                 out[name]["change_covered"] = reached
@@ -1290,14 +1695,20 @@ def behaviour_results(changed, cross, control, notes):
             skipped = ((cross or {}).get("backend_skipped") or {}).get(name)
             # With no case kept the oracle writes no per-function status; a module that
             # failed to import is still named, with its exception (`import_errors`).
-            import_error = ((cross or {}).get("import_errors") or {}).get(name.split(":<module>")[0])
+            import_error = ((cross or {}).get("import_errors") or {}).get(
+                name.split(":<module>")[0]
+            )
             if not status.get(name) and import_error:
                 status = dict(status, **{name: "module failed to import: " + import_error})
-            why = (f"all {noise} divergent case(s) also diverge in the same-base control "
-                   "(model noise), none was left to compare" if noise else
-                   f"the oracle did not call it: {skip_reason(skipped)}" if skipped else
-                   f"no case was compared ({count['inconclusive']} inconclusive; oracle status: "
-                   f"{status.get(name) or 'function not exercised'})")
+            why = (
+                f"all {noise} divergent case(s) also diverge in the same-base control "
+                "(model noise), none was left to compare"
+                if noise
+                else f"the oracle did not call it: {skip_reason(skipped)}"
+                if skipped
+                else f"no case was compared ({count['inconclusive']} inconclusive; oracle status: "
+                f"{status.get(name) or 'function not exercised'})"
+            )
             out[name] = dict(base, status="not-compared", counter_inputs=[], reason=why)
     for record in out.values():
         record["reason"] = readable(_without_dumps(record["reason"]))
@@ -1306,8 +1717,10 @@ def behaviour_results(changed, cross, control, notes):
 
 def _is_test_path(rel):
     top = PurePosixPath(rel).parts
-    return bool(top) and (top[0] in TEST_TOPLEVEL_DIRS or
-                          (len(top) == 1 and (top[0].startswith("test_") or top[0] == "conftest.py")))
+    return bool(top) and (
+        top[0] in TEST_TOPLEVEL_DIRS
+        or (len(top) == 1 and (top[0].startswith("test_") or top[0] == "conftest.py"))
+    )
 
 
 def build_hybrid(base_source, head_source):
@@ -1323,8 +1736,11 @@ def build_hybrid(base_source, head_source):
     for entry in sorted(head_source.iterdir()):
         if _is_test_path(entry.name) and entry.name != ".git":
             if entry.is_dir():
-                shutil.copytree(entry, base_source / entry.name,
-                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                shutil.copytree(
+                    entry,
+                    base_source / entry.name,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
             else:
                 shutil.copy2(entry, base_source / entry.name)
             overlaid.append(entry.name)
@@ -1334,6 +1750,7 @@ def build_hybrid(base_source, head_source):
 def _native_c():
     """`scripts/native_c.py`, imported on first use (for `cpp_corpus`)."""
     import native_c
+
     return native_c
 
 
@@ -1342,6 +1759,7 @@ def _backends():
     routes by (`differential.py` binds them), so pr mode cannot drift from them. Imported
     on first use; `differential.py` itself is never imported (it re-executes on import)."""
     import runtime_backends
+
     return runtime_backends
 
 
@@ -1372,7 +1790,9 @@ def link_installed_dependencies(repo, tree):
     if not os.path.lexists(tree / "node_modules"):
         for ancestor in repo.parents:
             if (ancestor / "node_modules").is_dir():
-                (tree / "node_modules").symlink_to(ancestor / "node_modules", target_is_directory=True)
+                (tree / "node_modules").symlink_to(
+                    ancestor / "node_modules", target_is_directory=True
+                )
                 linked.append(str(ancestor / "node_modules"))
                 break
     return linked
@@ -1385,8 +1805,15 @@ def link_installed_dependencies(repo, tree):
 # `cpp` in a C++ corpus (`native_c.cpp_corpus`, see `function_language`) and otherwise a
 # pr-only `c-header` label, `not-compared` with a reason, because the native C oracle calls
 # only functions defined in a `.c` unit.
-PR_LANGUAGE = {".h": "c-header", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp",
-               ".hh": "cpp", ".hpp": "cpp", ".hxx": "cpp"}
+PR_LANGUAGE = {
+    ".h": "c-header",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".cxx": "cpp",
+    ".hh": "cpp",
+    ".hpp": "cpp",
+    ".hxx": "cpp",
+}
 
 
 def source_language(path):
@@ -1413,11 +1840,11 @@ def behaviour_toolchain(language):
     the language needs a backend in `runtime_backends.CROSS_REVISION_INPUTS` and its
     toolchain on PATH (`runtime_backends.cross_revision_unavailable`)."""
     if language == "c-header":
-        return ("C/C++ header function: a `.h` is shared by C and C++, and in a C corpus "
-                "the native C oracle calls only functions defined in a `.c` unit")
+        return (
+            "C/C++ header function: a `.h` is shared by C and C++, and in a C corpus "
+            "the native C oracle calls only functions defined in a `.c` unit"
+        )
     return _backends().cross_revision_unavailable(language)
-
-
 
 
 def behaviour_plan(changed, cpp_headers=False):
@@ -1439,18 +1866,40 @@ def behaviour_plan(changed, cpp_headers=False):
     for other, names in by_language.items():
         if other != language:
             for name in names:
-                notes[name] = (f"{other} function: the cross-revision oracle runs one language "
-                               f"per change and this one compared {language}")
+                notes[name] = (
+                    f"{other} function: the cross-revision oracle runs one language "
+                    f"per change and this one compared {language}"
+                )
     return language, notes
 
 
 def _compared_languages(changed, results, cpp_headers=False):
-    return sorted({function_language(f, cpp_headers) for f in changed
-                   if (results.get(f["name"]) or {}).get("status") in ("changed", "unchanged-on-inputs")})
+    return sorted(
+        {
+            function_language(f, cpp_headers)
+            for f in changed
+            if (results.get(f["name"]) or {}).get("status") in ("changed", "unchanged-on-inputs")
+        }
+    )
 
 
-def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, cases,
-                  tests, python, timeout, log, refine=None, oracle_env=None, head_functions=None):
+def run_behaviour(
+    repo,
+    base,
+    head_source,
+    subdir,
+    changed,
+    module,
+    report_dir,
+    cases,
+    tests,
+    python,
+    timeout,
+    log,
+    refine=None,
+    oracle_env=None,
+    head_functions=None,
+):
     """The cross-revision oracle. Returns `(behaviour, stages, summary)`; never raises
     for a failed stage (the reason becomes `not-compared`).
 
@@ -1475,17 +1924,20 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
     When no changed function is in a language compared here but `refine` is given, the
     base tree is still exported, for change identity alone."""
     stages = {}
-    cpp_headers = any(PurePosixPath(f.get("file") or f.get("path") or "").suffix == ".h"
-                      for f in changed) and _native_c().cpp_corpus(head_source)
+    cpp_headers = any(
+        PurePosixPath(f.get("file") or f.get("path") or "").suffix == ".h" for f in changed
+    ) and _native_c().cpp_corpus(head_source)
     language, notes = behaviour_plan(changed, cpp_headers)
     no_language = "no changed function in a language the cross-revision oracle runs here"
     if language is None and refine is None:
-        return (behaviour_results(changed, None, None, notes)[0],
-                {"behaviour": {"status": "skipped", "reason": no_language}},
-                {"suppressed_as_model_noise": 0, "languages": []})
+        return (
+            behaviour_results(changed, None, None, notes)[0],
+            {"behaviour": {"status": "skipped", "reason": no_language}},
+            {"suppressed_as_model_noise": 0, "languages": []},
+        )
     python_leg = language == "python"
     if not python_leg:
-        tests = None   # every other backend builds its own inputs; it reads no test suite
+        tests = None  # every other backend builds its own inputs; it reads no test suite
     work = Path(tempfile.mkdtemp(prefix="autoform-pr-base-"))
     behaviour_dir = Path(report_dir) / "behaviour"
     (behaviour_dir / "cross").mkdir(parents=True, exist_ok=True)
@@ -1498,8 +1950,11 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
         merged = dict(notes)
         for f in changed:
             merged.setdefault(f["name"], reason)
-        return behaviour_results(changed, None, None, merged)[0], stages, \
-            {"suppressed_as_model_noise": 0, "languages": []}
+        return (
+            behaviour_results(changed, None, None, merged)[0],
+            stages,
+            {"suppressed_as_model_noise": 0, "languages": []},
+        )
 
     try:
         archive = git(repo, "archive", "--format=tar", base, binary=True)
@@ -1523,22 +1978,40 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
         elif not python_leg:
             # plain_class_values.py models Python class-body attributes; nothing to do.
             shutil.copy(raw, ast_full)
-            note = (f"base source as committed ({language}: no test overlay; "
-                    f"{_backends().CROSS_REVISION_INPUTS[language]})")
+            note = (
+                f"base source as committed ({language}: no test overlay; "
+                f"{_backends().CROSS_REVISION_INPUTS[language]})"
+            )
         else:
-            result = subprocess.run([python, str(ROOT / "cartographer/plain_class_values.py"),
-                                     str(raw), str(base_source), str(ast_full)],
-                                    capture_output=True, text=True)
+            result = subprocess.run(
+                [
+                    python,
+                    str(ROOT / "cartographer/plain_class_values.py"),
+                    str(raw),
+                    str(base_source),
+                    str(ast_full),
+                ],
+                capture_output=True,
+                text=True,
+            )
             if result.returncode != 0:
-                return finish("plain_class_values.py failed: " + (result.stderr.strip()[-300:] or "?"))
-            note = ("base library + head tests (overlaid: " + ", ".join(overlaid or ["none"])
-                    + "); plain_class_values applied")
+                return finish(
+                    "plain_class_values.py failed: " + (result.stderr.strip()[-300:] or "?")
+                )
+            note = (
+                "base library + head tests (overlaid: "
+                + ", ".join(overlaid or ["none"])
+                + "); plain_class_values applied"
+            )
         # The base export's own record -- the frontend arguments it used, any skipped
         # overlay -- joins the stage; a stub in its place (the offline tests) records nothing.
-        stages["behaviour-export"] = {"status": "passed", "seconds": round(time.monotonic() - start, 2),
-                                      "note": note,
-                                      **(base_export if isinstance(base_export, dict) else {}),
-                                      "sha256": hashlib.sha256(ast_full.read_bytes()).hexdigest()}
+        stages["behaviour-export"] = {
+            "status": "passed",
+            "seconds": round(time.monotonic() - start, 2),
+            "note": note,
+            **(base_export if isinstance(base_export, dict) else {}),
+            "sha256": hashlib.sha256(ast_full.read_bytes()).hexdigest(),
+        }
         functions = deep_json.load(ast_full)
         if isinstance(functions, dict):
             functions = functions.get("functions", [])
@@ -1547,13 +2020,18 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
             kept = {f["name"] for f in changed}
             notes = {n: v for n, v in notes.items() if n in kept}
             if not changed:
-                stages["behaviour"] = {"status": "skipped", "reason":
-                                       "every changed-file function is identical to the base export"}
+                stages["behaviour"] = {
+                    "status": "skipped",
+                    "reason": "every changed-file function is identical to the base export",
+                }
                 return {}, stages, {"suppressed_as_model_noise": 0, "languages": []}
         if language is None:
             stages["behaviour"] = {"status": "skipped", "reason": no_language}
-            return (behaviour_results(changed, None, None, notes)[0], stages,
-                    {"suppressed_as_model_noise": 0, "languages": []})
+            return (
+                behaviour_results(changed, None, None, notes)[0],
+                stages,
+                {"suppressed_as_model_noise": 0, "languages": []},
+            )
         # Installed packages are not in a `git archive`: give the base tree the working
         # tree's (after its export, so the exporter never walks them).
         linked = link_installed_dependencies(repo, work)
@@ -1563,16 +2041,23 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
         selected, closure, missing = select_functions(functions, [f["name"] for f in compared])
         for name in missing:
             function = next((f for f in changed if f["name"] == name), {})
-            notes.setdefault(name, ADDED_AT_HEAD
-                             if function.get("change") == "added" else
-                             f"{function['change_detail']}: the cross-revision oracle pairs the revisions "
-                             "by full name, so there is no base model under the head's name"
-                             if function.get("base_name") else
-                             "the exporter did not export it from the base tree")
+            notes.setdefault(
+                name,
+                ADDED_AT_HEAD
+                if function.get("change") == "added"
+                else f"{function['change_detail']}: the cross-revision oracle pairs the revisions "
+                "by full name, so there is no base model under the head's name"
+                if function.get("base_name")
+                else "the exporter did not export it from the base tree",
+            )
         for f in compared:
             if f["change"] == "added" or (python_leg and _is_test_path(f["file"])):
-                notes.setdefault(f["name"], ADDED_AT_HEAD if f["change"] == "added"
-                                 else "test code: its model is the head's own file")
+                notes.setdefault(
+                    f["name"],
+                    ADDED_AT_HEAD
+                    if f["change"] == "added"
+                    else "test code: its model is the head's own file",
+                )
         if not selected:
             return finish("no changed function is in the base export")
         # Python: the model is the WHOLE base export, not the cut `select_functions` makes
@@ -1598,28 +2083,44 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
             model_scope = f"whole base export ({len(functions)} functions)"
         else:
             files = {f.get("file") for f in functions if f.get("name") in compared_names}
-            roots = [f["name"] for f in functions
-                     if isinstance(f.get("name"), str) and f.get("file") in files]
+            roots = [
+                f["name"]
+                for f in functions
+                if isinstance(f.get("name"), str) and f.get("file") in files
+            ]
             cut, _, _ = select_functions(functions, roots)
             _write_json(ast_path, cut)
-            model_scope = (f"{len(cut)} of {len(functions)} base functions: the compared "
-                           f"functions' {len(files)} file(s) and their callees")
+            model_scope = (
+                f"{len(cut)} of {len(functions)} base functions: the compared "
+                f"functions' {len(files)} file(s) and their callees"
+            )
         stages["behaviour-export"]["model"] = model_scope
-        cross = Chain(ROOT, behaviour_dir / "cross", base_module, head_source, python, timeout, log,
-                      oracle_env)
+        cross = Chain(
+            ROOT,
+            behaviour_dir / "cross",
+            base_module,
+            head_source,
+            python,
+            timeout,
+            log,
+            oracle_env,
+        )
         ok = cross.render(ast_path) and cross.build()
         stages.update({f"behaviour-{k}": v for k, v in cross.stages.items()})
         if not ok:
-            return finish("the base model did not render/type-check: " +
-                          "; ".join(v.get("reason", "") for v in cross.stages.values() if v.get("reason")))
+            return finish(
+                "the base model did not render/type-check: "
+                + "; ".join(v.get("reason", "") for v in cross.stages.values() if v.get("reason"))
+            )
         # Cross-revision: base model, head runtime (and head tests, for Python); --no-cache
         # so a cached verdict of another revision is never replayed. The runtime root is
         # the head checkout (the control's, the base checkout): java_backend reads
         # `f["file"]` relative to it, and the base export names files relative to the
         # base checkout, which has the same layout.
         focus_file = behaviour_dir / "focus.json"
-        focus_file.write_text(json.dumps(sorted(f["name"] for f in compared
-                                                if f["name"] not in notes)))
+        focus_file.write_text(
+            json.dumps(sorted(f["name"] for f in compared if f["name"] not in notes))
+        )
         extra = ["--no-cache", "--focus", str(focus_file), "--literal-inputs"]
         if not python_leg:
             extra += ["--universe", str(ast_full)]
@@ -1657,13 +2158,17 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
         coverage_extra = []
         if changed_lines:
             lines_file = behaviour_dir / "changed-lines.json"
-            lines_file.write_text(json.dumps({k: sorted(v) for k, v in sorted(changed_lines.items())}))
+            lines_file.write_text(
+                json.dumps({k: sorted(v) for k, v in sorted(changed_lines.items())})
+            )
             coverage_extra = ["--changed-lines", str(lines_file)]
         if python_leg and (Path(head_source) / "src").is_dir():
             # `src/` layout: put it first on the import path so the runtime under test is
             # the head checkout, not a copy of the package installed in this interpreter.
             cross.env["PYTHONPATH"] = os.pathsep.join(
-                [str(Path(head_source) / "src")] + ([cross.env["PYTHONPATH"]] if cross.env.get("PYTHONPATH") else []))
+                [str(Path(head_source) / "src")]
+                + ([cross.env["PYTHONPATH"]] if cross.env.get("PYTHONPATH") else [])
+            )
         cross.oracle_extra = extra + coverage_extra
         cross_conf = cross.oracle(ast_path, cases, tests)
         stages["behaviour-oracle"] = cross.stages.get("oracle", {})
@@ -1675,8 +2180,16 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
             return finish("the cross-revision oracle produced no conformance.json")
         control_conf = None
         if cross_conf.get("divergences"):
-            control = Chain(ROOT, behaviour_dir / "control", base_module, base_source, python, timeout, log,
-                            oracle_env)
+            control = Chain(
+                ROOT,
+                behaviour_dir / "control",
+                base_module,
+                base_source,
+                python,
+                timeout,
+                log,
+                oracle_env,
+            )
             control.oracle_extra = extra
             if python_leg and (base_source / "src").is_dir():
                 control.env["PYTHONPATH"] = str(base_source / "src")
@@ -1685,18 +2198,30 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
             if control_conf is None:
                 stages["behaviour-control"]["note"] = "no control: divergences are NOT filtered"
         results, suppressed = behaviour_results(changed, cross_conf, control_conf, notes)
-        stages["behaviour"] = {"status": "passed", "note":
-                               f"{len(functions)} function(s) in the base module ({language}); "
-                               f"suppressed-as-model-noise: {suppressed}"}
-        return results, stages, {"suppressed_as_model_noise": suppressed,
-                                 "languages": _compared_languages(changed, results, cpp_headers),
-                                 "control": "run" if control_conf is not None else
-                                            ("not needed: no divergence" if not cross_conf.get("divergences")
-                                             else "unavailable"),
-                                 "model": f"base {base[:12]}" + (" + head tests" if python_leg else ""),
-                                 "runtime": "head",
-                                 "inputs": _backends().CROSS_REVISION_INPUTS[language],
-                                 "cases_per_function": cases}
+        stages["behaviour"] = {
+            "status": "passed",
+            "note": f"{len(functions)} function(s) in the base module ({language}); "
+            f"suppressed-as-model-noise: {suppressed}",
+        }
+        return (
+            results,
+            stages,
+            {
+                "suppressed_as_model_noise": suppressed,
+                "languages": _compared_languages(changed, results, cpp_headers),
+                "control": "run"
+                if control_conf is not None
+                else (
+                    "not needed: no divergence"
+                    if not cross_conf.get("divergences")
+                    else "unavailable"
+                ),
+                "model": f"base {base[:12]}" + (" + head tests" if python_leg else ""),
+                "runtime": "head",
+                "inputs": _backends().CROSS_REVISION_INPUTS[language],
+                "cases_per_function": cases,
+            },
+        )
     except (subprocess.CalledProcessError, OSError, PrError) as exc:
         return finish(f"{type(exc).__name__}: {exc}")
     finally:
@@ -1705,16 +2230,19 @@ def run_behaviour(repo, base, head_source, subdir, changed, module, report_dir, 
 
 # ------------------------------------------------------------------ the Rust leg
 
+
 def _rust_regress():
     """`scripts/rust_regress.py`, imported on first use: a change with no Rust file pays
     nothing for the import, and the tests substitute the entry point."""
     import rust_regress
+
     return rust_regress
 
 
 def _rust_aeneas():
     """`scripts/rust_aeneas.py` the same way, for the prerequisite check."""
     import rust_aeneas
+
     return rust_aeneas
 
 
@@ -1731,10 +2259,15 @@ def _rust_counter_input(name, fn, ex):
     and `div` where Aeneas gave no verdict; the base revision's native result is kept
     beside it (`base_runtime`), since for a behaviour change that is what head left."""
     model = ex.get("base_model")
-    return {"call": f"{name}({', '.join(ex.get('args') or [])})", "receiver": None,
-            "base_model": model if model is not None else "none (no model: native-only)",
-            "base_runtime": ex.get("base_native"), "head_runtime": ex.get("head_native"),
-            "detail": None, "origin": fn.get("evidence")}
+    return {
+        "call": f"{name}({', '.join(ex.get('args') or [])})",
+        "receiver": None,
+        "base_model": model if model is not None else "none (no model: native-only)",
+        "base_runtime": ex.get("base_native"),
+        "head_runtime": ex.get("head_native"),
+        "detail": None,
+        "origin": fn.get("evidence"),
+    }
 
 
 def _rust_behaviour(name, fn, added, not_encodable):
@@ -1744,42 +2277,86 @@ def _rust_behaviour(name, fn, added, not_encodable):
     inconclusive) -> `not-compared` with its reason. A function only at head has no base
     to compare (`ADDED_AT_HEAD`); one the harness cannot encode at base was never called."""
     if name in added:
-        return {"status": "not-compared", "reason": ADDED_AT_HEAD, "compared": 0,
-                "counter_inputs": [], "suppressed_as_model_noise": 0}
+        return {
+            "status": "not-compared",
+            "reason": ADDED_AT_HEAD,
+            "compared": 0,
+            "counter_inputs": [],
+            "suppressed_as_model_noise": 0,
+        }
     if name in not_encodable:
-        return {"status": "not-compared",
-                "reason": readable("the Rust harness cannot encode it at the base revision: "
-                                   + str(not_encodable[name])),
-                "compared": 0, "counter_inputs": [], "suppressed_as_model_noise": 0}
+        return {
+            "status": "not-compared",
+            "reason": readable(
+                "the Rust harness cannot encode it at the base revision: "
+                + str(not_encodable[name])
+            ),
+            "compared": 0,
+            "counter_inputs": [],
+            "suppressed_as_model_noise": 0,
+        }
     if fn is None:
-        return {"status": "not-compared", "compared": 0, "counter_inputs": [],
-                "suppressed_as_model_noise": 0,
-                "reason": "the Rust leg has no case for it (no model case and no seeded input)"}
+        return {
+            "status": "not-compared",
+            "compared": 0,
+            "counter_inputs": [],
+            "suppressed_as_model_noise": 0,
+            "reason": "the Rust leg has no case for it (no model case and no seeded input)",
+        }
     diverging = fn.get("regression", 0) + fn.get("behaviour-change", 0)
-    record = {"compared": diverging + fn.get("unchanged", 0), "agree": fn.get("unchanged", 0),
-              "inconclusive": fn.get("inconclusive", 0), "suppressed_as_model_noise": 0}
+    record = {
+        "compared": diverging + fn.get("unchanged", 0),
+        "agree": fn.get("unchanged", 0),
+        "inconclusive": fn.get("inconclusive", 0),
+        "suppressed_as_model_noise": 0,
+    }
     if fn.get("unstable"):
         # The leg's control: cases it excluded as unstable, never counted either way.
         record["unstable"] = fn["unstable"]
     if fn["status"] in ("regression", "behaviour-change"):
-        record.update(status="changed", diverging=diverging, counter_inputs=[
-            _rust_counter_input(name, fn, ex) for ex in (fn.get("examples") or [])[:MAX_COUNTER_INPUTS]],
+        record.update(
+            status="changed",
+            diverging=diverging,
+            counter_inputs=[
+                _rust_counter_input(name, fn, ex)
+                for ex in (fn.get("examples") or [])[:MAX_COUNTER_INPUTS]
+            ],
             reason=readable(
                 f"{diverging} input(s) where the head revision departs from the base revision"
-                + (f" ({fn['regression']} regression(s): the base native result agreed with the "
-                   "base model, head's does not)" if fn.get("regression") else "")
-                + (f" ({fn['behaviour-change']} behaviour change(s): head's native result differs "
-                   "from base's where no model verdict exists)" if fn.get("behaviour-change") else "")))
+                + (
+                    f" ({fn['regression']} regression(s): the base native result agreed with the "
+                    "base model, head's does not)"
+                    if fn.get("regression")
+                    else ""
+                )
+                + (
+                    f" ({fn['behaviour-change']} behaviour change(s): head's native result differs "
+                    "from base's where no model verdict exists)"
+                    if fn.get("behaviour-change")
+                    else ""
+                )
+            ),
+        )
     elif fn["status"] == "unchanged":
-        record.update(status="unchanged-on-inputs", counter_inputs=[],
-                      reason=f"{fn['unchanged']} case(s) compared, all agreed; this is not a "
-                             "proof of equivalence on other inputs")
+        record.update(
+            status="unchanged-on-inputs",
+            counter_inputs=[],
+            reason=f"{fn['unchanged']} case(s) compared, all agreed; this is not a "
+            "proof of equivalence on other inputs",
+        )
     else:
         reasons = fn.get("reasons") or {}
-        why = fn.get("reason") or "; ".join(f"{r} ({n} case(s))" for r, n in sorted(reasons.items()))
-        record.update(status="not-compared", counter_inputs=[],
-                      reason=readable(f"the Rust leg could not compare it ({fn['status']}): "
-                                      + (why or "no case replayed")))
+        why = fn.get("reason") or "; ".join(
+            f"{r} ({n} case(s))" for r, n in sorted(reasons.items())
+        )
+        record.update(
+            status="not-compared",
+            counter_inputs=[],
+            reason=readable(
+                f"the Rust leg could not compare it ({fn['status']}): "
+                + (why or "no case replayed")
+            ),
+        )
     return record
 
 
@@ -1801,12 +2378,16 @@ def rust_leg_results(report, repo, base, head, subdir, rust_files):
     added = set(report.get("functions_added_at_head") or [])
     not_encodable = report.get("functions_not_encodable") or {}
     per_fn = {f["function"]: f for f in report.get("functions") or []}
-    lines = {record["file"]: (_changed_head_lines(read_at(repo, base, record["path"])
-                                                  if record["status"] != "A" else None,
-                                                  read_at(repo, head, record["path"])
-                                                  if record["status"] != "D" else None),
-                              record["path"])
-             for record in rust_files}
+    lines = {
+        record["file"]: (
+            _changed_head_lines(
+                read_at(repo, base, record["path"]) if record["status"] != "A" else None,
+                read_at(repo, head, record["path"]) if record["status"] != "D" else None,
+            ),
+            record["path"],
+        )
+        for record in rust_files
+    }
     functions, removed, behaviours = [], [], {}
     for name in sorted(set(per_fn) | added | set(not_encodable) | set(head_spans)):
         head_span, base_span = head_spans.get(name), base_spans.get(name)
@@ -1815,10 +2396,17 @@ def rust_leg_results(report, repo, base, head, subdir, rust_files):
         detail = None
         if head_span is None:
             if base_span is not None and base_span.get("file") in lines:
-                removed.append({"name": name, "path": lines[base_span["file"]][1],
-                                "file": base_span["file"], "change": "removed",
-                                "detection": "rustdoc", "language": "rust",
-                                "reason": (fn or {}).get("reason") or "removed at head"})
+                removed.append(
+                    {
+                        "name": name,
+                        "path": lines[base_span["file"]][1],
+                        "file": base_span["file"],
+                        "change": "removed",
+                        "detection": "rustdoc",
+                        "language": "rust",
+                        "reason": (fn or {}).get("reason") or "removed at head",
+                    }
+                )
             continue
         file = head_span.get("file")
         span = set(range(head_span["begin_line"], head_span["end_line"] + 1))
@@ -1831,14 +2419,23 @@ def rust_leg_results(report, repo, base, head, subdir, rust_files):
             change = "modified"
         elif flagged and file:
             change = "modified"
-            detail = ("not on the changed lines: the Rust leg observed its behaviour change "
-                      "(a callee or a type it uses changed)")
+            detail = (
+                "not on the changed lines: the Rust leg observed its behaviour change "
+                "(a callee or a type it uses changed)"
+            )
         else:
             continue
         path = lines[file][1] if file in lines else (f"{subdir}/{file}" if subdir else file)
-        record = {"name": name, "path": path, "file": file, "change": change,
-                  "line": head_span["begin_line"], "end_line": head_span["end_line"],
-                  "detection": "rustdoc", "language": "rust"}
+        record = {
+            "name": name,
+            "path": path,
+            "file": file,
+            "change": change,
+            "line": head_span["begin_line"],
+            "end_line": head_span["end_line"],
+            "detection": "rustdoc",
+            "language": "rust",
+        }
         if detail:
             record["change_detail"] = detail
         functions.append(record)
@@ -1855,18 +2452,28 @@ def run_rust_leg(repo, base, head, head_source, subdir, rust_files, report_dir, 
     can compare; here a missing prerequisite or a refused leg is a stage outcome with the
     reason, never a fabricated verdict, and the files are left `not compared` with it
     (with nothing else analysed the run exits 2, the way a failed export does, in `run`)."""
+
     def refused(status, reason):
         reason = readable(reason)
         for record in rust_files:
             record["note"] = "not compared: " + reason
-        return [], [], {}, {"status": status, "reason": reason}, \
-            {"languages": [], "suppressed_as_model_noise": 0,
-             "rust": {"status": "not-compared", "reason": reason}}
+        return (
+            [],
+            [],
+            {},
+            {"status": status, "reason": reason},
+            {
+                "languages": [],
+                "suppressed_as_model_noise": 0,
+                "rust": {"status": "not-compared", "reason": reason},
+            },
+        )
 
     missing = _rust_aeneas().missing()
     if missing:
-        return refused("skipped", f"Rust prerequisites missing: {', '.join(missing)} "
-                                  "(see docs/rust.md)")
+        return refused(
+            "skipped", f"Rust prerequisites missing: {', '.join(missing)} (see docs/rust.md)"
+        )
     work = tempfile.mkdtemp(prefix="autoform-pr-rust-")
     try:
         archive = git(repo, "archive", "--format=tar", base, binary=True)
@@ -1877,9 +2484,20 @@ def run_rust_leg(repo, base, head, head_source, subdir, rust_files, report_dir, 
         head_label = head[:12] if head else "working tree"
         log(f"==> rust leg: rust_regress {base[:12]}..{head_label}")
         try:
-            code = _rust_regress().main(["--base", str(base_source), "--head", str(head_source),
-                                         "--out", str(out), "--base-label", base[:12],
-                                         "--head-label", head_label])
+            code = _rust_regress().main(
+                [
+                    "--base",
+                    str(base_source),
+                    "--head",
+                    str(head_source),
+                    "--out",
+                    str(out),
+                    "--base-label",
+                    base[:12],
+                    "--head-label",
+                    head_label,
+                ]
+            )
         except Exception as exc:  # the leg crashed: a reason, never a verdict
             return refused("failed", f"the Rust leg did not run: {type(exc).__name__}: {exc}")
         written = out / "rust-regression.json"
@@ -1888,27 +2506,39 @@ def run_rust_leg(repo, base, head, head_source, subdir, rust_files, report_dir, 
             error = out / "rust-regress-error.json"
             detail = json.loads(error.read_text()) if error.is_file() else {}
             hint = f" ({detail['hint']})" if detail.get("hint") else ""
-            return refused("failed", f"the Rust leg did not run: {detail.get('error') or 'exit %s' % code}: "
-                                     f"{detail.get('message', '')}{hint}")
+            return refused(
+                "failed",
+                f"the Rust leg did not run: {detail.get('error') or 'exit %s' % code}: "
+                f"{detail.get('message', '')}{hint}",
+            )
         report = json.loads(written.read_text())
-        functions, removed, behaviours = rust_leg_results(report, repo, base, head, subdir, rust_files)
+        functions, removed, behaviours = rust_leg_results(
+            report, repo, base, head, subdir, rust_files
+        )
         for record in rust_files:
             if not any(f["path"] == record["path"] for f in functions + removed):
                 record["note"] = "the Rust leg found no public function the change touched"
         flagged = (report.get("control") or {}).get("flagged", 0)
         unstable = (report.get("cases") or {}).get("unstable", 0)
-        stage = {"status": "passed",
-                 "note": f"{report.get('total_cases', 0)} case(s) run at base, the control and "
-                         f"head; the control flagged {flagged}, {unstable} unstable case(s) excluded",
-                 "report": os.path.join("rust", "rust-regression.json")}
-        summary = {"languages": ["rust"], "suppressed_as_model_noise": 0,
-                   "rust": {"control": f"run: the base tree rebuilt and run again, {flagged} case(s) "
-                                       "flagged and excluded as unstable",
-                            "model": f"base {base[:12]}: the Aeneas model and its native runs",
-                            "runtime": "head: the native harness (debug profile)",
-                            "inputs": "the base model's oracle cases, and seeded inputs for public "
-                                      "functions the harness can call but the model does not translate",
-                            "exit_code": code}}
+        stage = {
+            "status": "passed",
+            "note": f"{report.get('total_cases', 0)} case(s) run at base, the control and "
+            f"head; the control flagged {flagged}, {unstable} unstable case(s) excluded",
+            "report": os.path.join("rust", "rust-regression.json"),
+        }
+        summary = {
+            "languages": ["rust"],
+            "suppressed_as_model_noise": 0,
+            "rust": {
+                "control": f"run: the base tree rebuilt and run again, {flagged} case(s) "
+                "flagged and excluded as unstable",
+                "model": f"base {base[:12]}: the Aeneas model and its native runs",
+                "runtime": "head: the native harness (debug profile)",
+                "inputs": "the base model's oracle cases, and seeded inputs for public "
+                "functions the harness can call but the model does not translate",
+                "exit_code": code,
+            },
+        }
         return functions, removed, behaviours, stage, summary
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -1916,80 +2546,150 @@ def run_rust_leg(repo, base, head, head_source, subdir, rust_files, report_dir, 
 
 # ------------------------------------------------------------------ outputs
 
+
 def sarif_document(report):
-    rules = [{"id": f"autoform/{level}", "name": RULES[level][0].replace(" ", ""),
-              "shortDescription": {"text": "Head model conformance: " + RULES[level][0]},
-              "fullDescription": {"text": RULES[level][1] + " This is about the head revision's "
-                                  "model, not a verdict on the change (see the behaviour result)."},
-              "help": {"text": RULES[level][1] + " See docs/evidence-levels.md."},
-              "defaultConfiguration": {"level": SARIF_LEVEL[level]},
-              "properties": {"tags": ["autoform", "evidence-level"]}} for level in LEVELS]
-    rules.append({"id": BEHAVIOUR_RULE[0], "name": "BehaviourChanged",
-                  "shortDescription": {"text": BEHAVIOUR_RULE[1]},
-                  "fullDescription": {"text": BEHAVIOUR_RULE[2]},
-                  "help": {"text": BEHAVIOUR_RULE[2] + " See docs/evidence-levels.md."},
-                  "defaultConfiguration": {"level": "warning"},
-                  "properties": {"tags": ["autoform", "behaviour"]}})
+    rules = [
+        {
+            "id": f"autoform/{level}",
+            "name": RULES[level][0].replace(" ", ""),
+            "shortDescription": {"text": "Head model conformance: " + RULES[level][0]},
+            "fullDescription": {
+                "text": RULES[level][1] + " This is about the head revision's "
+                "model, not a verdict on the change (see the behaviour result)."
+            },
+            "help": {"text": RULES[level][1] + " See docs/evidence-levels.md."},
+            "defaultConfiguration": {"level": SARIF_LEVEL[level]},
+            "properties": {"tags": ["autoform", "evidence-level"]},
+        }
+        for level in LEVELS
+    ]
+    rules.append(
+        {
+            "id": BEHAVIOUR_RULE[0],
+            "name": "BehaviourChanged",
+            "shortDescription": {"text": BEHAVIOUR_RULE[1]},
+            "fullDescription": {"text": BEHAVIOUR_RULE[2]},
+            "help": {"text": BEHAVIOUR_RULE[2] + " See docs/evidence-levels.md."},
+            "defaultConfiguration": {"level": "warning"},
+            "properties": {"tags": ["autoform", "behaviour"]},
+        }
+    )
     index = {rule["id"]: i for i, rule in enumerate(rules)}
     results = []
     for function in report["functions"]:
         level = function["level"]
         behaviour = function.get("behaviour") or {}
         # The PR verdict first; the level is the head model's conformance.
-        verdict = (f"PR verdict: {behaviour['status']} ({behaviour.get('reason', '')}); "
-                   if behaviour.get("status") else "PR verdict: not run; ")
-        text = (f"{function['name']}: {verdict}head model conformance: {level} -- "
-                f"{function['reason']}")
-        artifacts = "; ".join(
-            a.get("theorem") or a.get("path") for a in function["artifacts"]) or "no artifact"
-        results.append({
-            "ruleId": f"autoform/{level}", "ruleIndex": index[f"autoform/{level}"],
-            "level": SARIF_LEVEL[level],
-            "message": {"text": text + f" [artifacts: {artifacts}]"},
-            "locations": [{"physicalLocation": {
-                "artifactLocation": {"uri": _sarif_uri(function["path"]), "uriBaseId": "%SRCROOT%"},
-                "region": {"startLine": max(1, int(function.get("line") or 1))}}}],
-            "partialFingerprints": {"autoform/function": function["name"]},
-            "properties": {"function": function["name"], "level": level,
-                           "head_model_conformance": level,
-                           "pr_verdict": behaviour.get("status") or "not-run",
-                           "change": function["change"], "detection": function["detection"],
-                           "artifacts": function["artifacts"]}})
+        verdict = (
+            f"PR verdict: {behaviour['status']} ({behaviour.get('reason', '')}); "
+            if behaviour.get("status")
+            else "PR verdict: not run; "
+        )
+        text = (
+            f"{function['name']}: {verdict}head model conformance: {level} -- {function['reason']}"
+        )
+        artifacts = (
+            "; ".join(a.get("theorem") or a.get("path") for a in function["artifacts"])
+            or "no artifact"
+        )
+        results.append(
+            {
+                "ruleId": f"autoform/{level}",
+                "ruleIndex": index[f"autoform/{level}"],
+                "level": SARIF_LEVEL[level],
+                "message": {"text": text + f" [artifacts: {artifacts}]"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {
+                                "uri": _sarif_uri(function["path"]),
+                                "uriBaseId": "%SRCROOT%",
+                            },
+                            "region": {"startLine": max(1, int(function.get("line") or 1))},
+                        }
+                    }
+                ],
+                "partialFingerprints": {"autoform/function": function["name"]},
+                "properties": {
+                    "function": function["name"],
+                    "level": level,
+                    "head_model_conformance": level,
+                    "pr_verdict": behaviour.get("status") or "not-run",
+                    "change": function["change"],
+                    "detection": function["detection"],
+                    "artifacts": function["artifacts"],
+                },
+            }
+        )
     verdicts = []
     for function in report["functions"]:
         behaviour = function.get("behaviour") or {}
         if behaviour.get("status") != "changed":
             continue
-        shown = "; ".join(f"{c['call']}" + (f" on {c['receiver']}" if c.get("receiver") else "") +
-                          f": base model {c['base_model']}, "
-                          + (f"base runtime {c['base_runtime']}, " if c.get("base_runtime") else "")
-                          + f"head runtime {c['head_runtime']}"
-                          for c in behaviour["counter_inputs"])
-        verdicts.append({
-            "ruleId": BEHAVIOUR_RULE[0], "ruleIndex": index[BEHAVIOUR_RULE[0]], "level": "warning",
-            "message": {"text": f"{function['name']}: behaviour changed -- {shown}"},
-            "locations": [{"physicalLocation": {
-                "artifactLocation": {"uri": _sarif_uri(function["path"]), "uriBaseId": "%SRCROOT%"},
-                "region": {"startLine": max(1, int(function.get("line") or 1))}}}],
-            "partialFingerprints": {"autoform/function": function["name"],
-                                    "autoform/behaviour": "changed"},
-            "properties": {"function": function["name"], "behaviour": behaviour}})
-    results = verdicts + results   # the PR verdicts lead
+        shown = "; ".join(
+            f"{c['call']}"
+            + (f" on {c['receiver']}" if c.get("receiver") else "")
+            + f": base model {c['base_model']}, "
+            + (f"base runtime {c['base_runtime']}, " if c.get("base_runtime") else "")
+            + f"head runtime {c['head_runtime']}"
+            for c in behaviour["counter_inputs"]
+        )
+        verdicts.append(
+            {
+                "ruleId": BEHAVIOUR_RULE[0],
+                "ruleIndex": index[BEHAVIOUR_RULE[0]],
+                "level": "warning",
+                "message": {"text": f"{function['name']}: behaviour changed -- {shown}"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {
+                                "uri": _sarif_uri(function["path"]),
+                                "uriBaseId": "%SRCROOT%",
+                            },
+                            "region": {"startLine": max(1, int(function.get("line") or 1))},
+                        }
+                    }
+                ],
+                "partialFingerprints": {
+                    "autoform/function": function["name"],
+                    "autoform/behaviour": "changed",
+                },
+                "properties": {"function": function["name"], "behaviour": behaviour},
+            }
+        )
+    results = verdicts + results  # the PR verdicts lead
     return {
-        "$schema": SARIF_SCHEMA, "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": "autoform", "version": report["tool_version"],
-                                "semanticVersion": report["tool_version"],
-                                "informationUri": "https://github.com/b1oo/autoform",
-                                "rules": rules}},
-            "automationDetails": {"id": f"autoform/pr/{report['module']}"},
-            "versionControlProvenance": [{"repositoryUri": report["repository"]["uri"],
-                                          "revisionId": report["head"]["commit"] or "working-tree"}],
-            "results": results,
-            "properties": {"base": report["base"], "head": report["head"],
-                           "stages": report["stages"], "exporter": report["exporter"],
-                           **({"gate": report["gate"]} if report.get("gate") else {})},
-        }],
+        "$schema": SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "autoform",
+                        "version": report["tool_version"],
+                        "semanticVersion": report["tool_version"],
+                        "informationUri": "https://github.com/b1oo/autoform",
+                        "rules": rules,
+                    }
+                },
+                "automationDetails": {"id": f"autoform/pr/{report['module']}"},
+                "versionControlProvenance": [
+                    {
+                        "repositoryUri": report["repository"]["uri"],
+                        "revisionId": report["head"]["commit"] or "working-tree",
+                    }
+                ],
+                "results": results,
+                "properties": {
+                    "base": report["base"],
+                    "head": report["head"],
+                    "stages": report["stages"],
+                    "exporter": report["exporter"],
+                    **({"gate": report["gate"]} if report.get("gate") else {}),
+                },
+            }
+        ],
     }
 
 
@@ -2050,12 +2750,20 @@ def validate_sarif(document):
             for location in locations:
                 physical = location.get("physicalLocation") or {}
                 uri = (physical.get("artifactLocation") or {}).get("uri")
-                if not isinstance(uri, str) or not uri or uri.startswith("/") or "://" in uri or uri.startswith(".."):
+                if (
+                    not isinstance(uri, str)
+                    or not uri
+                    or uri.startswith("/")
+                    or "://" in uri
+                    or uri.startswith("..")
+                ):
                     problems.append(f"result {n}: artifactLocation.uri must be a relative path")
                 elif uri != quote(uri, safe="/%"):
                     problems.append(f"result {n}: artifactLocation.uri must be percent-encoded")
                 if (physical.get("artifactLocation") or {}).get("uriBaseId") != "%SRCROOT%":
-                    problems.append(f"result {n}: a relative artifactLocation.uri needs uriBaseId %SRCROOT%")
+                    problems.append(
+                        f"result {n}: a relative artifactLocation.uri needs uriBaseId %SRCROOT%"
+                    )
                 line = (physical.get("region") or {}).get("startLine")
                 if not isinstance(line, int) or isinstance(line, bool) or line < 1:
                     problems.append(f"result {n}: region.startLine must be an integer >= 1")
@@ -2068,48 +2776,75 @@ def behaviour_markdown(report):
     summary = report.get("behaviour")
     rows = [(f, f["behaviour"]) for f in report["functions"] if f.get("behaviour")]
     if not rows:
-        return ["### PR verdict", "", "Not run: no behaviour comparison (base model against "
-                "head runtime) was made" + (" (--no-behaviour)" if summary is None else "") + ".", ""]
+        return [
+            "### PR verdict",
+            "",
+            "Not run: no behaviour comparison (base model against "
+            "head runtime) was made" + (" (--no-behaviour)" if summary is None else "") + ".",
+            "",
+        ]
     lines = ["### PR verdict", ""]
     counts = {b: sum(1 for _, r in rows if r["status"] == b) for b in BEHAVIOURS}
     languages = ", ".join((summary or {}).get("languages") or []) or "none"
     gate = report.get("gate") or {}
     fails = "behaviour-changed" in (gate.get("fail_on") or [])
-    lines += ["Base-revision model against head-revision runtime on the same inputs (Python: "
-              "the head tests', random and literal-derived; Java/Kotlin: seeded random and "
-              "literal-derived; Go/JS/TS: fixed pools and literals; C: seeded typed "
-              "boundaries; Rust: the base revision's Aeneas model cases and seeded "
-              "native-only inputs on the head's native harness). "
-              f"Languages compared: {languages}. "
-              + ("A behaviour change fails this gate (--fail-on behaviour-changed). " if fails else
-                 "A behaviour change is reported, not failed. ")
-              + ", ".join(f"{n} {b}" for b, n in counts.items())
-              + (f"; suppressed-as-model-noise: {summary['suppressed_as_model_noise']}" if summary else "")
-              + ".", ""]
+    lines += [
+        "Base-revision model against head-revision runtime on the same inputs (Python: "
+        "the head tests', random and literal-derived; Java/Kotlin: seeded random and "
+        "literal-derived; Go/JS/TS: fixed pools and literals; C: seeded typed "
+        "boundaries; Rust: the base revision's Aeneas model cases and seeded "
+        "native-only inputs on the head's native harness). "
+        f"Languages compared: {languages}. "
+        + (
+            "A behaviour change fails this gate (--fail-on behaviour-changed). "
+            if fails
+            else "A behaviour change is reported, not failed. "
+        )
+        + ", ".join(f"{n} {b}" for b, n in counts.items())
+        + (
+            f"; suppressed-as-model-noise: {summary['suppressed_as_model_noise']}"
+            if summary
+            else ""
+        )
+        + ".",
+        "",
+    ]
     lines += ["| function | change | PR verdict | detail |", "|---|---|---|---|"]
     for function, record in rows:
         verdict = f"**{record['status']}**" if record["status"] == "changed" else record["status"]
-        change = function["change"] + (" (identical except inside holes)"
-                                       if function.get("identical_but_holed") else "")
+        change = function["change"] + (
+            " (identical except inside holes)" if function.get("identical_but_holed") else ""
+        )
         lines.append(f"| `{function['name']}` | {change} | {verdict} | {record['reason']} |")
     lines.append("")
     for function, record in rows:
         if record["status"] != "changed":
             continue
-        lines.append(f"* `{function['name']}` -- **behaviour: changed** ({record['diverging']} input(s))")
+        lines.append(
+            f"* `{function['name']}` -- **behaviour: changed** ({record['diverging']} input(s))"
+        )
         for item in record["counter_inputs"]:
-            lines.append(f"  * `{item['call']}`" + (f" on `{item['receiver']}`" if item.get("receiver") else "")
-                         + f": base model {item['base_model']}; "
-                         + (f"base runtime {item['base_runtime']}; " if item.get("base_runtime") else "")
-                         + f"head runtime {item['head_runtime']}")
-    failed = [f"{n}: {v.get('reason') or v.get('status')}" for n, v in ((summary or {}).get("stages") or {}).items()
-              if v.get("status") in ("failed", "skipped")]
+            lines.append(
+                f"  * `{item['call']}`"
+                + (f" on `{item['receiver']}`" if item.get("receiver") else "")
+                + f": base model {item['base_model']}; "
+                + (f"base runtime {item['base_runtime']}; " if item.get("base_runtime") else "")
+                + f"head runtime {item['head_runtime']}"
+            )
+    failed = [
+        f"{n}: {v.get('reason') or v.get('status')}"
+        for n, v in ((summary or {}).get("stages") or {}).items()
+        if v.get("status") in ("failed", "skipped")
+    ]
     if failed:
         lines += ["", "Behaviour stages that did not run: " + "; ".join(failed) + "."]
     if summary and summary.get("suppressed_as_model_noise"):
-        lines += ["", f"suppressed-as-model-noise: {summary['suppressed_as_model_noise']} divergent case(s) "
-                      "also diverge when the base model runs against the base runtime on the same "
-                      "inputs (same-base control), so they are not attributed to the change."]
+        lines += [
+            "",
+            f"suppressed-as-model-noise: {summary['suppressed_as_model_noise']} divergent case(s) "
+            "also diverge when the base model runs against the base runtime on the same "
+            "inputs (same-base control), so they are not attributed to the change.",
+        ]
     return lines + [""]
 
 
@@ -2147,28 +2882,44 @@ def evidence_gate(results, fail_on):
     code = [f for f in results if not is_test_function(f)]
     holed = [f for f in code if f.get("identical_but_holed")]
     subjects = [f for f in code if not f.get("identical_but_holed")] or holed
-    compared = [f for f in subjects
-                if (f.get("behaviour") or {}).get("status") in EVIDENCE_BEHAVIOURS]
-    unreached = [f["name"] for f in compared
-                 if (f.get("behaviour") or {}).get("status") == "unchanged-on-inputs"
-                 and (f.get("behaviour") or {}).get("change_covered") is False]
+    compared = [
+        f for f in subjects if (f.get("behaviour") or {}).get("status") in EVIDENCE_BEHAVIOURS
+    ]
+    unreached = [
+        f["name"]
+        for f in compared
+        if (f.get("behaviour") or {}).get("status") == "unchanged-on-inputs"
+        and (f.get("behaviour") or {}).get("change_covered") is False
+    ]
     gate = {"fail_on": sorted(set(fail_on)), "subjects": len(subjects), "compared": len(compared)}
     if holed and subjects is not holed:
         gate["identical_but_holed_not_counted"] = len(holed)
     if unreached:
         gate["change_not_reached"] = unreached
     if subjects and not compared:
-        return dict(gate, status="inconclusive", exit_code=EXIT_INCONCLUSIVE,
-                    reason=f"inconclusive: no evidence: none of the {len(subjects)} changed non-test "
-                           "function(s) was behaviour-compared (changed or unchanged-on-inputs), so "
-                           "this gate checked nothing; this is neither a pass nor a failure"
-                           + (f" ({len(holed)} more, identical to the base except inside holes, "
-                              "are listed but not counted)" if gate.get("identical_but_holed_not_counted") else ""))
+        return dict(
+            gate,
+            status="inconclusive",
+            exit_code=EXIT_INCONCLUSIVE,
+            reason=f"inconclusive: no evidence: none of the {len(subjects)} changed non-test "
+            "function(s) was behaviour-compared (changed or unchanged-on-inputs), so "
+            "this gate checked nothing; this is neither a pass nor a failure"
+            + (
+                f" ({len(holed)} more, identical to the base except inside holes, "
+                "are listed but not counted)"
+                if gate.get("identical_but_holed_not_counted")
+                else ""
+            ),
+        )
     if compared and len(unreached) == len(compared):
-        return dict(gate, status="inconclusive", exit_code=EXIT_INCONCLUSIVE,
-                    reason=f"inconclusive: the {len(compared)} compared function(s) agreed only on inputs "
-                           "that never executed the change (branch coverage), so this gate did not "
-                           "check it; this is neither a pass nor a failure")
+        return dict(
+            gate,
+            status="inconclusive",
+            exit_code=EXIT_INCONCLUSIVE,
+            reason=f"inconclusive: the {len(compared)} compared function(s) agreed only on inputs "
+            "that never executed the change (branch coverage), so this gate did not "
+            "check it; this is neither a pass nor a failure",
+        )
     return dict(gate, status="evidence")
 
 
@@ -2178,71 +2929,122 @@ def markdown_comment(report):
         counts[function["level"]] += 1
     head = report["head"]["commit"] or "working tree"
     gate = report.get("gate") or {}
-    lines = [f"**autoform: INCONCLUSIVE (exit {EXIT_INCONCLUSIVE}): {gate['reason']}.**", ""] \
-        if gate.get("status") == "inconclusive" else []
-    lines += [f"## autoform: evidence for the functions changed since `{report['base']['commit'][:12]}`",
-             "",
-             f"Base `{report['base']['commit'][:12]}` → head `{head[:12] if report['head']['commit'] else head}`"
-             f"; module `{report['module']}`; exporter: {report['exporter']['status']}"
-             + (f" ({report['exporter']['reason']})" if report['exporter'].get('reason') else "") + ".",
-             ""]
+    lines = (
+        [f"**autoform: INCONCLUSIVE (exit {EXIT_INCONCLUSIVE}): {gate['reason']}.**", ""]
+        if gate.get("status") == "inconclusive"
+        else []
+    )
+    lines += [
+        f"## autoform: evidence for the functions changed since `{report['base']['commit'][:12]}`",
+        "",
+        f"Base `{report['base']['commit'][:12]}` → head `{head[:12] if report['head']['commit'] else head}`"
+        f"; module `{report['module']}`; exporter: {report['exporter']['status']}"
+        + (f" ({report['exporter']['reason']})" if report["exporter"].get("reason") else "")
+        + ".",
+        "",
+    ]
     # The PR verdict leads: what the change did (base model against head runtime). The
     # evidence level below is about the HEAD model alone and is not a verdict on the PR.
     lines += behaviour_markdown(report)
-    lines += ["### Head model conformance", "",
-              "How far the head revision's own model is established against the head runtime "
-              "(not a verdict on the change: a function whose behaviour changed can be "
-              "`proved` here).", "",
-              "| head model conformance | functions |", "|---|---|"]
+    lines += [
+        "### Head model conformance",
+        "",
+        "How far the head revision's own model is established against the head runtime "
+        "(not a verdict on the change: a function whose behaviour changed can be "
+        "`proved` here).",
+        "",
+        "| head model conformance | functions |",
+        "|---|---|",
+    ]
     lines += [f"| {level} | {counts[level]} |" for level in LEVELS]
-    lines += ["", "Levels never round up: a function is listed at the highest level its own "
-              "artifacts reach (`docs/evidence-levels.md`).", ""]
+    lines += [
+        "",
+        "Levels never round up: a function is listed at the highest level its own "
+        "artifacts reach (`docs/evidence-levels.md`).",
+        "",
+    ]
     if report["functions"]:
-        lines += ["| function | change | head model conformance | evidence | artifact |",
-                  "|---|---|---|---|---|"]
+        lines += [
+            "| function | change | head model conformance | evidence | artifact |",
+            "|---|---|---|---|---|",
+        ]
         for function in report["functions"]:
-            artifacts = "<br>".join(
-                (f"`{a['path']}` `{a['theorem']}`" if a.get("theorem") else f"`{a['path']}`")
-                for a in function["artifacts"]) or "none"
-            where = f"`{function['path']}`" + (f":{function['line']}" if function.get("line") else "")
+            artifacts = (
+                "<br>".join(
+                    (f"`{a['path']}` `{a['theorem']}`" if a.get("theorem") else f"`{a['path']}`")
+                    for a in function["artifacts"]
+                )
+                or "none"
+            )
+            where = f"`{function['path']}`" + (
+                f":{function['line']}" if function.get("line") else ""
+            )
             extra = ""
             if function.get("mutation") and "killed" in function["mutation"]:
                 verdicts = ", ".join(sorted(set(function["mutation"]["verdicts"].values())))
-                extra = (f" Mutation gate: {verdicts} ({function['mutation']['killed']} killed, "
-                         f"{function['mutation']['survived']} survived).")
+                extra = (
+                    f" Mutation gate: {verdicts} ({function['mutation']['killed']} killed, "
+                    f"{function['mutation']['survived']} survived)."
+                )
             elif function.get("mutation") and function["mutation"].get("skipped"):
                 extra = f" Mutation gate skipped: {function['mutation']['skipped']}."
-            change = function["change"] + (f" ({function['change_detail']})"
-                                           if function.get("change_detail") else "")
-            lines.append(f"| `{function['name']}`<br>{where} | {change} | "
-                         f"**{function['level']}** | {function['reason']}{extra} | {artifacts} |")
+            change = function["change"] + (
+                f" ({function['change_detail']})" if function.get("change_detail") else ""
+            )
+            lines.append(
+                f"| `{function['name']}`<br>{where} | {change} | "
+                f"**{function['level']}** | {function['reason']}{extra} | {artifacts} |"
+            )
         lines.append("")
     else:
         lines += ["No changed function was found in the analysed files.", ""]
     if report["removed"]:
-        lines += ["Removed at head (nothing to verify): " +
-                  ", ".join(f"`{f['name']}`" for f in report["removed"]), ""]
+        lines += [
+            "Removed at head (nothing to verify): "
+            + ", ".join(f"`{f['name']}`" for f in report["removed"]),
+            "",
+        ]
     skipped_files = [f for f in report["files"] if f.get("analysed") is False]
     if skipped_files:
-        lines += ["Changed files not analysed (outside `--subdir` or not source code): " +
-                  ", ".join(f"`{f['path']}`" for f in skipped_files), ""]
+        lines += [
+            "Changed files not analysed (outside `--subdir` or not source code): "
+            + ", ".join(f"`{f['path']}`" for f in skipped_files),
+            "",
+        ]
     noted = [f for f in report["files"] if f.get("note")]
     if noted:
-        lines += ["Changed files with no function to report: " +
-                  "; ".join(f"`{f['path']}` ({f['note']})" for f in noted), ""]
+        lines += [
+            "Changed files with no function to report: "
+            + "; ".join(f"`{f['path']}` ({f['note']})" for f in noted),
+            "",
+        ]
     if report["selection"].get("missing"):
-        lines += ["Changed functions the exporter did not export: " +
-                  ", ".join(f"`{n}`" for n in report["selection"]["missing"]), ""]
+        lines += [
+            "Changed functions the exporter did not export: "
+            + ", ".join(f"`{n}`" for n in report["selection"]["missing"]),
+            "",
+        ]
     if report.get("errors"):
         lines += ["Detection errors: " + "; ".join(report["errors"]), ""]
-    lines += ["<details><summary>Stages</summary>", "", "| stage | status | seconds | note |", "|---|---|---|---|"]
+    lines += [
+        "<details><summary>Stages</summary>",
+        "",
+        "| stage | status | seconds | note |",
+        "|---|---|---|---|",
+    ]
     for name, stage in report["stages"].items():
-        lines.append(f"| {name} | {stage.get('status')} | {stage.get('seconds', '')} | "
-                     f"{stage.get('reason') or stage.get('note') or ''} |")
-    lines += ["", "</details>", "",
-              f"Detection: {report['detection']}. Selection: {len(report['selection']['selected'])} "
-              f"function(s) in the module, {len(report['selection']['closure'])} pulled in as callees.",
-              f"Report: `{report['report_dir']}`."]
+        lines.append(
+            f"| {name} | {stage.get('status')} | {stage.get('seconds', '')} | "
+            f"{stage.get('reason') or stage.get('note') or ''} |"
+        )
+    lines += [
+        "",
+        "</details>",
+        "",
+        f"Detection: {report['detection']}. Selection: {len(report['selection']['selected'])} "
+        f"function(s) in the module, {len(report['selection']['closure'])} pulled in as callees.",
+        f"Report: `{report['report_dir']}`.",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -2287,12 +3089,17 @@ def oracle_settings(python=None, pytest_addopts=None, environ=None, repo=None, p
             requested = str(Path(repo) / found[0])
             origin, setting = f"auto-detected {found[0]}", "auto: " + found[0].split("/")[0]
         elif found:
-            note = (f"project virtualenvs at the repository root: {', '.join(found)}; more than "
-                    "one, so none was chosen rather than guessed (pass --python)")
+            note = (
+                f"project virtualenvs at the repository root: {', '.join(found)}; more than "
+                "one, so none was chosen rather than guessed (pass --python)"
+            )
     if not requested:
-        record = {"path": sys.executable, "version": sys.version.split()[0],
-                  "setting": "default: the interpreter running autoform",
-                  "pytest_addopts": addopts or "project"}
+        record = {
+            "path": sys.executable,
+            "version": sys.version.split()[0],
+            "setting": "default: the interpreter running autoform",
+            "pytest_addopts": addopts or "project",
+        }
         if note:
             record["note"] = note
         return env, record
@@ -2300,29 +3107,48 @@ def oracle_settings(python=None, pytest_addopts=None, environ=None, repo=None, p
     if not (os.path.isfile(path) and os.access(path, os.X_OK)):
         raise PrError(f"oracle interpreter {path} (from {origin}) is not an executable file")
     try:
-        probe = subprocess.run([path, "-c", "import sys; print(sys.version.split()[0]); "
-                                "print(int(sys.version_info >= (3, 10)))"],
-                               capture_output=True, text=True, timeout=60)
+        probe = subprocess.run(
+            [
+                path,
+                "-c",
+                "import sys; print(sys.version.split()[0]); "
+                "print(int(sys.version_info >= (3, 10)))",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise PrError(f"oracle interpreter {path} (from {origin}) did not start: {exc}") from exc
     lines = probe.stdout.split()
     if probe.returncode != 0 or len(lines) != 2:
-        raise PrError(f"oracle interpreter {path} (from {origin}) did not start: "
-                      f"exit {probe.returncode}: " + (probe.stderr.strip()[-300:] or "?"))
+        raise PrError(
+            f"oracle interpreter {path} (from {origin}) did not start: "
+            f"exit {probe.returncode}: " + (probe.stderr.strip()[-300:] or "?")
+        )
     if lines[1] != "1":
-        raise PrError(f"oracle interpreter {path} (from {origin}) is Python {lines[0]}; "
-                      "the oracle needs 3.10+")
+        raise PrError(
+            f"oracle interpreter {path} (from {origin}) is Python {lines[0]}; "
+            "the oracle needs 3.10+"
+        )
     env[ORACLE_PYTHON_ENV] = path
-    return env, {"path": path, "version": lines[0], "setting": setting,
-                 "pytest_addopts": addopts or "project"}
+    return env, {
+        "path": path,
+        "version": lines[0],
+        "setting": setting,
+        "pytest_addopts": addopts or "project",
+    }
 
 
 # --------------------------------------------------------------------- main
 
+
 def run(args, log=print):
     repo = Path(args.repo).resolve()
     if not (repo / ".git").exists():
-        raise PrError(f"{repo} is not a Git checkout (no .git); pr mode diffs two commits of one repository")
+        raise PrError(
+            f"{repo} is not a Git checkout (no .git); pr mode diffs two commits of one repository"
+        )
     if not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", args.module):
         raise PrError("--module must be a Lean identifier beginning with an uppercase letter")
     base = resolve_ref(repo, args.base)
@@ -2330,8 +3156,14 @@ def run(args, log=print):
     subdir = (args.subdir or "").strip("/") or None
     report_dir = Path(args.out or ROOT / "artifacts/pr" / args.module).resolve()
     report_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("conformance.json", "specs.json", "mutation.json", f"ledger-{args.module}.json",
-                 f"ast-{args.module}.json", "pr.json"):
+    for name in (
+        "conformance.json",
+        "specs.json",
+        "mutation.json",
+        f"ledger-{args.module}.json",
+        f"ast-{args.module}.json",
+        "pr.json",
+    ):
         (report_dir / name).unlink(missing_ok=True)
 
     log(f"==> changed functions: {base[:12]}..{head[:12] if head else 'working tree'}")
@@ -2346,11 +3178,14 @@ def run(args, log=print):
     crate_at_base = rust_crate_at(repo, base, subdir) if rust_files else False
     rust_leg = bool(rust_files) and crate_at_base and args.behaviour
     if rust_files and not rust_leg:
-        why = ("--no-behaviour: the Rust leg is part of the behaviour comparison"
-               if not args.behaviour else
-               "no Cargo library at base" + (f" under --subdir {subdir}" if subdir else "")
-               + " (a Cargo.toml with [package], and src/lib.rs or [lib]): the Rust leg runs "
-               "only on a Cargo library")
+        why = (
+            "--no-behaviour: the Rust leg is part of the behaviour comparison"
+            if not args.behaviour
+            else "no Cargo library at base"
+            + (f" under --subdir {subdir}" if subdir else "")
+            + " (a Cargo.toml with [package], and src/lib.rs or [lib]): the Rust leg runs "
+            "only on a Cargo library"
+        )
         for record in rust_files:
             record["note"] = "not compared: " + why
     rust_behaviours = rust_stage = rust_summary = None
@@ -2372,69 +3207,105 @@ def run(args, log=print):
     # runs the project's suite -- and at the repository root, not in the scratch head
     # tree: a virtualenv is untracked, so it never survives `git archive`.
     python_change = any(r.get("analysed") == "python-ast" for r in detected["files"])
-    oracle_env, oracle_interpreter = oracle_settings(getattr(args, "python", None),
-                                                     getattr(args, "pytest_addopts", None),
-                                                     repo=repo, python_change=python_change)
-    log(f"==> oracle interpreter: {oracle_interpreter['path']} ({oracle_interpreter['version']}; "
+    oracle_env, oracle_interpreter = oracle_settings(
+        getattr(args, "python", None),
+        getattr(args, "pytest_addopts", None),
+        repo=repo,
+        python_change=python_change,
+    )
+    log(
+        f"==> oracle interpreter: {oracle_interpreter['path']} ({oracle_interpreter['version']}; "
         f"{oracle_interpreter['setting']})"
-        + (f" -- {oracle_interpreter['note']}" if oracle_interpreter.get("note") else ""))
-    chain = Chain(ROOT, report_dir, args.module, source, python, args.stage_timeout, log, oracle_env)
+        + (f" -- {oracle_interpreter['note']}" if oracle_interpreter.get("note") else "")
+    )
+    chain = Chain(
+        ROOT, report_dir, args.module, source, python, args.stage_timeout, log, oracle_env
+    )
     if (Path(source) / "src").is_dir():
         # `src/` layout, as the behaviour leg does: the head checkout's package must be the
         # one the head oracle's suite imports (measured: without it every test module of
         # a src-layout package failed to collect with "No module named <package>").
         chain.env["PYTHONPATH"] = os.pathsep.join(
-            [str(Path(source) / "src")] + ([chain.env["PYTHONPATH"]] if chain.env.get("PYTHONPATH") else []))
-    exporter ={"status": "unavailable", "reason": ""}
+            [str(Path(source) / "src")]
+            + ([chain.env["PYTHONPATH"]] if chain.env.get("PYTHONPATH") else [])
+        )
+    exporter = {"status": "unavailable", "reason": ""}
     functions = None
     full_ast = report_dir / f"ast-{args.module}.full.json"
     # Nothing to analyse (documentation, configuration, a file outside --subdir, a Python
     # edit outside every def): say so and stop before the exporter, which on a large
     # repository is the most expensive stage and would establish nothing here.
     nothing = None
-    if not detected["functions"] and not any(r.get("analysed") == "changed-file" for r in detected["files"]) \
-            and not rust_leg:
-        nothing = ("no changed function in a changed Python file" if any(
-            r.get("analysed") == "python-ast" for r in detected["files"]) else
-            ("--no-behaviour: the Rust leg, the only comparison these file(s) have, did not run"
-             if not args.behaviour and crate_at_base else
-             "the changed Rust file(s) are outside a Cargo library at base, and the Rust leg "
-             "runs only on a crate") if rust_files else
-            "no changed file is source code in a supported language" +
-            (f" under --subdir {subdir}" if subdir else ""))
+    if (
+        not detected["functions"]
+        and not any(r.get("analysed") == "changed-file" for r in detected["files"])
+        and not rust_leg
+    ):
+        nothing = (
+            "no changed function in a changed Python file"
+            if any(r.get("analysed") == "python-ast" for r in detected["files"])
+            else (
+                "--no-behaviour: the Rust leg, the only comparison these file(s) have, did not run"
+                if not args.behaviour and crate_at_base
+                else "the changed Rust file(s) are outside a Cargo library at base, and the Rust leg "
+                "runs only on a crate"
+            )
+            if rust_files
+            else "no changed file is source code in a supported language"
+            + (f" under --subdir {subdir}" if subdir else "")
+        )
     try:
         if nothing:
             exporter = {"status": "not-run", "reason": nothing}
             log(f"==> nothing to analyse: {nothing}")
-        elif rust_leg and not detected["functions"] \
-                and not any(r.get("analysed") == "changed-file" for r in detected["files"]):
+        elif (
+            rust_leg
+            and not detected["functions"]
+            and not any(r.get("analysed") == "changed-file" for r in detected["files"])
+        ):
             # Rust only: the exporter has no Rust frontend, so a Joern run would write an
             # empty AST of the tree and read as a failed export. The leg names the
             # functions itself.
-            exporter = {"status": "not-run",
-                        "reason": "every changed source file is Rust; the Rust leg compares it "
-                                  "(the exporter has no Rust frontend)"}
+            exporter = {
+                "status": "not-run",
+                "reason": "every changed source file is Rust; the Rust leg compares it "
+                "(the exporter has no Rust frontend)",
+            }
             log("==> export: not run: " + exporter["reason"])
         elif args.ast:
             supplied = Path(args.ast).resolve()
             shutil.copy(supplied, full_ast)
-            exporter = {"status": "available", "source": "supplied", "path": str(supplied),
-                        "sha256": hashlib.sha256(full_ast.read_bytes()).hexdigest(),
-                        "reason": f"--ast {supplied.name} (an AST the exporter produced earlier; Joern not run)"}
+            exporter = {
+                "status": "available",
+                "source": "supplied",
+                "path": str(supplied),
+                "sha256": hashlib.sha256(full_ast.read_bytes()).hexdigest(),
+                "reason": f"--ast {supplied.name} (an AST the exporter produced earlier; Joern not run)",
+            }
         else:
             start = time.monotonic()
             try:
                 notes = export_ast(source, full_ast, report_dir, args.stage_timeout)
-                exporter = {"status": "available", "source": "joern", "joern": str(joern_home()),
-                            "sha256": hashlib.sha256(full_ast.read_bytes()).hexdigest(),
-                            "reason": "", "seconds": round(time.monotonic() - start, 2),
-                            **(notes if isinstance(notes, dict) else {})}
+                exporter = {
+                    "status": "available",
+                    "source": "joern",
+                    "joern": str(joern_home()),
+                    "sha256": hashlib.sha256(full_ast.read_bytes()).hexdigest(),
+                    "reason": "",
+                    "seconds": round(time.monotonic() - start, 2),
+                    **(notes if isinstance(notes, dict) else {}),
+                }
             except (PrError, subprocess.TimeoutExpired) as exc:
                 exporter = {"status": "unavailable", "reason": str(exc)}
                 log(f"   !! export: {exc}")
-        chain.stages["export"] = {"status": "passed" if exporter["status"] == "available" else
-                                  "skipped" if exporter["status"] == "not-run" else "failed",
-                                  **{k: v for k, v in exporter.items() if k != "status"}}
+        chain.stages["export"] = {
+            "status": "passed"
+            if exporter["status"] == "available"
+            else "skipped"
+            if exporter["status"] == "not-run"
+            else "failed",
+            **{k: v for k, v in exporter.items() if k != "status"},
+        }
         if exporter["status"] == "available":
             functions = deep_json.load(full_ast)
             if isinstance(functions, dict):
@@ -2443,8 +3314,10 @@ def run(args, log=print):
                 # Joern can write a CPG with no method at all and still exit 0 (a failed
                 # delombok, a frontend that skipped every file). An empty AST of a tree
                 # with changed source is a failed export, never "no changed function".
-                exporter = {"status": "unavailable",
-                            "reason": "the exporter produced an empty AST (0 functions); see parse.log"}
+                exporter = {
+                    "status": "unavailable",
+                    "reason": "the exporter produced an empty AST (0 functions); see parse.log",
+                }
                 chain.stages["export"] = {"status": "failed", "reason": exporter["reason"]}
                 log(f"   !! export: {exporter['reason']}")
                 functions = None
@@ -2466,11 +3339,18 @@ def run(args, log=print):
                         record["note"] = "the exporter exported no function from this file"
                     for name in by_file.get(record["file"], []):
                         if not name.endswith(":<module>"):
-                            changed.append({"name": name, "path": record["path"], "file": record["file"],
-                                            "change": "modified" if record["status"] == "M" else "added",
-                                            "line": None, "end_line": None,
-                                            "detection": "changed-file",
-                                            "language": source_language(record["file"])})
+                            changed.append(
+                                {
+                                    "name": name,
+                                    "path": record["path"],
+                                    "file": record["file"],
+                                    "change": "modified" if record["status"] == "M" else "added",
+                                    "line": None,
+                                    "end_line": None,
+                                    "detection": "changed-file",
+                                    "language": source_language(record["file"]),
+                                }
+                            )
         else:
             for record in detected["files"]:
                 if record.get("analysed") == "changed-file":
@@ -2486,58 +3366,94 @@ def run(args, log=print):
         candidates = any(f["detection"] == "changed-file" for f in changed)
 
         def refine(base_functions):
-            identity.update(classify_against_base(changed, detected["files"], functions, base_functions))
+            identity.update(
+                classify_against_base(changed, detected["files"], functions, base_functions)
+            )
             return identity["changed"]
 
         if args.behaviour and changed:
             behaviours, extra_stages, behaviour_summary = run_behaviour(
-                repo, base, source, subdir, changed, args.module, report_dir,
-                args.behaviour_cases, args.tests, python, args.stage_timeout, log,
-                refine if candidates else None, oracle_env=oracle_env, head_functions=functions)
+                repo,
+                base,
+                source,
+                subdir,
+                changed,
+                args.module,
+                report_dir,
+                args.behaviour_cases,
+                args.tests,
+                python,
+                args.stage_timeout,
+                log,
+                refine if candidates else None,
+                oracle_env=oracle_env,
+                head_functions=functions,
+            )
             behaviour_summary = dict(behaviour_summary, stages=extra_stages)
         elif not args.behaviour:
             log("==> behaviour: skipped: --no-behaviour")
         if identity:
             changed = identity["changed"]
             removed = sorted(removed + identity["removed"], key=lambda f: (f["path"], f["name"]))
-            change_identity = {"status": "base-export", "counts": identity["counts"],
-                               "unchanged": identity["unchanged"], "renumbered_lambdas": identity["renumbered"]}
-            detection = ("python-ast for Python files; for other languages, the exporter's AST "
-                         "of base and head compared per function (changed-file, refined: "
-                         "identical functions dropped, signature changes paired, lambdas "
-                         "matched by body)")
+            change_identity = {
+                "status": "base-export",
+                "counts": identity["counts"],
+                "unchanged": identity["unchanged"],
+                "renumbered_lambdas": identity["renumbered"],
+            }
+            detection = (
+                "python-ast for Python files; for other languages, the exporter's AST "
+                "of base and head compared per function (changed-file, refined: "
+                "identical functions dropped, signature changes paired, lambdas "
+                "matched by body)"
+            )
         else:
-            why = ("--no-behaviour (the base tree is exported by the behaviour stage only)"
-                   if not args.behaviour else
-                   ((behaviour_summary or {}).get("stages", {}).get("behaviour") or {}).get("reason")
-                   or "the base tree was not exported")
+            why = (
+                "--no-behaviour (the base tree is exported by the behaviour stage only)"
+                if not args.behaviour
+                else ((behaviour_summary or {}).get("stages", {}).get("behaviour") or {}).get(
+                    "reason"
+                )
+                or "the base tree was not exported"
+            )
             change_identity = {"status": "unavailable", "reason": why} if candidates else None
-            detection = ("python-ast for Python files; changed-file (every exported function of a "
-                         "changed file) for other languages"
-                         + (f"; not refined against the base: {why}" if candidates else ""))
+            detection = (
+                "python-ast for Python files; changed-file (every exported function of a "
+                "changed file) for other languages"
+                + (f"; not refined against the base: {why}" if candidates else "")
+            )
 
         # The Rust leg runs after the identity refinement: its functions are never Joern
         # candidates, never compared against a base export, and never reach the chain.
         if rust_leg:
             rust_functions, rust_removed, rust_behaviours, rust_stage, rust_summary = run_rust_leg(
-                repo, base, head, source, subdir, rust_files, report_dir, log)
-            changed = sorted(changed + rust_functions,
-                             key=lambda f: (f["path"], f.get("line") or 0, f["name"]))
+                repo, base, head, source, subdir, rust_files, report_dir, log
+            )
+            changed = sorted(
+                changed + rust_functions, key=lambda f: (f["path"], f.get("line") or 0, f["name"])
+            )
             removed = sorted(removed + rust_removed, key=lambda f: (f["path"], f["name"]))
-            detection += ("; rustdoc spans for Rust (public functions on the changed lines, "
-                          "compared by path and signature at both revisions)")
-            behaviour_summary = dict(behaviour_summary or {"suppressed_as_model_noise": 0},
-                                     languages=sorted(set((behaviour_summary or {}).get("languages") or [])
-                                                      | set(rust_summary["languages"])),
-                                     rust=rust_summary["rust"],
-                                     stages=dict((behaviour_summary or {}).get("stages") or {},
-                                                 rust=rust_stage))
+            detection += (
+                "; rustdoc spans for Rust (public functions on the changed lines, "
+                "compared by path and signature at both revisions)"
+            )
+            behaviour_summary = dict(
+                behaviour_summary or {"suppressed_as_model_noise": 0},
+                languages=sorted(
+                    set((behaviour_summary or {}).get("languages") or [])
+                    | set(rust_summary["languages"])
+                ),
+                rust=rust_summary["rust"],
+                stages=dict((behaviour_summary or {}).get("stages") or {}, rust=rust_stage),
+            )
 
         chain_changed = [f for f in changed if f.get("language") != "rust"]
         selected, closure, missing = [], [], [f["name"] for f in chain_changed]
         conformance = ledger = specs = mutation = None
         if functions is not None and chain_changed:
-            selected, closure, missing = select_functions(functions, [f["name"] for f in chain_changed])
+            selected, closure, missing = select_functions(
+                functions, [f["name"] for f in chain_changed]
+            )
             ast_path = report_dir / f"ast-{args.module}.json"
             _write_json(ast_path, selected)
             if selected:
@@ -2549,10 +3465,16 @@ def run(args, log=print):
                     if conformance is None:
                         chain.skip("specs", "the oracle produced no conformance.json")
                     elif divergences:
-                        chain.skip("specs", f"the oracle recorded {divergences} divergence(s); "
-                                            "synth_specs.py refuses divergent observations")
+                        chain.skip(
+                            "specs",
+                            f"the oracle recorded {divergences} divergence(s); "
+                            "synth_specs.py refuses divergent observations",
+                        )
                     elif not compared:
-                        chain.skip("specs", "the oracle compared no function, so there is no observation to prove")
+                        chain.skip(
+                            "specs",
+                            "the oracle compared no function, so there is no observation to prove",
+                        )
                     else:
                         specs = chain.specs(ast_path, args.cases)
                     proved = (specs or {}).get("proved", 0) if specs else 0
@@ -2573,8 +3495,9 @@ def run(args, log=print):
             for name in ("render", "build", "oracle", "ledger", "specs", "mutation"):
                 chain.skip(name, nothing or "no exporter output")
 
-        results = evidence(changed, selected, conformance, specs, mutation, chain.stages,
-                           args.module, exporter)
+        results = evidence(
+            changed, selected, conformance, specs, mutation, chain.stages, args.module, exporter
+        )
         if behaviours is not None:
             for record in results:
                 record["behaviour"] = behaviours.get(record["name"])
@@ -2584,32 +3507,59 @@ def run(args, log=print):
                 # leg's comparison, and the reason names that, not the Joern frontend
                 # (which would otherwise claim the function was missing from its AST).
                 record["behaviour"] = (rust_behaviours or {}).get(record["name"])
-                record["reason"] = ("no evidence level for Rust (the Lean chain has no Rust "
-                                    "frontend); the PR verdict is the Rust leg's (rust_regress, "
-                                    "docs/rust.md)")
+                record["reason"] = (
+                    "no evidence level for Rust (the Lean chain has no Rust "
+                    "frontend); the PR verdict is the Rust leg's (rust_regress, "
+                    "docs/rust.md)"
+                )
         report = {
-            "schema_version": SCHEMA_VERSION, "tool_version": _tool_version(),
+            "schema_version": SCHEMA_VERSION,
+            "tool_version": _tool_version(),
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "module": args.module, "report_dir": str(report_dir),
+            "module": args.module,
+            "report_dir": str(report_dir),
             "repository": {"path": str(repo), "uri": _origin(repo), "subdir": subdir or "."},
             "base": {"ref": args.base, "commit": base},
             "head": {"ref": args.head, "commit": head},
-            "detection": detection, "exporter": exporter,
-            **({"dependencies": {"linked": dependencies, "from": "the working tree's installed "
-                                 "packages (not part of the commit)"}} if dependencies else {}),
+            "detection": detection,
+            "exporter": exporter,
+            **(
+                {
+                    "dependencies": {
+                        "linked": dependencies,
+                        "from": "the working tree's installed packages (not part of the commit)",
+                    }
+                }
+                if dependencies
+                else {}
+            ),
             **({"change_identity": change_identity} if change_identity else {}),
-            "files": detected["files"], "errors": detected["errors"],
-            "selection": {"changed": [f["name"] for f in changed], "selected": [f["name"] for f in selected],
-                          "closure": closure, "missing": missing},
-            "stages": chain.stages, "oracle_interpreter": oracle_interpreter,
-            "ledger": {k: ledger[k] for k in ("functions", "holes", "holeFree", "holesByLabel")
-                       if ledger and k in ledger} if ledger else None,
-            "functions": results, "removed": removed,
+            "files": detected["files"],
+            "errors": detected["errors"],
+            "selection": {
+                "changed": [f["name"] for f in changed],
+                "selected": [f["name"] for f in selected],
+                "closure": closure,
+                "missing": missing,
+            },
+            "stages": chain.stages,
+            "oracle_interpreter": oracle_interpreter,
+            "ledger": {
+                k: ledger[k]
+                for k in ("functions", "holes", "holeFree", "holesByLabel")
+                if ledger and k in ledger
+            }
+            if ledger
+            else None,
+            "functions": results,
+            "removed": removed,
             "summary": {level: sum(1 for f in results if f["level"] == level) for level in LEVELS},
         }
         if behaviour_summary is not None:
-            counts = {b: sum(1 for f in results if (f.get("behaviour") or {}).get("status") == b)
-                      for b in BEHAVIOURS}
+            counts = {
+                b: sum(1 for f in results if (f.get("behaviour") or {}).get("status") == b)
+                for b in BEHAVIOURS
+            }
             report["behaviour"] = dict(behaviour_summary, summary=counts)
         gate = evidence_gate(results, args.fail_on)
         changed_behaviour = (report.get("behaviour") or {}).get("summary", {}).get("changed", 0)
@@ -2617,11 +3567,15 @@ def run(args, log=print):
         # the gate's status (it used to be null whenever the status was `evidence`).
         if exporter["status"] == "unavailable":
             exit_code = 2
-        elif report["summary"]["refuted"] or ("behaviour-changed" in args.fail_on and changed_behaviour):
+        elif report["summary"]["refuted"] or (
+            "behaviour-changed" in args.fail_on and changed_behaviour
+        ):
             exit_code = 1
         elif gate is not None and gate["status"] == "inconclusive":
             exit_code = EXIT_INCONCLUSIVE
-        elif rust_stage is not None and rust_stage["status"] in ("failed", "skipped") and not results:
+        elif (
+            rust_stage is not None and rust_stage["status"] in ("failed", "skipped") and not results
+        ):
             # The Rust leg wanted to run and could not (its prerequisites missing, its
             # base model refused, a harness build failed) and no other function was
             # analysed: exiting 0 would pass a CI gate on a comparison that never
@@ -2642,12 +3596,17 @@ def run(args, log=print):
         if args.markdown:
             Path(args.markdown).parent.mkdir(parents=True, exist_ok=True)
             Path(args.markdown).write_text(markdown_comment(report))
-        log(f"==> {len(results)} changed function(s): " +
-            ", ".join(f"{level} {n}" for level, n in report["summary"].items() if n) +
-            (f"; removed {len(removed)}" if removed else ""))
+        log(
+            f"==> {len(results)} changed function(s): "
+            + ", ".join(f"{level} {n}" for level, n in report["summary"].items() if n)
+            + (f"; removed {len(removed)}" if removed else "")
+        )
         if report.get("behaviour"):
-            log("==> behaviour: " + ", ".join(f"{n} {b}" for b, n in report["behaviour"]["summary"].items() if n)
-                + f"; suppressed-as-model-noise: {report['behaviour']['suppressed_as_model_noise']}")
+            log(
+                "==> behaviour: "
+                + ", ".join(f"{n} {b}" for b, n in report["behaviour"]["summary"].items() if n)
+                + f"; suppressed-as-model-noise: {report['behaviour']['suppressed_as_model_noise']}"
+            )
         for function in results:
             log(f"   {function['level']:<14} {function['name']}: {function['reason']}")
         log(f"==> report: {report_dir / 'pr.json'}")
@@ -2694,47 +3653,90 @@ def _origin(repo):
         # Userinfo and query/fragment can carry a token (`?private_token=`); neither belongs in SARIF.
         return re.sub(r"[?#].*$", "", re.sub(r"://[^@/]+@", "://", url))
     scp = re.fullmatch(r"(?:[^@/:]+@)?([^/:]+):(.+)", url)
-    if scp and len(scp.group(1)) > 1:   # `C:\...` is a Windows path, not a host
+    if scp and len(scp.group(1)) > 1:  # `C:\...` is a Windows path, not a host
         return f"ssh://{scp.group(1)}/{scp.group(2).lstrip('/')}"
     path = Path(url)
     return (path if path.is_absolute() else Path(repo) / path).resolve().as_uri()
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1],
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[1], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("repo", help="a Git checkout (the .git directory is required)")
     parser.add_argument("--base", required=True, help="the commit the change is measured against")
-    parser.add_argument("--head", help="the changed commit (default: the working tree, untracked files included)")
+    parser.add_argument(
+        "--head", help="the changed commit (default: the working tree, untracked files included)"
+    )
     parser.add_argument("--subdir", help="directory inside the repository to analyse")
-    parser.add_argument("--module", default="PullRequest",
-                        help="Lean module name for the changed functions (default: PullRequest)")
-    parser.add_argument("--ast", help="a neutral AST the exporter produced for the head tree; "
-                                      "used instead of running Joern, and recorded as such")
-    parser.add_argument("--tests", help="a test suite outside the source tree for the oracle (differential.py --tests)")
-    parser.add_argument("--python", help="interpreter the Python oracle runs the project's tests and functions "
-                                         "under: one with the project's dependencies installed (default: "
-                                         "$AUTOFORM_ORACLE_PYTHON, else the repository's lone .venv or venv "
-                                         "at its root for a Python change, else this interpreter); recorded")
-    parser.add_argument("--pytest-addopts", choices=("project", "ignore"),
-                        help="'ignore' runs the project's tests without its pytest addopts (-o addopts=), "
-                             "e.g. when they need a plugin the interpreter lacks; recorded in the "
-                             "measurement basis (default: $AUTOFORM_ORACLE_PYTEST_ADDOPTS, else 'project')")
-    parser.add_argument("--cases", type=int, default=int(os.environ.get("AUTOFORM_CASES", "5")),
-                        help="random cases per function for the oracle (default: 5)")
-    parser.add_argument("--no-behaviour", dest="behaviour", action="store_false",
-                        help="skip the cross-revision behaviour comparison (base model vs head runtime)")
-    parser.add_argument("--fail-on", action="append", default=[], choices=FAIL_ON,
-                        help="behaviour-changed: also exit 1 when a changed function's behaviour changed "
-                             "(default: only a refutation fails; a behaviour change may be intended). "
-                             "Either value exits 3 (inconclusive) when no changed non-test function was "
-                             "behaviour-compared; no-evidence applies only that rule")
-    parser.add_argument("--behaviour-cases", type=int, default=100,
-                        help="oracle cases per function for the behaviour comparison (default: 100)")
-    parser.add_argument("--mutants", type=int, default=0,
-                        help="mutants for the mutation gate over the proved theorems (default: 0 = skip)")
-    parser.add_argument("--stage-timeout", type=float, default=1800,
-                        help="seconds each stage may take (default: 1800)")
+    parser.add_argument(
+        "--module",
+        default="PullRequest",
+        help="Lean module name for the changed functions (default: PullRequest)",
+    )
+    parser.add_argument(
+        "--ast",
+        help="a neutral AST the exporter produced for the head tree; "
+        "used instead of running Joern, and recorded as such",
+    )
+    parser.add_argument(
+        "--tests",
+        help="a test suite outside the source tree for the oracle (differential.py --tests)",
+    )
+    parser.add_argument(
+        "--python",
+        help="interpreter the Python oracle runs the project's tests and functions "
+        "under: one with the project's dependencies installed (default: "
+        "$AUTOFORM_ORACLE_PYTHON, else the repository's lone .venv or venv "
+        "at its root for a Python change, else this interpreter); recorded",
+    )
+    parser.add_argument(
+        "--pytest-addopts",
+        choices=("project", "ignore"),
+        help="'ignore' runs the project's tests without its pytest addopts (-o addopts=), "
+        "e.g. when they need a plugin the interpreter lacks; recorded in the "
+        "measurement basis (default: $AUTOFORM_ORACLE_PYTEST_ADDOPTS, else 'project')",
+    )
+    parser.add_argument(
+        "--cases",
+        type=int,
+        default=int(os.environ.get("AUTOFORM_CASES", "5")),
+        help="random cases per function for the oracle (default: 5)",
+    )
+    parser.add_argument(
+        "--no-behaviour",
+        dest="behaviour",
+        action="store_false",
+        help="skip the cross-revision behaviour comparison (base model vs head runtime)",
+    )
+    parser.add_argument(
+        "--fail-on",
+        action="append",
+        default=[],
+        choices=FAIL_ON,
+        help="behaviour-changed: also exit 1 when a changed function's behaviour changed "
+        "(default: only a refutation fails; a behaviour change may be intended). "
+        "Either value exits 3 (inconclusive) when no changed non-test function was "
+        "behaviour-compared; no-evidence applies only that rule",
+    )
+    parser.add_argument(
+        "--behaviour-cases",
+        type=int,
+        default=100,
+        help="oracle cases per function for the behaviour comparison (default: 100)",
+    )
+    parser.add_argument(
+        "--mutants",
+        type=int,
+        default=0,
+        help="mutants for the mutation gate over the proved theorems (default: 0 = skip)",
+    )
+    parser.add_argument(
+        "--stage-timeout",
+        type=float,
+        default=1800,
+        help="seconds each stage may take (default: 1800)",
+    )
     parser.add_argument("--out", help="report directory (default: artifacts/pr/<module>)")
     parser.add_argument("--sarif", help="write SARIF 2.1.0 here (one result per changed function)")
     parser.add_argument("--markdown", help="write the review comment here")

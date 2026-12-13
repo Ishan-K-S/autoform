@@ -36,6 +36,7 @@ Reads whichever of these exist, degrading gracefully:
                                                 (one Assumption per contracted callee),
                                                 dynamic-hole risk
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,11 +58,11 @@ SACM_PROFILE = "OMG SACM 2.1 (profile: autoform-evidence-v0.1)"
 # Status lattice. Ordered worst -> best; a claim never outranks its weakest
 # supporting sub-claim (see docs/ledger-schema.md, "combination rules").
 # ---------------------------------------------------------------------------
-UNDEVELOPED = "UNDEVELOPED"   # no evidence cited at all — GSN undeveloped goal
-DEFEATED = "DEFEATED"         # evidence exists and *contradicts* the claim
-UNSUPPORTED = "UNSUPPORTED"   # evidence exists but does not reach the threshold
-WEAK = "WEAK"                 # threshold met, but a defeater is unaddressed
-SUPPORTED = "SUPPORTED"       # threshold met, no unaddressed defeater
+UNDEVELOPED = "UNDEVELOPED"  # no evidence cited at all — GSN undeveloped goal
+DEFEATED = "DEFEATED"  # evidence exists and *contradicts* the claim
+UNSUPPORTED = "UNSUPPORTED"  # evidence exists but does not reach the threshold
+WEAK = "WEAK"  # threshold met, but a defeater is unaddressed
+SUPPORTED = "SUPPORTED"  # threshold met, no unaddressed defeater
 
 ORDER = {UNDEVELOPED: 0, DEFEATED: 0, UNSUPPORTED: 1, WEAK: 2, SUPPORTED: 3}
 GLYPH = {UNDEVELOPED: "◇", DEFEATED: "✗", UNSUPPORTED: "✗", WEAK: "~", SUPPORTED: "✔"}
@@ -74,15 +75,15 @@ GLYPH = {UNDEVELOPED: "◇", DEFEATED: "✗", UNSUPPORTED: "✗", WEAK: "~", SUP
 # `NOT PROVED : transpiler faithfulness` — so the assurance case must draw it too
 # rather than blurring test evidence into a green tick that reads as proof.
 # ---------------------------------------------------------------------------
-PROOF = "PROOF"       # kernel-checked; holds for all inputs
-TEST = "TEST"         # sampled execution against an independent oracle
-STATIC = "STATIC"     # computed from the artifact itself; an upper bound (§17)
+PROOF = "PROOF"  # kernel-checked; holds for all inputs
+TEST = "TEST"  # sampled execution against an independent oracle
+STATIC = "STATIC"  # computed from the artifact itself; an upper bound (§17)
 
 # A claim quantified over a population may only be SUPPORTED when the evidence
 # actually touches all of that population. Below that, either narrow the claim
 # (preferred) or cap the status.
 COVERAGE_FULL = 1.0
-COVERAGE_WEAK = 0.80   # ≥ this, a population claim may reach WEAK; below, UNSUPPORTED
+COVERAGE_WEAK = 0.80  # ≥ this, a population claim may reach WEAK; below, UNSUPPORTED
 
 
 def coverage_cap(status, covered, population):
@@ -143,8 +144,17 @@ class Case:
         self._ids.add(ident)
         return ident
 
-    def claim(self, ident, description, status=UNDEVELOPED, expression=None,
-              assumed=False, notes=None, evidence_kind=None, scope=None):
+    def claim(
+        self,
+        ident,
+        description,
+        status=UNDEVELOPED,
+        expression=None,
+        assumed=False,
+        notes=None,
+        evidence_kind=None,
+        scope=None,
+    ):
         node = {
             "id": self._new(ident),
             "sacmClass": "Claim",
@@ -171,17 +181,33 @@ class Case:
         return node["id"]
 
     def reason(self, ident, description, strategy=None):
-        node = {"id": self._new(ident), "sacmClass": "ArgumentReasoning",
-                "description": description}
+        node = {
+            "id": self._new(ident),
+            "sacmClass": "ArgumentReasoning",
+            "description": description,
+        }
         if strategy:
             node["strategy"] = strategy
         self.reasoning.append(node)
         return node["id"]
 
-    def evid(self, ident, description, artifact=None, value=None, status=None,
-             metric=None, evidence_kind=None, scope=None):
-        node = {"id": self._new(ident), "sacmClass": "ArtifactReference",
-                "description": description, "artifact": artifact}
+    def evid(
+        self,
+        ident,
+        description,
+        artifact=None,
+        value=None,
+        status=None,
+        metric=None,
+        evidence_kind=None,
+        scope=None,
+    ):
+        node = {
+            "id": self._new(ident),
+            "sacmClass": "ArtifactReference",
+            "description": description,
+            "artifact": artifact,
+        }
         if evidence_kind:
             node["evidenceKind"] = evidence_kind
         if scope:
@@ -196,8 +222,13 @@ class Case:
         return node["id"]
 
     def assume(self, ident, description, count=None, sites=None):
-        node = {"id": self._new(ident), "sacmClass": "Claim", "assumed": True,
-                "description": description, "status": "ASSUMED"}
+        node = {
+            "id": self._new(ident),
+            "sacmClass": "Claim",
+            "assumed": True,
+            "description": description,
+            "status": "ASSUMED",
+        }
         if count is not None:
             node["occurrences"] = count
         if sites:
@@ -208,12 +239,14 @@ class Case:
     def link(self, source, target, kind):
         # kind: SUPPORTS | COUNTERS (AssertedInference / AssertedEvidence /
         # AssertedContext / AssertedChallenge in full SACM)
-        self.links.append({"sacmClass": "AssertedRelationship", "type": kind,
-                           "source": source, "target": target})
+        self.links.append(
+            {"sacmClass": "AssertedRelationship", "type": kind, "source": source, "target": target}
+        )
 
     def term(self, name, definition):
-        self.terminology.append({"sacmClass": "TerminologyElement", "name": name,
-                                 "definition": definition})
+        self.terminology.append(
+            {"sacmClass": "TerminologyElement", "name": name, "definition": definition}
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -229,11 +262,15 @@ def load_json(path):
 def guarantee_disagreement(g1_status, guarantee_status):
     """Why guarantee.json (scripts/guarantee.py) and this case's G1 disagree, or None."""
     if guarantee_status == "verified_scoped" and g1_status != SUPPORTED:
-        return (f"guarantee.json says verified_scoped (a scoped conformance guarantee) but "
-                f"G1 is {g1_status}; the two verdicts are not the same claim and disagree")
+        return (
+            f"guarantee.json says verified_scoped (a scoped conformance guarantee) but "
+            f"G1 is {g1_status}; the two verdicts are not the same claim and disagree"
+        )
     if g1_status == SUPPORTED and guarantee_status != "verified_scoped":
-        return (f"G1 is SUPPORTED but guarantee.json status is {guarantee_status!r}, "
-                f"not verified_scoped")
+        return (
+            f"G1 is SUPPORTED but guarantee.json status is {guarantee_status!r}, "
+            f"not verified_scoped"
+        )
     return None
 
 
@@ -305,30 +342,50 @@ def build_case(module, root):
     present = {k: p for k, p in paths.items() if art[k] is not None}
 
     c = Case(module)
-    c.term("hole", "A construct the transpiler could not translate. Tagged with the CPG "
-                   "node label that produced it. Holes are the effect boundary: "
-                   "ignorance, distinct from both a value and from non-termination.")
-    c.term("verifiable core", "The hole-free functions of a module — the only ones whose "
-                              "behaviour the semantics determines unconditionally.")
-    c.term("conformance rate", "Fraction of differential test cases on which the Lean "
-                               "Core interpreter and the real runtime agree.")
-    c.term("tested, not proved", "A claim discharged by sampled execution against an "
-                                 "independent oracle. It is real evidence — it is how "
-                                 "floored modulo, short-circuit evaluation and name "
-                                 "mangling were caught — but it quantifies over the "
-                                 "sample, not over all inputs. The trust ledger prints "
-                                 "this as `NOT PROVED : transpiler faithfulness`.")
-    c.term("coverage of a claim", "The fraction of the subject a claim is quantified over "
-                                  "that its evidence actually touched. A claim's status "
-                                  "is bounded by it (rule R8): 104 agreeing cases over 92 "
-                                  "of 238 functions say nothing about the other 146.")
-    c.term("axiom basis", "The axioms the kernel-checked proofs actually depend on; "
-                          "`sorryAx` in the basis defeats proof validity outright.")
+    c.term(
+        "hole",
+        "A construct the transpiler could not translate. Tagged with the CPG "
+        "node label that produced it. Holes are the effect boundary: "
+        "ignorance, distinct from both a value and from non-termination.",
+    )
+    c.term(
+        "verifiable core",
+        "The hole-free functions of a module — the only ones whose "
+        "behaviour the semantics determines unconditionally.",
+    )
+    c.term(
+        "conformance rate",
+        "Fraction of differential test cases on which the Lean "
+        "Core interpreter and the real runtime agree.",
+    )
+    c.term(
+        "tested, not proved",
+        "A claim discharged by sampled execution against an "
+        "independent oracle. It is real evidence — it is how "
+        "floored modulo, short-circuit evaluation and name "
+        "mangling were caught — but it quantifies over the "
+        "sample, not over all inputs. The trust ledger prints "
+        "this as `NOT PROVED : transpiler faithfulness`.",
+    )
+    c.term(
+        "coverage of a claim",
+        "The fraction of the subject a claim is quantified over "
+        "that its evidence actually touched. A claim's status "
+        "is bounded by it (rule R8): 104 agreeing cases over 92 "
+        "of 238 functions say nothing about the other 146.",
+    )
+    c.term(
+        "axiom basis",
+        "The axioms the kernel-checked proofs actually depend on; "
+        "`sorryAx` in the basis defeats proof validity outright.",
+    )
 
     # ---- Top claim ---------------------------------------------------------
     top = c.claim(
-        "G1", f"Module {module} behaves as specified.",
-        expression=f"∀ f ∈ {module}, ∀ σ, evalStmt f σ ≈ spec_f σ")
+        "G1",
+        f"Module {module} behaves as specified.",
+        expression=f"∀ f ∈ {module}, ∀ σ, evalStmt f σ ≈ spec_f σ",
+    )
 
     strat = c.reason(
         "S1",
@@ -336,7 +393,8 @@ def build_case(module, root):
         "may not match the runtime (faithfulness); the translation may be incomplete "
         "(coverage); the specification may be vacuous (adequacy); the proof may rest on "
         "an unsound basis (validity). All four must hold.",
-        strategy="argument by decomposition over failure modes (STRATEGY.md §5)")
+        strategy="argument by decomposition over failure modes (STRATEGY.md §5)",
+    )
     c.link(strat, top, "SUPPORTS")
 
     sub_status = {}
@@ -355,8 +413,13 @@ def build_case(module, root):
     if conf is None:
         st = UNDEVELOPED
         notes = "conformance.json absent — no differential run for this module."
-        cid = c.claim(g2, "The Lean Core semantics + transpiler agree with the real "
-                          "runtime on the translated functions.", st, notes=notes)
+        cid = c.claim(
+            g2,
+            "The Lean Core semantics + transpiler agree with the real "
+            "runtime on the translated functions.",
+            st,
+            notes=notes,
+        )
     else:
         total = conf.get("total", 0) or 0
         agree = conf.get("agree", 0) or 0
@@ -369,8 +432,10 @@ def build_case(module, root):
         # (a) case-level result on the cases that were actually compared.
         if total == 0:
             case_st = UNSUPPORTED
-            notes.append("zero comparable cases: a vacuous oracle is not evidence, it is "
-                         "an untested claim wearing a green tick.")
+            notes.append(
+                "zero comparable cases: a vacuous oracle is not evidence, it is "
+                "an untested claim wearing a green tick."
+            )
         elif div > 0:
             case_st = DEFEATED
             notes.append(f"{div} divergence(s) — the semantics is refuted on this corpus.")
@@ -388,13 +453,18 @@ def build_case(module, root):
             case_st = UNDEVELOPED
             notes.append(f"conformance.json is tagged module={tag!r}, not {module!r}.")
 
-        e = c.evid("E1", f"Differential conformance vs {conf.get('runtime', '?')}: "
-                         f"{agree}/{total} agree, {div} divergence(s), over "
-                         f"{covered if covered is not None else '?'}/"
-                         f"{population or '?'} functions.",
-                   artifact="conformance.json", value=conf, metric="conformance-rate",
-                   evidence_kind=TEST,
-                   scope={"functionsExercised": covered, "functionsTotal": population})
+        e = c.evid(
+            "E1",
+            f"Differential conformance vs {conf.get('runtime', '?')}: "
+            f"{agree}/{total} agree, {div} divergence(s), over "
+            f"{covered if covered is not None else '?'}/"
+            f"{population or '?'} functions.",
+            artifact="conformance.json",
+            value=conf,
+            metric="conformance-rate",
+            evidence_kind=TEST,
+            scope={"functionsExercised": covered, "functionsTotal": population},
+        )
 
         off_subject = tag is not None and tag != module
         # (b) narrow the claim to what the evidence covers. Narrowing keeps the claim
@@ -403,36 +473,47 @@ def build_case(module, root):
         n_cov = 0 if off_subject else (covered if covered is not None else 0)
         population = 0 if off_subject else population
         remainder = max((population or 0) - n_cov, 0)
-        exercised = None if off_subject else c.claim(
-            "G2.1",
-            f"On the {n_cov} function(s) the differential harness actually exercised, "
-            f"the Lean Core semantics + transpiler agree with the real runtime "
-            f"({agree}/{total} cases, {div} divergence(s)).",
-            case_st, evidence_kind=TEST,
-            scope={"functionsExercised": n_cov, "functionsTotal": population,
-                   "quantifiedOver": "exercised subset"},
-            notes="TESTED, NOT PROVED: this is sampled execution against the source runtime, not a "
-                  "theorem. It is the same fact the trust ledger reports as "
-                  "`NOT PROVED : transpiler faithfulness — see conformance.json`. "
-                  "The sample is what caught floored modulo, short-circuit evaluation, "
-                  "-INT_MIN and private name mangling (STRATEGY.md §19, §26).")
+        exercised = (
+            None
+            if off_subject
+            else c.claim(
+                "G2.1",
+                f"On the {n_cov} function(s) the differential harness actually exercised, "
+                f"the Lean Core semantics + transpiler agree with the real runtime "
+                f"({agree}/{total} cases, {div} divergence(s)).",
+                case_st,
+                evidence_kind=TEST,
+                scope={
+                    "functionsExercised": n_cov,
+                    "functionsTotal": population,
+                    "quantifiedOver": "exercised subset",
+                },
+                notes="TESTED, NOT PROVED: this is sampled execution against the source runtime, not a "
+                "theorem. It is the same fact the trust ledger reports as "
+                "`NOT PROVED : transpiler faithfulness — see conformance.json`. "
+                "The sample is what caught floored modulo, short-circuit evaluation, "
+                "-INT_MIN and private name mangling (STRATEGY.md §19, §26).",
+            )
+        )
         faith_children.append(case_st)
 
         if exercised is not None:
-            c.link(e, exercised,
-                   "SUPPORTS" if case_st in (SUPPORTED, WEAK) else "COUNTERS")
+            c.link(e, exercised, "SUPPORTS" if case_st in (SUPPORTED, WEAK) else "COUNTERS")
         if remainder > 0:
             rest_st = UNDEVELOPED
-            c.claim("G2.2",
-                    f"On the remaining {remainder} translated function(s), never reached "
-                    f"by any differential case, the semantics agrees with the runtime.",
-                    rest_st, evidence_kind=None,
-                    scope={"functionsExercised": 0, "functionsTotal": remainder},
-                    notes="No evidence of any kind. Untouched by the oracle is not the "
-                          "same as correct; the structural ceilings on oracle reach "
-                          "(skip_unencodable_args, skip_varargs, skip_self_not_object — "
-                          "STRATEGY.md §27) bound this independently of translation "
-                          "coverage.")
+            c.claim(
+                "G2.2",
+                f"On the remaining {remainder} translated function(s), never reached "
+                f"by any differential case, the semantics agrees with the runtime.",
+                rest_st,
+                evidence_kind=None,
+                scope={"functionsExercised": 0, "functionsTotal": remainder},
+                notes="No evidence of any kind. Untouched by the oracle is not the "
+                "same as correct; the structural ceilings on oracle reach "
+                "(skip_unencodable_args, skip_varargs, skip_self_not_object — "
+                "STRATEGY.md §27) bound this independently of translation "
+                "coverage.",
+            )
             faith_children.append(rest_st)
 
         # (c) the population-level claim is the conjunction of the two, and separately
@@ -440,41 +521,57 @@ def build_case(module, root):
         pop_st, frac = coverage_cap(weakest(faith_children), n_cov, population)
         st = pop_st
         if frac is not None:
-            notes.append(f"coverage {n_cov}/{population} = {frac:.1%} of the quantified "
-                         f"subject; R8 caps a population claim at its coverage.")
-        cid = c.claim(g2, "The Lean Core semantics + transpiler agree with the real "
-                          "runtime on the translated functions.", st,
-                      evidence_kind=TEST,
-                      scope={"functionsExercised": n_cov, "functionsTotal": population,
-                             "coverage": frac},
-                      notes=" ".join(notes) or None)
+            notes.append(
+                f"coverage {n_cov}/{population} = {frac:.1%} of the quantified "
+                f"subject; R8 caps a population claim at its coverage."
+            )
+        cid = c.claim(
+            g2,
+            "The Lean Core semantics + transpiler agree with the real "
+            "runtime on the translated functions.",
+            st,
+            evidence_kind=TEST,
+            scope={"functionsExercised": n_cov, "functionsTotal": population, "coverage": frac},
+            notes=" ".join(notes) or None,
+        )
         if exercised is None:
             c.link(e, cid, "COUNTERS")
         for child in ("G2.1", "G2.2"):
             if any(n["id"] == child for n in c.claims):
                 c.link(child, cid, "SUPPORTS")
         if total == 0:
-            d = c.claim("D1", "Differential coverage is empty for this module, so "
-                              "faithfulness is untested rather than confirmed "
-                              "(STRATEGY.md §13 Tier 2.3).", UNSUPPORTED)
+            d = c.claim(
+                "D1",
+                "Differential coverage is empty for this module, so "
+                "faithfulness is untested rather than confirmed "
+                "(STRATEGY.md §13 Tier 2.3).",
+                UNSUPPORTED,
+            )
             c.link(d, cid, "COUNTERS")
         elif frac is not None and frac < COVERAGE_FULL:
             # A defeater with teeth: it is not decorative, it is what holds G2 down.
-            d = c.claim("D2",
-                        f"Coverage defeater: {population - n_cov} of {population} "
-                        f"functions are unexercised, so no differential result can speak "
-                        f"for them. Undefeated.", UNSUPPORTED)
+            d = c.claim(
+                "D2",
+                f"Coverage defeater: {population - n_cov} of {population} "
+                f"functions are unexercised, so no differential result can speak "
+                f"for them. Undefeated.",
+                UNSUPPORTED,
+            )
             c.link(d, cid, "COUNTERS")
     sub_status[g2] = st
     c.link(cid, strat, "SUPPORTS")
 
     # ---- G3 coverage -------------------------------------------------------
-    by_contract, n_contract_assumptions = None, 0   # filled from the ledger below
+    by_contract, n_contract_assumptions = None, 0  # filled from the ledger below
     ast = art["ast"]
     if ast is None:
         st = UNDEVELOPED
-        cov = c.claim("G3", f"Every exported function of {module} is represented without holes.",
-                      st, notes=f"ast-{module}.json absent.")
+        cov = c.claim(
+            "G3",
+            f"Every exported function of {module} is represented without holes.",
+            st,
+            notes=f"ast-{module}.json absent.",
+        )
         fn_total = holefree = 0
         labels, sites, kinds = collections.Counter(), {}, {}
     else:
@@ -483,18 +580,30 @@ def build_case(module, root):
         frac = holefree / fn_total if fn_total else 0.0
         st = SUPPORTED if fn_total and nholes == 0 else UNSUPPORTED
         cov = c.claim(
-            "G3", f"Every exported function of {module} is represented without holes.", st,
+            "G3",
+            f"Every exported function of {module} is represented without holes.",
+            st,
             expression="∀ f ∈ exportedAST, holeFree f",
-            notes="Exported AST only; unparsed source functions are outside this population." if fn_total and nholes == 0 else
-            f"{fn_total - holefree}/{fn_total} functions contain at least one hole; "
+            notes="Exported AST only; unparsed source functions are outside this population."
+            if fn_total and nholes == 0
+            else f"{fn_total - holefree}/{fn_total} functions contain at least one hole; "
             f"{nholes} hole occurrences across {len(labels)} distinct causes. Only the "
-            f"{holefree}-function verifiable core is unconditionally analysable.")
-        c.evid("E2", f"Verifiable core: {holefree}/{fn_total} functions hole-free "
-                     f"({frac:.1%}); {nholes} hole occurrences.",
-               artifact=f"ast-{module}.json",
-               value={"functions": fn_total, "holeFree": holefree,
-                      "holeOccurrences": nholes, "distinctCauses": len(labels)},
-               metric="verifiable-core-fraction", status=st)
+            f"{holefree}-function verifiable core is unconditionally analysable.",
+        )
+        c.evid(
+            "E2",
+            f"Verifiable core: {holefree}/{fn_total} functions hole-free "
+            f"({frac:.1%}); {nholes} hole occurrences.",
+            artifact=f"ast-{module}.json",
+            value={
+                "functions": fn_total,
+                "holeFree": holefree,
+                "holeOccurrences": nholes,
+                "distinctCauses": len(labels),
+            },
+            metric="verifiable-core-fraction",
+            status=st,
+        )
         c.link("E2", cov, "SUPPORTS" if st == SUPPORTED else "COUNTERS")
 
         # The dialect Core actually interpreted this language under is an assumption
@@ -515,7 +624,8 @@ def build_case(module, root):
                 f"{language} and the `.{dialect}` dialect it was interpreted under. "
                 f"Core has no {language}-specific dialect. Operations the exporter "
                 f"could type use {language}-specific typed numeric semantics; any "
-                f"operation left untyped falls back to `.{dialect}`.")
+                f"operation left untyped falls back to `.{dialect}`.",
+            )
             c.link(did, top, "SUPPORTS")
 
         # The key move: each hole label becomes an explicit named Assumption.
@@ -526,7 +636,9 @@ def build_case(module, root):
                 f"({'statement' if kinds.get(label) == 'holeS' else 'expression'} "
                 f"position). The transpiler could not translate it; the semantics "
                 f"returns a hole rather than a value.",
-                count=n, sites=sites.get(label))
+                count=n,
+                sites=sites.get(label),
+            )
             c.link(aid, cov, "SUPPORTS")
             c.link(aid, top, "SUPPORTS")
 
@@ -561,19 +673,25 @@ def build_case(module, root):
                 f"Every contract-relative result about {module} is recorded as "
                 f"conditional, with its assumptions attached to the theorem that "
                 f"carries them ({len(ths)} such theorems"
-                + (f"; {nsat} with NO satisfiability proof and therefore vacuous)."
-                   if nsat else ")."),
-                status=(UNDEVELOPED if not ths
-                        else DEFEATED if nsat else SUPPORTED),
-                evidence_kind=PROOF, scope=module)
+                + (
+                    f"; {nsat} with NO satisfiability proof and therefore vacuous)."
+                    if nsat
+                    else ")."
+                ),
+                status=(UNDEVELOPED if not ths else DEFEATED if nsat else SUPPORTED),
+                evidence_kind=PROOF,
+                scope=module,
+            )
             c.link(cong, top, "SUPPORTS")
-            c.reason("R.CONTRACT",
-                     "A contract-relative theorem and an unconditional one are "
-                     "different claims. Satisfiability of the contract environment is "
-                     "necessary for the former to say anything "
-                     "(`refinesUnder_of_unsatisfiable`) and is not sufficient "
-                     "(`methodkey_not_refinable_under_top`).",
-                     strategy="argument-over-assumptions")
+            c.reason(
+                "R.CONTRACT",
+                "A contract-relative theorem and an unconditional one are "
+                "different claims. Satisfiability of the contract environment is "
+                "necessary for the former to say anything "
+                "(`refinesUnder_of_unsatisfiable`) and is not sufficient "
+                "(`methodkey_not_refinable_under_top`).",
+                strategy="argument-over-assumptions",
+            )
             for t in ths:
                 name = t.get("theorem", "?")
                 rel = t.get("relativeTo") or []
@@ -583,24 +701,29 @@ def build_case(module, root):
                 tid = c.claim(
                     "G.CONTRACT." + short,
                     f"`{name}` holds relative to {len(rel)} contract(s). "
-                    + (f"Satisfiability proved by `{proof}`."
-                       if sat else
-                       "NO satisfiability proof: by `refinesUnder_of_unsatisfiable` an "
-                       "unsatisfiable environment proves every spec, so this theorem "
-                       "carries no information."),
+                    + (
+                        f"Satisfiability proved by `{proof}`."
+                        if sat
+                        else "NO satisfiability proof: by `refinesUnder_of_unsatisfiable` an "
+                        "unsatisfiable environment proves every spec, so this theorem "
+                        "carries no information."
+                    ),
                     status=SUPPORTED if sat else DEFEATED,
-                    evidence_kind=PROOF, scope=name)
+                    evidence_kind=PROOF,
+                    scope=name,
+                )
                 c.link(tid, cong, "SUPPORTS" if sat else "COUNTERS")
                 for a in rel:
                     lbl = a.get("label", "?")
                     aid2 = c.assume(
                         f"A.{short}.{lbl}".replace(" ", "-"),
                         f"Assumed of `{name}` only: the hole `{lbl}` satisfies "
-                        f"\"{a.get('statement', '')}\" at fuel >= "
+                        f'"{a.get("statement", "")}" at fuel >= '
                         f"{a.get('fuelBound', '?')}. This is an assumption of THIS "
                         f"theorem, not of {module}: the same label occurs elsewhere "
                         f"and is not discharged there.",
-                        count=1)
+                        count=1,
+                    )
                     # Attached to the theorem's goal, never to the module's top goal.
                     c.link(aid2, tid, "SUPPORTS")
         # ---- The restricted core -------------------------------------------
@@ -614,17 +737,24 @@ def build_case(module, root):
         risk = led.get("dynamicHoleRisk") if led_ok else None
         if led_ok:
             led_fns = led.get("functions") or fn_total
-            c.evid("E6", f"Trust ledger: {closed}/{led_fns} functions hole-free AND "
-                         f"call-closed; dynamic-hole risk {risk} constructs may hole at "
-                         f"runtime.",
-                   artifact=f"ledger-{module}.json",
-                   value={"verifiableCore": closed, "functions": led_fns,
-                          "holeFree": led.get("holeFree"),
-                          "dynamicHoleRisk": risk,
-                          "closedByContract": led.get("closedByContract"),
-                          "contractsUsed": led.get("contractsUsed")},
-                   metric="call-closed-core", evidence_kind=STATIC,
-                   status=None)
+            c.evid(
+                "E6",
+                f"Trust ledger: {closed}/{led_fns} functions hole-free AND "
+                f"call-closed; dynamic-hole risk {risk} constructs may hole at "
+                f"runtime.",
+                artifact=f"ledger-{module}.json",
+                value={
+                    "verifiableCore": closed,
+                    "functions": led_fns,
+                    "holeFree": led.get("holeFree"),
+                    "dynamicHoleRisk": risk,
+                    "closedByContract": led.get("closedByContract"),
+                    "contractsUsed": led.get("contractsUsed"),
+                },
+                metric="call-closed-core",
+                evidence_kind=STATIC,
+                status=None,
+            )
 
         core_n = closed if closed is not None else holefree
         core_st = SUPPORTED if core_n else UNSUPPORTED
@@ -634,17 +764,24 @@ def build_case(module, root):
             # entirely unknown (a call to an untranslated function is indistinguishable
             # in the AST from a call to a translated one — §17). Cap accordingly.
             core_st = weakest([core_st, WEAK])
-            core_notes = (f"ledger-{module}.json absent or off-subject: call closure "
-                          f"unverified, so {holefree} is the static upper bound, not the "
-                          f"verifiable core (STRATEGY.md §17).")
+            core_notes = (
+                f"ledger-{module}.json absent or off-subject: call closure "
+                f"unverified, so {holefree} is the static upper bound, not the "
+                f"verifiable core (STRATEGY.md §17)."
+            )
         core = c.claim(
             "G3.1",
             f"The {core_n}-function core of {module} is hole-free and call-closed in the "
             f"AST — i.e. statically free of untranslated constructs.",
-            core_st, evidence_kind=STATIC,
-            scope={"functions": core_n, "functionsTotal": fn_total,
-                   "quantifiedOver": "call-closed core"},
-            notes=core_notes)
+            core_st,
+            evidence_kind=STATIC,
+            scope={
+                "functions": core_n,
+                "functionsTotal": fn_total,
+                "quantifiedOver": "call-closed core",
+            },
+            notes=core_notes,
+        )
         c.link(core, cov, "SUPPORTS")
         if led_ok:
             c.link("E6", core, "SUPPORTS")
@@ -663,8 +800,11 @@ def build_case(module, root):
         # these are not linked to the top goal: the core does not rest on them, and
         # a reader walking from G3.3 reaches every premise it does rest on.
         by_contract = led.get("closedByContract") if led_ok else None
-        contract_rows = [r for r in ((led.get("contractsUsed") if led_ok else None) or [])
-                         if isinstance(r, dict) and r.get("callee")]
+        contract_rows = [
+            r
+            for r in ((led.get("contractsUsed") if led_ok else None) or [])
+            if isinstance(r, dict) and r.get("callee")
+        ]
         if led_ok and by_contract:
             n_sites = sum(int(r.get("sites") or 0) for r in contract_rows)
             cc_st = SUPPORTED if contract_rows else UNSUPPORTED
@@ -675,20 +815,26 @@ def build_case(module, root):
                 f"call sites module-wide). They are closed only relative to those "
                 f"assumptions, which this case does not discharge "
                 f"(Autoform/Ledger.lean `contractedCallees`; docs/contracts.md)."
-                if contract_rows else
-                f"ledger-{module}.json reports {by_contract} function(s) closed by "
+                if contract_rows
+                else f"ledger-{module}.json reports {by_contract} function(s) closed by "
                 f"contract but names no contracted callee in `contractsUsed`, so the "
-                f"premise they rest on cannot be stated here and the closure is not earned.")
+                f"premise they rest on cannot be stated here and the closure is not earned."
+            )
             by_contract_claim = c.claim(
                 "G3.3",
                 f"A further {by_contract} hole-free function(s) of {module} are call-closed "
                 f"once the dialect's contracted callees are assumed to behave as their "
                 f"contracts state.",
-                cc_st, evidence_kind=STATIC,
-                scope={"functions": by_contract, "functionsTotal": fn_total,
-                       "quantifiedOver": "closed-by-contract functions",
-                       "contractedCallees": [str(r["callee"]) for r in contract_rows]},
-                notes=cc_notes)
+                cc_st,
+                evidence_kind=STATIC,
+                scope={
+                    "functions": by_contract,
+                    "functionsTotal": fn_total,
+                    "quantifiedOver": "closed-by-contract functions",
+                    "contractedCallees": [str(r["callee"]) for r in contract_rows],
+                },
+                notes=cc_notes,
+            )
             c.link(by_contract_claim, cov, "SUPPORTS")
             c.link("E6", by_contract_claim, "SUPPORTS" if contract_rows else "COUNTERS")
             for row in contract_rows:
@@ -700,14 +846,18 @@ def build_case(module, root):
                     f"external callee `{callee}` is pure, total, heap-neutral and returns "
                     f"a value of the kind its contract states. The call itself is not "
                     f"translated; this premise is what makes it count as closed "
-                    f"(docs/contracts.md, \"The API for assumption extraction\").",
-                    count=sites_n or None)
+                    f'(docs/contracts.md, "The API for assumption extraction").',
+                    count=sites_n or None,
+                )
                 c.link(aid, by_contract_claim, "SUPPORTS")
                 n_contract_assumptions += 1
 
         # Execution evidence is limited to the inputs actually tried.
-        exec_cov = (art["conformance"] or {}).get("functions_covered") \
-            if isinstance(art["conformance"], dict) else None
+        exec_cov = (
+            (art["conformance"] or {}).get("functions_covered")
+            if isinstance(art["conformance"], dict)
+            else None
+        )
 
         # If the core oracle has run, it answers G3.2 directly: it EXECUTED the claimed
         # core rather than estimating from conformance coverage. Prefer it, and let it
@@ -722,16 +872,25 @@ def build_case(module, root):
             refuted = orr.get("holed_on_some_input")
             real = orr.get("holed_on_a_real_input")
             never = orr.get("inconclusive_never_exercised")
-            c.evid("E7",
-                   f"Execution over the claimed verifiable core: {survived}/{claimed} "
-                   f"never holed; {refuted} holed on some input, {real} of those on an "
-                   f"input recorded from the project's own test suite; "
-                   f"{never} never exercised.",
-                   artifact="core-oracle.json",
-                   value={"claimed": claimed, "survived": survived, "refuted": refuted,
-                          "refutedOnRealInput": real, "neverExercised": never},
-                   metric="verifiable-core-executed", evidence_kind=TEST, scope=module,
-                   status=SUPPORTED if refuted == 0 else DEFEATED)
+            c.evid(
+                "E7",
+                f"Execution over the claimed verifiable core: {survived}/{claimed} "
+                f"never holed; {refuted} holed on some input, {real} of those on an "
+                f"input recorded from the project's own test suite; "
+                f"{never} never exercised.",
+                artifact="core-oracle.json",
+                value={
+                    "claimed": claimed,
+                    "survived": survived,
+                    "refuted": refuted,
+                    "refutedOnRealInput": real,
+                    "neverExercised": never,
+                },
+                metric="verifiable-core-executed",
+                evidence_kind=TEST,
+                scope=module,
+                status=SUPPORTED if refuted == 0 else DEFEATED,
+            )
             if refuted:
                 # The defeater is not hypothetical any more. D3 used to read "undefeated
                 # except where execution has looked"; execution has now looked and the
@@ -743,7 +902,10 @@ def build_case(module, root):
                     f"{real} on real inputs. Static hole-freedom overstates runtime "
                     f"hole-freedom here by about {claimed / max(survived, 1):.1f}x. "
                     f"Causes are recorded in core-oracle.json's hole_labels.",
-                    DEFEATED, evidence_kind=TEST, scope=module)
+                    DEFEATED,
+                    evidence_kind=TEST,
+                    scope=module,
+                )
                 c.link("E7", d3r, "SUPPORTS")
                 c.link(d3r, core, "COUNTERS")
 
@@ -752,12 +914,14 @@ def build_case(module, root):
             dyn_note = "no construct in the module can hole at runtime."
         else:
             dyn_st, dyn_frac = coverage_cap(WEAK, exec_cov or 0, fn_total)
-            dyn_note = (f"{risk if risk is not None else 'an unreported number of'} "
-                        f"constructs are input-dependent and may hole at runtime; only "
-                        f"execution can settle this, and the differential harness has "
-                        f"reached {exec_cov if exec_cov is not None else 0}/{fn_total} "
-                        f"functions. Static hole-freedom is an upper bound "
-                        f"(STRATEGY.md §17, §19).")
+            dyn_note = (
+                f"{risk if risk is not None else 'an unreported number of'} "
+                f"constructs are input-dependent and may hole at runtime; only "
+                f"execution can settle this, and the differential harness has "
+                f"reached {exec_cov if exec_cov is not None else 0}/{fn_total} "
+                f"functions. Static hole-freedom is an upper bound "
+                f"(STRATEGY.md §17, §19)."
+            )
         # The oracle's own numbers replace the conformance proxy where available.
         if orc_ok:
             orr = orc.get("result") or {}
@@ -767,25 +931,38 @@ def build_case(module, root):
             dyn_st = DEFEATED if refuted else (SUPPORTED if survived == claimed else WEAK)
             dyn_frac = survived / claimed if claimed else None
             exec_cov = survived + refuted
-            dyn_note = (f"Settled by execution, not estimated: {survived} of {claimed} "
-                        f"claimed-core functions never holed on any input tried; "
-                        f"{orr.get('holed_on_some_input')} did. See core-oracle.json.")
+            dyn_note = (
+                f"Settled by execution, not estimated: {survived} of {claimed} "
+                f"claimed-core functions never holed on any input tried; "
+                f"{orr.get('holed_on_some_input')} did. See core-oracle.json."
+            )
         dyn = c.claim(
             "G3.2",
-            (f"Executions of the core of {module} on the inputs tried did not reach a hole."
-             if orc_ok else
-             f"Static analysis identifies no construct in {module}'s core that can hole at runtime."),
-            dyn_st, evidence_kind=TEST if orc_ok or risk != 0 else STATIC,
-            scope={"functionsExercised": exec_cov or 0, "functionsTotal": fn_total,
-                   "coverage": dyn_frac,
-                   "quantifiedOver": "tested inputs" if orc_ok else "static analysis"},
-            notes=dyn_note)
+            (
+                f"Executions of the core of {module} on the inputs tried did not reach a hole."
+                if orc_ok
+                else f"Static analysis identifies no construct in {module}'s core that can hole at runtime."
+            ),
+            dyn_st,
+            evidence_kind=TEST if orc_ok or risk != 0 else STATIC,
+            scope={
+                "functionsExercised": exec_cov or 0,
+                "functionsTotal": fn_total,
+                "coverage": dyn_frac,
+                "quantifiedOver": "tested inputs" if orc_ok else "static analysis",
+            },
+            notes=dyn_note,
+        )
         c.link(dyn, cov, "SUPPORTS")
         if dyn_st != SUPPORTED:
-            d3 = c.claim("D3", "Upper-bound defeater: `Func.total` is computed from the "
-                               "same AST it describes, so it cannot see holes the "
-                               "interpreter introduces. Undefeated except where "
-                               "execution has looked.", UNSUPPORTED)
+            d3 = c.claim(
+                "D3",
+                "Upper-bound defeater: `Func.total` is computed from the "
+                "same AST it describes, so it cannot see holes the "
+                "interpreter introduces. Undefeated except where "
+                "execution has looked.",
+                UNSUPPORTED,
+            )
             c.link(d3, core, "COUNTERS")
     sub_status["G3"] = st
     c.link(cov, strat, "SUPPORTS")
@@ -794,12 +971,16 @@ def build_case(module, root):
     mut = art["mutation"]
     if mut is None:
         st = UNDEVELOPED
-        spec = c.claim("G4", "The specifications are non-vacuous: they constrain "
-                             "behaviour strongly enough that perturbing the program "
-                             "breaks them.", st,
-                       notes="mutation.json absent — source-level mutation gate unbuilt "
-                             "(STRATEGY.md §13 Tier 3). Dependency-vacuity alone is "
-                             "necessary but not sufficient.")
+        spec = c.claim(
+            "G4",
+            "The specifications are non-vacuous: they constrain "
+            "behaviour strongly enough that perturbing the program "
+            "breaks them.",
+            st,
+            notes="mutation.json absent — source-level mutation gate unbuilt "
+            "(STRATEGY.md §13 Tier 3). Dependency-vacuity alone is "
+            "necessary but not sufficient.",
+        )
     else:
         # scripts/mutate.py writes {"theorems": {name: {killed, survived, ...}}, ...};
         # a plain list of per-mutant rows is also accepted.
@@ -808,22 +989,37 @@ def build_case(module, root):
         # be attributed to this subject cannot support a claim about this subject. The
         # mutation gate currently runs over the Imp reference semantics, not over
         # translated modules, so its score is real but off-subject.
-        mut_attributable = mut_mod in {module, 'Autoform.Generated.' + module,
-                                      'Autoform.Specs.' + module, 'Autoform.SpecsGen.' + module}
+        mut_attributable = mut_mod in {
+            module,
+            "Autoform.Generated." + module,
+            "Autoform.Specs." + module,
+            "Autoform.SpecsGen." + module,
+        }
         if mut and not mut_attributable:
             killed, tot = 0, 0
             st = UNDEVELOPED
-            spec = c.claim("G4", "The specifications are non-vacuous.", st,
-                           notes=(f"mutation.json covers module '{mut_mod}', not "
-                                  f"'{module}'. The score is real but OFF-SUBJECT: the "
-                                  "mutation gate runs over the Imp reference semantics, "
-                                  "not over translated modules. Borrowing it would repeat "
-                                  "the provenance defect already flagged on "
-                                  "conformance.json."))
-            c.evid("E3", f"Mutation evidence exists but is scoped to '{mut_mod}'; "
-                         f"no mutation evidence for '{module}'.",
-                   artifact="mutation.json", value={"module": mut_mod},
-                   metric="mutation-score", status=UNDEVELOPED)
+            spec = c.claim(
+                "G4",
+                "The specifications are non-vacuous.",
+                st,
+                notes=(
+                    f"mutation.json covers module '{mut_mod}', not "
+                    f"'{module}'. The score is real but OFF-SUBJECT: the "
+                    "mutation gate runs over the Imp reference semantics, "
+                    "not over translated modules. Borrowing it would repeat "
+                    "the provenance defect already flagged on "
+                    "conformance.json."
+                ),
+            )
+            c.evid(
+                "E3",
+                f"Mutation evidence exists but is scoped to '{mut_mod}'; "
+                f"no mutation evidence for '{module}'.",
+                artifact="mutation.json",
+                value={"module": mut_mod},
+                metric="mutation-score",
+                status=UNDEVELOPED,
+            )
             c.link("E3", spec, "COUNTERS")
         else:
             if isinstance(mut, dict) and isinstance(mut.get("theorems"), dict):
@@ -836,21 +1032,46 @@ def build_case(module, root):
                 tot = len(rows)
             score = killed / tot if tot else 0.0
             st = SUPPORTED if tot and score >= 1.0 else (UNSUPPORTED if tot else UNDEVELOPED)
-            untested = sum(r.get("verdict") == "UNTESTED" for r in (mut.get("theorems") or {}).values()) if isinstance(mut, dict) else 0
-            inconclusive = (mut.get("inconclusive", 0) + mut.get("coarse_attributions", 0)) if isinstance(mut, dict) else 0
-            complete = (isinstance(mut, dict) and mut.get('status') == 'OK'
-                        and (mut.get('restored_build') or {}).get('exit_code') == 0)
+            untested = (
+                sum(r.get("verdict") == "UNTESTED" for r in (mut.get("theorems") or {}).values())
+                if isinstance(mut, dict)
+                else 0
+            )
+            inconclusive = (
+                (mut.get("inconclusive", 0) + mut.get("coarse_attributions", 0))
+                if isinstance(mut, dict)
+                else 0
+            )
+            complete = (
+                isinstance(mut, dict)
+                and mut.get("status") == "OK"
+                and (mut.get("restored_build") or {}).get("exit_code") == 0
+            )
             if (untested or inconclusive or not complete) and st == SUPPORTED:
                 st = WEAK
-            spec = c.claim("G4", "The specifications are non-vacuous.", st,
-                           notes=None if st == SUPPORTED else
-                           f"{tot - killed} on-subject mutant(s) survived, {untested} specification(s) "
-                           f"were untested, and {inconclusive} result(s) lack reliable attribution. "
-                           + ('' if complete else 'The mutation run or restoration build did not complete successfully.'))
-            c.evid("E3", f"Mutation score: {killed}/{tot} mutants killed ({score:.1%}).",
-                   artifact="mutation.json",
-                   value={"killed": killed, "total": tot}, metric="mutation-score",
-                   evidence_kind=TEST, status=st)
+            spec = c.claim(
+                "G4",
+                "The specifications are non-vacuous.",
+                st,
+                notes=None
+                if st == SUPPORTED
+                else f"{tot - killed} on-subject mutant(s) survived, {untested} specification(s) "
+                f"were untested, and {inconclusive} result(s) lack reliable attribution. "
+                + (
+                    ""
+                    if complete
+                    else "The mutation run or restoration build did not complete successfully."
+                ),
+            )
+            c.evid(
+                "E3",
+                f"Mutation score: {killed}/{tot} mutants killed ({score:.1%}).",
+                artifact="mutation.json",
+                value={"killed": killed, "total": tot},
+                metric="mutation-score",
+                evidence_kind=TEST,
+                status=st,
+            )
             c.link("E3", spec, "SUPPORTS" if st == SUPPORTED else "COUNTERS")
     sub_status["G4"] = st
     c.link(spec, strat, "SUPPORTS")
@@ -861,37 +1082,52 @@ def build_case(module, root):
     if isinstance(art["audit"], dict) and art["audit"].get("axiom_sweep"):
         # Normalise the repo-wide audit sweep into the same shape.
         sweep = art["audit"]["axiom_sweep"]
-        ax = {"axioms": sorted((sweep.get("axiom_histogram") or {})
-                               or [a['name'] for a in sweep.get("declared_axioms", [])]),
-              "theorems": sweep.get("declarations") or 0,
-              "leaks": sweep.get("leaks") or [],
-              "source": "audit.json:axiom_sweep (repo-wide, not module-scoped)"}
+        ax = {
+            "axioms": sorted(
+                (sweep.get("axiom_histogram") or {})
+                or [a["name"] for a in sweep.get("declared_axioms", [])]
+            ),
+            "theorems": sweep.get("declarations") or 0,
+            "leaks": sweep.get("leaks") or [],
+            "source": "audit.json:axiom_sweep (repo-wide, not module-scoped)",
+        }
         ax_file = "audit.json"
         audit = art["audit"]
-        ax['valid'] = (audit.get("verdict", {}).get("pass") is True and
-                       sweep.get('status') == 'CLEAN' and
-                       audit.get("lean4checker", {}).get("status") == "VERIFIED" and
-                       audit.get('lean4checker', {}).get('returncode') == 0)
-        ax['artifact_current'] = (
-            audit.get('lean4checker', {}).get('mode') == 'fresh'
-            and isinstance(audit.get('root_module'), str)
-            and proof_artifacts.replay_current(audit.get('repo'), audit.get('artifact_snapshot'),
-                                              audit['root_module']))
+        ax["valid"] = (
+            audit.get("verdict", {}).get("pass") is True
+            and sweep.get("status") == "CLEAN"
+            and audit.get("lean4checker", {}).get("status") == "VERIFIED"
+            and audit.get("lean4checker", {}).get("returncode") == 0
+        )
+        ax["artifact_current"] = (
+            audit.get("lean4checker", {}).get("mode") == "fresh"
+            and isinstance(audit.get("root_module"), str)
+            and proof_artifacts.replay_current(
+                audit.get("repo"), audit.get("artifact_snapshot"), audit["root_module"]
+            )
+        )
         if audit.get("root_module") == "Autoform.SpecsGen." + module:
-            ax.update(module=module, theorems=sweep.get("root_theorems", 0),
-                      axioms=sweep.get("root_axioms", []),
-                      source="audit.json: generated proof module and independently replayed import closure")
+            ax.update(
+                module=module,
+                theorems=sweep.get("root_theorems", 0),
+                axioms=sweep.get("root_axioms", []),
+                source="audit.json: generated proof module and independently replayed import closure",
+            )
     elif isinstance(ax, dict):
         # A legacy axiom dump has no binding to the current source or .olean.
         # It may describe a past proof, but cannot override a current audit.
-        ax['artifact_current'] = False
+        ax["artifact_current"] = False
     if ax is None:
         st = UNDEVELOPED
-        pv = c.claim("G5", "All theorems about this module are kernel-checked and depend "
-                           "on no unsound axiom (in particular no `sorryAx`).", st,
-                     notes="axioms.json absent — `#audit_axioms` output not captured for "
-                           "this module. No theorems are recorded either "
-                           "(STRATEGY.md §13 Tier 3: the verification half does not exist).")
+        pv = c.claim(
+            "G5",
+            "All theorems about this module are kernel-checked and depend "
+            "on no unsound axiom (in particular no `sorryAx`).",
+            st,
+            notes="axioms.json absent — `#audit_axioms` output not captured for "
+            "this module. No theorems are recorded either "
+            "(STRATEGY.md §13 Tier 3: the verification half does not exist).",
+        )
     else:
         used = ax.get("axioms", ax if isinstance(ax, list) else [])
         thms = ax.get("theorems", 0)
@@ -916,13 +1152,18 @@ def build_case(module, root):
         # no module-specific theorem set exists, so it is capped at WEAK and the
         # part that *is* earned is asserted as a narrowed sibling.
         repo_scoped = ax_file != "axioms.json" and ax.get("module") != module
-        g5_notes = [f"Proof validity failures: {bad}"] if bad else \
-            ([] if n_thms else ["no theorems recorded — nothing to validate."])
-        if ax.get('artifact_current') is False and not bad:
+        g5_notes = (
+            [f"Proof validity failures: {bad}"]
+            if bad
+            else ([] if n_thms else ["no theorems recorded — nothing to validate."])
+        )
+        if ax.get("artifact_current") is False and not bad:
             if ORDER[st] >= ORDER[WEAK]:
                 st = WEAK
-            g5_notes.append('The replay is not bound to the current proof source and compiled imports; '
-                            'rerun the audit before relying on this claim.')
+            g5_notes.append(
+                "The replay is not bound to the current proof source and compiled imports; "
+                "rerun the audit before relying on this claim."
+            )
         if repo_scoped and not bad:
             if ORDER[st] >= ORDER[WEAK]:
                 st = WEAK
@@ -931,44 +1172,64 @@ def build_case(module, root):
                 f"theorems about {module}: no module-scoped `#audit_axioms` dump exists, "
                 f"so nothing here is attributable to this module in particular. "
                 f"Capped at WEAK by the same provenance rule applied to conformance.json "
-                f"and mutation.json.")
-        pv = c.claim("G5", "All theorems about this module are kernel-checked and depend "
-                           "on no unsound axiom.", st,
-                     evidence_kind=PROOF,
-                     scope={"scopedTo": "repository" if repo_scoped else module,
-                            "declarations": n_thms},
-                     notes=" ".join(g5_notes) or None)
-        c.evid("E4", f"Axiom basis: {', '.join(map(str, used)) or 'none'} "
-                     f"over {n_thms} theorem/declaration(s)"
-                     + (f"; source: {ax['source']}" if ax.get("source") else "") + ".",
-               artifact=ax_file, value={"axioms": used, "theorems": n_thms},
-               metric="axiom-basis", evidence_kind=PROOF,
-               scope={"scopedTo": "repository" if repo_scoped else module}, status=st)
+                f"and mutation.json."
+            )
+        pv = c.claim(
+            "G5",
+            "All theorems about this module are kernel-checked and depend on no unsound axiom.",
+            st,
+            evidence_kind=PROOF,
+            scope={"scopedTo": "repository" if repo_scoped else module, "declarations": n_thms},
+            notes=" ".join(g5_notes) or None,
+        )
+        c.evid(
+            "E4",
+            f"Axiom basis: {', '.join(map(str, used)) or 'none'} "
+            f"over {n_thms} theorem/declaration(s)"
+            + (f"; source: {ax['source']}" if ax.get("source") else "")
+            + ".",
+            artifact=ax_file,
+            value={"axioms": used, "theorems": n_thms},
+            metric="axiom-basis",
+            evidence_kind=PROOF,
+            scope={"scopedTo": "repository" if repo_scoped else module},
+            status=st,
+        )
         c.link("E4", pv, "SUPPORTS" if st in (SUPPORTED, WEAK) else "COUNTERS")
         if repo_scoped:
             # The narrowed claim that the sweep does earn, stated as true rather than
             # hedged: it is about the repository, and it is about the repository that
             # this module's semantics lives in.
             repo_st = DEFEATED if bad else (SUPPORTED if n_thms else UNSUPPORTED)
-            if repo_st == SUPPORTED and not ax.get('artifact_current'):
+            if repo_st == SUPPORTED and not ax.get("artifact_current"):
                 repo_st = WEAK
-            chk = (art["audit"] or {}).get("lean4checker") \
-                if isinstance(art["audit"], dict) else None
+            chk = (
+                (art["audit"] or {}).get("lean4checker") if isinstance(art["audit"], dict) else None
+            )
             g51 = c.claim(
                 "G5.1",
                 f"The Autoform repository's {n_thms} kernel-checked declaration(s) — "
                 f"which include the Core semantics this module is interpreted by — rest "
                 f"only on {', '.join(map(str, used)) or 'no'} axiom(s), with no leak.",
-                repo_st, evidence_kind=PROOF,
+                repo_st,
+                evidence_kind=PROOF,
                 scope={"scopedTo": "repository", "declarations": n_thms},
-                notes=(f"lean4checker: {chk.get('status')} ({chk.get('mode')})"
-                       if isinstance(chk, dict) else None))
+                notes=(
+                    f"lean4checker: {chk.get('status')} ({chk.get('mode')})"
+                    if isinstance(chk, dict)
+                    else None
+                ),
+            )
             c.link(g51, pv, "SUPPORTS")
-            c.claim("C2", "Context: audit.json's axiom sweep is repo-wide. It bounds the "
-                          "axiom basis of everything in the repository, including this "
-                          "module's semantics, but it is not evidence about theorems "
-                          "specific to this module — there are none.",
-                    assumed=True, status="ASSUMED")
+            c.claim(
+                "C2",
+                "Context: audit.json's axiom sweep is repo-wide. It bounds the "
+                "axiom basis of everything in the repository, including this "
+                "module's semantics, but it is not evidence about theorems "
+                "specific to this module — there are none.",
+                assumed=True,
+                status="ASSUMED",
+            )
     sub_status["G5"] = st
     c.link(pv, strat, "SUPPORTS")
 
@@ -981,15 +1242,18 @@ def build_case(module, root):
         blockers.append(f"{sum(labels.values())} unresolved holes carried as assumptions")
         top_status = weakest([top_status, UNSUPPORTED])
     if sub_status.get("G2") != SUPPORTED:
-        blockers.append("translation faithfulness not established over the whole module "
-                        "(see G2 coverage)")
+        blockers.append(
+            "translation faithfulness not established over the whole module (see G2 coverage)"
+        )
     # R9: even a fully-covering differential run is TEST evidence. G1 asserts behaviour
     # for all inputs; sampled execution cannot discharge that, so the top claim carries
     # the distinction the trust ledger prints as `NOT PROVED : transpiler faithfulness`.
     g2_node = next((n for n in c.claims if n["id"] == "G2"), None)
     if g2_node is not None and g2_node.get("evidenceKind") == TEST:
-        blockers.append("transpiler faithfulness is TESTED, not PROVED "
-                        "(agrees with the trust ledger's NOT PROVED line)")
+        blockers.append(
+            "transpiler faithfulness is TESTED, not PROVED "
+            "(agrees with the trust ledger's NOT PROVED line)"
+        )
         top_status = weakest([top_status, WEAK])
     for node in c.claims:
         if node["id"] == top:
@@ -1007,14 +1271,20 @@ def build_case(module, root):
         gstatus = g.get("status") if isinstance(g, dict) else None
         if not isinstance(gstatus, str):
             gstatus = None
-        why = (guarantee_disagreement(top_status, gstatus) if gstatus is not None else
-               "guarantee.json exists but is unreadable or has no string status")
+        why = (
+            guarantee_disagreement(top_status, gstatus)
+            if gstatus is not None
+            else "guarantee.json exists but is unreadable or has no string status"
+        )
         guarantee_meta = {"status": gstatus, "consistent": why is None}
         if why is not None:
             guarantee_meta["disagreement"] = why
-            c.assume("A.guarantee", f"The reader takes guarantee.json "
-                     f"(status {gstatus!r}) and this case's G1 ({top_status}) as separate "
-                     f"verdicts; neither is derived from the other.")
+            c.assume(
+                "A.guarantee",
+                f"The reader takes guarantee.json "
+                f"(status {gstatus!r}) and this case's G1 ({top_status}) as separate "
+                f"verdicts; neither is derived from the other.",
+            )
             c.claim("D.guarantee", f"Defeater: {why}.", status=UNSUPPORTED)
             c.link("D.guarantee", top, "COUNTERS")
 
@@ -1024,25 +1294,35 @@ def build_case(module, root):
         rows = [r for r in graph if isinstance(r, dict)]
         pure = sum(1 for r in rows if r.get("pure"))
         eff = collections.Counter(e for r in rows for e in (r.get("effects") or []))
-        c.evid("E5", f"Cartography: {len(rows)} functions, {pure} flagged pure; "
-                     f"effects {dict(eff.most_common(5))}.",
-               artifact="formalization-graph.json",
-               value={"functions": len(rows), "pure": pure,
-                      "effects": dict(eff.most_common())},
-               metric="population-context")
+        c.evid(
+            "E5",
+            f"Cartography: {len(rows)} functions, {pure} flagged pure; "
+            f"effects {dict(eff.most_common(5))}.",
+            artifact="formalization-graph.json",
+            value={"functions": len(rows), "pure": pure, "effects": dict(eff.most_common())},
+            metric="population-context",
+        )
         c.link("E5", strat, "SUPPORTS")
-        c.claim("C1", "Context: the formalization graph is not module-scoped; it "
-                      "describes the whole parsed corpus.", assumed=True, status="ASSUMED")
+        c.claim(
+            "C1",
+            "Context: the formalization graph is not module-scoped; it "
+            "describes the whole parsed corpus.",
+            assumed=True,
+            status="ASSUMED",
+        )
 
     meta = {
         "module": module,
         "artifactsPresent": sorted(present),
         "artifactsMissing": sorted(set(paths) - set(present)),
-        "counts": {"functions": fn_total, "holeFree": holefree,
-                   "holeOccurrences": sum(labels.values()) if labels else 0,
-                   "distinctHoleCauses": len(labels),
-                   "closedByContract": by_contract or 0,
-                   "contractAssumptions": n_contract_assumptions},
+        "counts": {
+            "functions": fn_total,
+            "holeFree": holefree,
+            "holeOccurrences": sum(labels.values()) if labels else 0,
+            "distinctHoleCauses": len(labels),
+            "closedByContract": by_contract or 0,
+            "contractAssumptions": n_contract_assumptions,
+        },
         "subClaimStatus": sub_status,
         "topStatus": top_status,
     }
@@ -1060,7 +1340,8 @@ def to_sacm(c, meta):
         "id": f"AssuranceCase:{c.module}",
         "generatedBy": {"tool": TOOL, "version": TOOL_VERSION},
         "generatedAt": datetime.datetime.now(datetime.timezone.utc)
-                       .replace(microsecond=0).isoformat(),
+        .replace(microsecond=0)
+        .isoformat(),
         "summary": meta,
         "argumentPackage": {
             "claims": c.claims,
@@ -1095,10 +1376,8 @@ def render_markdown(c, meta):
     L = []
     st = meta["topStatus"]
     L.append(f"# Assurance case — {c.module}\n")
-    L.append(f"*{SACM_PROFILE}; envelope in-toto Statement v1. "
-             f"Generated by `{TOOL}`.*\n")
-    L.append(f"**Top claim: {GLYPH[st]} {st}** — "
-             f"`G1: module {c.module} behaves as specified.`\n")
+    L.append(f"*{SACM_PROFILE}; envelope in-toto Statement v1. Generated by `{TOOL}`.*\n")
+    L.append(f"**Top claim: {GLYPH[st]} {st}** — `G1: module {c.module} behaves as specified.`\n")
     top = next(n for n in c.claims if n["id"] == "G1")
     if top.get("blockers"):
         L.append("Not assertable because:\n")
@@ -1136,13 +1415,19 @@ def render_markdown(c, meta):
         L.append(f"{indent}{GLYPH.get(s, '?')} {cid}  {n['description']}{tail}")
         for e in c.evidence:
             if any(l["source"] == e["id"] and l["target"] == cid for l in c.links):
-                mark = "evidence" if any(
-                    l["source"] == e["id"] and l["target"] == cid
-                    and l["type"] == "SUPPORTS" for l in c.links) else "counter-evidence"
+                mark = (
+                    "evidence"
+                    if any(
+                        l["source"] == e["id"] and l["target"] == cid and l["type"] == "SUPPORTS"
+                        for l in c.links
+                    )
+                    else "counter-evidence"
+                )
                 L.append(f"    │       ({mark}) {e['id']}: {e['description']}")
         for n2 in c.claims:
             if n2["id"].startswith("D") and any(
-                    l["source"] == n2["id"] and l["target"] == cid for l in c.links):
+                l["source"] == n2["id"] and l["target"] == cid for l in c.links
+            ):
                 L.append(f"    │       (defeater) {n2['id']}: {n2['description']}")
         if n.get("notes"):
             L.append(f"    │       (note) {n['notes']}")
@@ -1150,9 +1435,11 @@ def render_markdown(c, meta):
 
     if c.assumptions:
         L.append(f"## Assumptions carried ({len(c.assumptions)})\n")
-        L.append("Every untranslated construct is an explicit assumption of the "
-                 "argument, not an omission from it; so is every contracted callee "
-                 "(`A.contract:*`) a function closed by contract calls out to.\n")
+        L.append(
+            "Every untranslated construct is an explicit assumption of the "
+            "argument, not an omission from it; so is every contracted callee "
+            "(`A.contract:*`) a function closed by contract calls out to.\n"
+        )
         L.append("| Assumption | Occurrences | Example sites |")
         L.append("|---|---|---|")
         for a in sorted(c.assumptions, key=lambda x: -(x.get("occurrences") or 0)):
@@ -1160,36 +1447,44 @@ def render_markdown(c, meta):
             L.append(f"| `{a['id']}` | {a.get('occurrences', '—')} | {sites} |")
         L.append("")
 
-    und = [n["id"] for n in c.claims
-           if n["status"] == UNDEVELOPED and n["id"] != "G1"]
-    bad = [n["id"] for n in c.claims
-           if n["status"] in (UNSUPPORTED, DEFEATED) and n["id"] != "G1"]
+    und = [n["id"] for n in c.claims if n["status"] == UNDEVELOPED and n["id"] != "G1"]
+    bad = [n["id"] for n in c.claims if n["status"] in (UNSUPPORTED, DEFEATED) and n["id"] != "G1"]
     gm = meta.get("guarantee")
     if gm is not None and not gm["consistent"]:
         L.append("## guarantee.json disagreement\n")
         L.append(f"- (defeater) D.guarantee: {gm['disagreement']}.")
-        L.append("- (assumption) A.guarantee: the two verdicts are reported separately; "
-                 "no status above was changed.\n")
+        L.append(
+            "- (assumption) A.guarantee: the two verdicts are reported separately; "
+            "no status above was changed.\n"
+        )
     L.append("## Trust boundary\n")
-    L.append(f"- Verifiable core: **{meta['counts']['holeFree']}/"
-             f"{meta['counts']['functions']}** functions hole-free.")
-    L.append(f"- Assumptions carried: **{meta['counts']['holeOccurrences']}** hole "
-             f"occurrences over **{meta['counts']['distinctHoleCauses']}** distinct causes.")
+    L.append(
+        f"- Verifiable core: **{meta['counts']['holeFree']}/"
+        f"{meta['counts']['functions']}** functions hole-free."
+    )
+    L.append(
+        f"- Assumptions carried: **{meta['counts']['holeOccurrences']}** hole "
+        f"occurrences over **{meta['counts']['distinctHoleCauses']}** distinct causes."
+    )
     if meta["counts"].get("closedByContract"):
-        L.append(f"- Closed by contract: **{meta['counts']['closedByContract']}** further "
-                 f"function(s), conditional on **{meta['counts']['contractAssumptions']}** "
-                 f"callee assumption(s) (G3.3); not counted in the core above.")
+        L.append(
+            f"- Closed by contract: **{meta['counts']['closedByContract']}** further "
+            f"function(s), conditional on **{meta['counts']['contractAssumptions']}** "
+            f"callee assumption(s) (G3.3); not counted in the core above."
+        )
     L.append(f"- Undeveloped goals: **{', '.join(und) or 'none'}**.")
     L.append(f"- Unsupported/defeated: **{', '.join(bad) or 'none'}**.")
     L.append(f"- Artifacts missing: **{', '.join(meta['artifactsMissing']) or 'none'}**.")
     g2n = byid.get("G2")
     if g2n is not None:
         cov = (g2n.get("scope") or {}).get("coverage")
-        L.append("- Faithfulness: **TESTED, NOT PROVED**"
-                 + (f", over {cov:.1%} of the module's functions" if cov else "")
-                 + ". This is the same statement as the trust ledger's "
-                   "`NOT PROVED : transpiler faithfulness — see conformance.json`; the "
-                   "two artifacts agree.")
+        L.append(
+            "- Faithfulness: **TESTED, NOT PROVED**"
+            + (f", over {cov:.1%} of the module's functions" if cov else "")
+            + ". This is the same statement as the trust ledger's "
+            "`NOT PROVED : transpiler faithfulness — see conformance.json`; the "
+            "two artifacts agree."
+        )
     L.append("")
     return "\n".join(L)
 

@@ -10,6 +10,7 @@ and `first`, and leaves `add` and `fraction` alone. Prints a JSON object with th
 repository path and both commit ids. The same history is what `tests/test_pr_mode.py`
 and `.github/workflows/pr.yml` run the chain on, so the two cannot drift apart.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,11 +26,23 @@ HEAD = ROOT / "tests/fixtures/pr/head/numbers.py"
 
 
 def git(repo, *args):
-    env = dict(os.environ, GIT_AUTHOR_NAME="autoform", GIT_AUTHOR_EMAIL="autoform@localhost",
-               GIT_COMMITTER_NAME="autoform", GIT_COMMITTER_EMAIL="autoform@localhost",
-               GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
-    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
-                          cwd=str(repo), env=env, check=True, text=True, capture_output=True).stdout.strip()
+    env = dict(
+        os.environ,
+        GIT_AUTHOR_NAME="autoform",
+        GIT_AUTHOR_EMAIL="autoform@localhost",
+        GIT_COMMITTER_NAME="autoform",
+        GIT_COMMITTER_EMAIL="autoform@localhost",
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_SYSTEM="/dev/null",
+    )
+    return subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
+        cwd=str(repo),
+        env=env,
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
 
 
 def make_history(directory, base_file=BASE, head_file=HEAD):

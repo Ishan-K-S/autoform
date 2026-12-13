@@ -23,10 +23,11 @@ here is timestamped: the caller dates the snapshot in the document.
 Usage:  scripts/scale_table.py [--root .]
 Exit:   0 (the table is printed even when every ledger is absent; absence is a cell).
 """
+
 from __future__ import annotations
 import argparse, json, os, re, sys
 
-HOLE_FREE_BAR = 0.85     # docs/GOAL-arbitrary-codebases.md, "The bar"
+HOLE_FREE_BAR = 0.85  # docs/GOAL-arbitrary-codebases.md, "The bar"
 CORE_BAR = 0.60
 
 # (name in the table, ledger module). Order is the GOAL's. The cachetools label keeps the
@@ -43,9 +44,11 @@ CORPORA = [
     ("django", "Django"),
 ]
 
-HEADER = ("| repo | functions | hole-free | verifiable core (closed by translation) "
-          "| closed by contract | holes | bar (>= 85 % hole-free, >= 60 % core) |\n"
-          "|---|--:|--:|--:|--:|--:|---|")
+HEADER = (
+    "| repo | functions | hole-free | verifiable core (closed by translation) "
+    "| closed by contract | holes | bar (>= 85 % hole-free, >= 60 % core) |\n"
+    "|---|--:|--:|--:|--:|--:|---|"
+)
 
 
 def pct(n, d):
@@ -87,8 +90,7 @@ def bar_verdict(ledger):
         return "holds"
     top = (ledger.get("holesByLabel") or [{}])[0]
     if top.get("label") is not None:
-        return (f"misses: {'; '.join(misses)}; top hole `{top['label']}` "
-                f"{top.get('count', 0)}")
+        return f"misses: {'; '.join(misses)}; top hole `{top['label']}` {top.get('count', 0)}"
     return f"misses: {'; '.join(misses)}; no holes listed"
 
 
@@ -101,8 +103,10 @@ def row(label, ledger):
     core = ledger.get("closedByTranslation", ledger.get("verifiableCore")) or 0
     cbc = ledger.get("closedByContract", 0)
     holes = ledger.get("holes", 0)
-    return (f"| {label} | {fn} | {hf} ({pct(hf, fn)}%) | {core} ({pct(core, fn)}%) "
-            f"| {cbc} | {holes} | {bar_verdict(ledger)} |")
+    return (
+        f"| {label} | {fn} | {hf} ({pct(hf, fn)}%) | {core} ({pct(core, fn)}%) "
+        f"| {cbc} | {holes} | {bar_verdict(ledger)} |"
+    )
 
 
 def render(root="."):

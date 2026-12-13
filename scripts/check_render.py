@@ -55,6 +55,7 @@ Usage:
 Exit: 0 every module verified; 1 a module mismatched; 2 nothing could be checked at all;
       3 some modules verified but others were unverifiable.
 """
+
 from __future__ import annotations
 import argparse, difflib, hashlib, json, os, subprocess, sys, tempfile
 
@@ -94,8 +95,12 @@ def ast_path(m: str, entry: dict) -> str | None:
 def render(ast: str, m: str, out: str) -> str | None:
     # Pins are hashes of the single-module render; an inherited AUTOFORM_SHARD_FUNCTIONS
     # must not turn a correct render into a mismatch.
-    r = subprocess.run([sys.executable, RENDER, ast, out, m, "--shard-functions", "0"],
-                       capture_output=True, text=True, timeout=3600)
+    r = subprocess.run(
+        [sys.executable, RENDER, ast, out, m, "--shard-functions", "0"],
+        capture_output=True,
+        text=True,
+        timeout=3600,
+    )
     if r.returncode != 0:
         return f"render failed ({r.returncode}): {(r.stderr or r.stdout)[-500:]}"
     return None
@@ -104,8 +109,11 @@ def render(ast: str, m: str, out: str) -> str | None:
 def first_diff(a_path: str, b_path: str, a_name: str, b_name: str) -> str:
     a = open(a_path).read().splitlines()
     b = open(b_path).read().splitlines()
-    body = [l for l in difflib.unified_diff(a, b, a_name, b_name, n=0, lineterm="")
-            if l.startswith(("+", "-")) and not l.startswith(("+++", "---"))]
+    body = [
+        l
+        for l in difflib.unified_diff(a, b, a_name, b_name, n=0, lineterm="")
+        if l.startswith(("+", "-")) and not l.startswith(("+++", "---"))
+    ]
     head = "\n".join("      " + l for l in body[:12])
     more = f"\n      ... {len(body) - 12} more differing lines" if len(body) > 12 else ""
     return f"{len(body)} differing lines\n{head}{more}"
@@ -116,23 +124,29 @@ def check(m: str, entry: dict, typecheck: bool) -> tuple[str, str]:
     ast = ast_path(m, entry)
     if ast is None:
         hint = entry.get("ast_hint") or "(no out-of-tree hint recorded)"
-        return ("UNVERIFIABLE",
-                f"AST not found: neither ast-{m}.json nor {hint} exists. "
-                f"{entry.get('provenance', '')} Re-export it or drop the module from "
-                f"artifact-manifest.json; this check cannot speak for it.")
+        return (
+            "UNVERIFIABLE",
+            f"AST not found: neither ast-{m}.json nor {hint} exists. "
+            f"{entry.get('provenance', '')} Re-export it or drop the module from "
+            f"artifact-manifest.json; this check cannot speak for it.",
+        )
 
     got = sha256(ast)
     want = entry.get("ast_sha256")
     if not want:
-        return ("UNVERIFIABLE",
-                f"artifact-manifest.json records no ast_sha256 for {m}; "
-                f"run scripts/check_render.py --record {m} after reviewing the AST.")
+        return (
+            "UNVERIFIABLE",
+            f"artifact-manifest.json records no ast_sha256 for {m}; "
+            f"run scripts/check_render.py --record {m} after reviewing the AST.",
+        )
     if got != want:
-        return ("MISMATCH",
-                f"the AST has changed since it was recorded.\n"
-                f"      recorded {want}\n      on disk  {got}\n"
-                f"      The AST is the tracked source of truth -- review this diff, then "
-                f"re-record with scripts/check_render.py --record {m}.")
+        return (
+            "MISMATCH",
+            f"the AST has changed since it was recorded.\n"
+            f"      recorded {want}\n      on disk  {got}\n"
+            f"      The AST is the tracked source of truth -- review this diff, then "
+            f"re-record with scripts/check_render.py --record {m}.",
+        )
 
     with tempfile.TemporaryDirectory(prefix="autoform_render_") as d:
         fresh = os.path.join(d, f"{m}.lean")
@@ -141,24 +155,29 @@ def check(m: str, entry: dict, typecheck: bool) -> tuple[str, str]:
             return ("UNVERIFIABLE", err)
         rh = sha256(fresh)
         if entry.get("render_sha256") and rh != entry["render_sha256"]:
-            return ("MISMATCH",
-                    f"the AST is unchanged but its render is not.\n"
-                    f"      recorded render {entry['render_sha256']}\n"
-                    f"      fresh render    {rh}\n"
-                    f"      render_lean.py is supposed to be a deterministic function of "
-                    f"the AST alone; something in the renderer changed the artifact every "
-                    f"downstream number describes.")
+            return (
+                "MISMATCH",
+                f"the AST is unchanged but its render is not.\n"
+                f"      recorded render {entry['render_sha256']}\n"
+                f"      fresh render    {rh}\n"
+                f"      render_lean.py is supposed to be a deterministic function of "
+                f"the AST alone; something in the renderer changed the artifact every "
+                f"downstream number describes.",
+            )
 
         live = os.path.join(GEN, f"{m}.lean")
         notes = []
         if os.path.exists(live):
             if sha256(live) != rh:
-                return ("MISMATCH",
-                        f"Autoform/Generated/{m}.lean on disk is NOT the render of its AST.\n"
-                        f"      " + first_diff(fresh, live, "render(AST)", "on disk") +
-                        f"\n      Anything measured from it describes a program nobody wrote. "
-                        f"Rebuild it: cartographer/render_lean.py "
-                        f"{os.path.relpath(ast, ROOT)} Autoform/Generated/{m}.lean {m}")
+                return (
+                    "MISMATCH",
+                    f"Autoform/Generated/{m}.lean on disk is NOT the render of its AST.\n"
+                    f"      "
+                    + first_diff(fresh, live, "render(AST)", "on disk")
+                    + f"\n      Anything measured from it describes a program nobody wrote. "
+                    f"Rebuild it: cartographer/render_lean.py "
+                    f"{os.path.relpath(ast, ROOT)} Autoform/Generated/{m}.lean {m}",
+                )
             notes.append("working-tree module matches")
         else:
             notes.append("no working-tree module (build product, not tracked)")
@@ -167,13 +186,20 @@ def check(m: str, entry: dict, typecheck: bool) -> tuple[str, str]:
             os.makedirs(GEN, exist_ok=True)
             with open(fresh, "rb") as s, open(live, "wb") as t:
                 t.write(s.read())
-            r = subprocess.run(["lake", "build", f"Autoform.Generated.{m}"],
-                               cwd=ROOT, capture_output=True, text=True, timeout=7200)
+            r = subprocess.run(
+                ["lake", "build", f"Autoform.Generated.{m}"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=7200,
+            )
             if r.returncode != 0:
                 tail = (r.stdout + r.stderr).strip().splitlines()[-15:]
-                return ("MISMATCH",
-                        "the render of the AST does not type-check.\n" +
-                        "\n".join("      " + l for l in tail))
+                return (
+                    "MISMATCH",
+                    "the render of the AST does not type-check.\n"
+                    + "\n".join("      " + l for l in tail),
+                )
             notes.append("render type-checks (lake build)")
 
         return ("OK", f"{rh[:12]} ({', '.join(notes)})")
@@ -196,13 +222,15 @@ def record(ms: list[str], man: dict) -> int:
                 bad = 1
                 continue
             tracked = os.path.exists(os.path.join(ROOT, f"ast-{m}.json"))
-            entry.update({
-                "ast_tracked": tracked,
-                "ast_bytes": os.path.getsize(ast),
-                "ast_sha256": sha256(ast),
-                "render_bytes": os.path.getsize(fresh),
-                "render_sha256": sha256(fresh),
-            })
+            entry.update(
+                {
+                    "ast_tracked": tracked,
+                    "ast_bytes": os.path.getsize(ast),
+                    "ast_sha256": sha256(ast),
+                    "render_bytes": os.path.getsize(fresh),
+                    "render_sha256": sha256(fresh),
+                }
+            )
             if tracked:
                 # A hint is the fallback for an AST that is NOT in the tree. Once the
                 # AST is tracked, a hint left over from the run that first produced it
@@ -214,12 +242,17 @@ def record(ms: list[str], man: dict) -> int:
                 entry.setdefault(
                     "provenance",
                     "AST too large to track; re-export with cartographer/export_ast.sc "
-                    "from the corpus CPG.")
-            print(f"recorded {m}: ast {entry['ast_sha256'][:12]} "
-                  f"render {entry['render_sha256'][:12]} ({entry['render_bytes']} B)")
-    man["policy"] = ("The AST is the tracked source of truth; Autoform/Generated/*.lean is a "
-                     "build product and is not tracked. See docs/integrity.md. Hashes here "
-                     "pin the identity of both halves; scripts/check_render.py verifies them.")
+                    "from the corpus CPG.",
+                )
+            print(
+                f"recorded {m}: ast {entry['ast_sha256'][:12]} "
+                f"render {entry['render_sha256'][:12]} ({entry['render_bytes']} B)"
+            )
+    man["policy"] = (
+        "The AST is the tracked source of truth; Autoform/Generated/*.lean is a "
+        "build product and is not tracked. See docs/integrity.md. Hashes here "
+        "pin the identity of both halves; scripts/check_render.py verifies them."
+    )
     # Same shape as scripts/check_specs_fresh.py --record writes (indent=1, sorted keys,
     # trailing newline), so the two recorders do not take turns re-indenting the file.
     with open(MANIFEST, "w") as f:
@@ -231,20 +264,28 @@ def record(ms: list[str], man: dict) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("modules", nargs="*")
-    ap.add_argument("--typecheck", action="store_true",
-                    help="materialise the render and lake build it")
-    ap.add_argument("--record", action="store_true",
-                    help="re-record AST and render hashes (do this only after review)")
+    ap.add_argument(
+        "--typecheck", action="store_true", help="materialise the render and lake build it"
+    )
+    ap.add_argument(
+        "--record",
+        action="store_true",
+        help="re-record AST and render hashes (do this only after review)",
+    )
     args = ap.parse_args()
 
     man = load_manifest()
-    known = sorted(set(man["modules"]) |
-                   {fn[4:-5] for fn in os.listdir(ROOT)
-                    if fn.startswith("ast-") and fn.endswith(".json")})
+    known = sorted(
+        set(man["modules"])
+        | {fn[4:-5] for fn in os.listdir(ROOT) if fn.startswith("ast-") and fn.endswith(".json")}
+    )
     ms = args.modules or known
     if not ms:
-        print("check_render: no module has an AST and artifact-manifest.json is empty. "
-              "Nothing was checked -- this is a failure, not a pass.", file=sys.stderr)
+        print(
+            "check_render: no module has an AST and artifact-manifest.json is empty. "
+            "Nothing was checked -- this is a failure, not a pass.",
+            file=sys.stderr,
+        )
         return 2
 
     if args.record:
@@ -254,10 +295,15 @@ def main() -> int:
     for m in ms:
         entry = man["modules"].get(m)
         if entry is None:
-            results.append((m, "UNVERIFIABLE",
-                            f"artifact-manifest.json has no entry for {m}, so there is no "
-                            f"recorded hash to check it against. If ast-{m}.json is real "
-                            f"and reviewed, run: scripts/check_render.py --record {m}"))
+            results.append(
+                (
+                    m,
+                    "UNVERIFIABLE",
+                    f"artifact-manifest.json has no entry for {m}, so there is no "
+                    f"recorded hash to check it against. If ast-{m}.json is real "
+                    f"and reviewed, run: scripts/check_render.py --record {m}",
+                )
+            )
             continue
         v, d = check(m, entry, args.typecheck)
         results.append((m, v, d))
@@ -269,8 +315,10 @@ def main() -> int:
     ok = sum(1 for _, v, _ in results if v == "OK")
     mism = sum(1 for _, v, _ in results if v == "MISMATCH")
     unv = sum(1 for _, v, _ in results if v == "UNVERIFIABLE")
-    print(f"\ncheck_render: {ok} verified, {mism} mismatched, {unv} unverifiable "
-          f"(of {len(results)})", file=sys.stderr if mism or unv else sys.stdout)
+    print(
+        f"\ncheck_render: {ok} verified, {mism} mismatched, {unv} unverifiable (of {len(results)})",
+        file=sys.stderr if mism or unv else sys.stdout,
+    )
     if mism:
         return 1
     if ok == 0:

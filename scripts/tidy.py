@@ -16,13 +16,15 @@ licence files, because tests, provenance records or hashes bind their exact byte
 Only .py files lose trailing whitespace; Markdown, shell, YAML and TOML only get a single
 final newline, because trailing whitespace can be content there.
 
-`--format` is limited to FORMAT_PATHS. scripts/ and cartographer/ are excluded on purpose:
-their digests feed the oracle cache key and the provenance records.
+`--format` is limited to FORMAT_PATHS, and never touches a file a provenance record names, because
+scripts/check_provenance.py re-checks those files' digests.
 """
+
 from __future__ import annotations
 
 import argparse
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,16 +36,43 @@ HYGIENE_SUFFIXES = {".py"}
 # Markdown hard line break), so they only get their end-of-file newline normalised.
 EOF_ONLY_SUFFIXES = {".md", ".sh", ".yml", ".yaml", ".toml", ".in", ".cfg", ".ini"}
 EXCLUDED_PARTS = {
-    "Autoform", "artifacts", "provenance", "licenses", "examples", "fixtures",
-    "node_modules", ".git", ".lake", ".autoform-work", "__pycache__", ".venv", "build", "dist",
+    "Autoform",
+    "artifacts",
+    "provenance",
+    "licenses",
+    "examples",
+    "fixtures",
+    "node_modules",
+    ".git",
+    ".lake",
+    ".autoform-work",
+    "__pycache__",
+    ".venv",
+    "build",
+    "dist",
 }
-FORMAT_PATHS = ("src", "tests")
+FORMAT_PATHS = ("src", "tests", "scripts", "cartographer")
 LINE_LENGTH = 100
 
 
 def tracked_files(root: Path) -> list[Path]:
-    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True)
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True
+    )
     return [root / p for p in out.stdout.decode().split("\0") if p]
+
+
+def digest_bound(root: Path) -> set[str]:
+    """Repo paths named in a provenance record. Their digests are recorded and re-checked by
+    scripts/check_provenance.py, so reformatting one would invalidate the record."""
+    bound: set[str] = set()
+    pattern = re.compile(r'"((?:scripts|cartographer|src|Autoform)/[A-Za-z0-9_./-]+)"')
+    for rec in (root / "provenance").glob("**/*.json") if (root / "provenance").is_dir() else ():
+        try:
+            bound.update(pattern.findall(rec.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return bound
 
 
 def in_scope(path: Path, root: Path) -> bool:
@@ -76,16 +105,30 @@ def same_syntax_tree(before: str, after: str) -> bool:
 def ruff_format(text: str, name: str) -> str | None:
     try:
         run = subprocess.run(
-            [sys.executable, "-m", "ruff", "format", "--line-length", str(LINE_LENGTH),
-             "--stdin-filename", name, "-"],
-            input=text, capture_output=True, text=True, timeout=120,
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "format",
+                "--line-length",
+                str(LINE_LENGTH),
+                "--stdin-filename",
+                name,
+                "-",
+            ],
+            input=text,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return run.stdout if run.returncode == 0 else None
 
 
-def tidy_text(path: Path, text: str, fmt: bool, format_roots: tuple[Path, ...]) -> tuple[str, str | None]:
+def tidy_text(
+    path: Path, text: str, fmt: bool, format_roots: tuple[Path, ...]
+) -> tuple[str, str | None]:
     """Return (new text, reason it was left alone or None)."""
     suffix = path.suffix
     if suffix in EOF_ONLY_SUFFIXES:
@@ -121,7 +164,7 @@ def _hygiene_keeping_strings(text: str) -> str:
         stripped = line.rstrip(" \t\r")
         if stripped == line:
             continue
-        trial = lines[:i] + [stripped] + lines[i + 1:]
+        trial = lines[:i] + [stripped] + lines[i + 1 :]
         if same_syntax_tree(text, "\n".join(trial)):
             lines[i] = stripped
     out = "\n".join(lines)
@@ -129,10 +172,13 @@ def _hygiene_keeping_strings(text: str) -> str:
     return candidate if same_syntax_tree(text, candidate) else out
 
 
-def run(root: Path, apply: bool, fmt: bool, only: list[str] | None = None) -> tuple[list[Path], list[str]]:
+def run(
+    root: Path, apply: bool, fmt: bool, only: list[str] | None = None
+) -> tuple[list[Path], list[str]]:
     changed: list[Path] = []
     notes: list[str] = []
     format_roots = tuple(root / p for p in FORMAT_PATHS)
+    bound = digest_bound(root)
     for path in tracked_files(root):
         if not path.is_file() or not in_scope(path, root):
             continue
@@ -141,6 +187,9 @@ def run(root: Path, apply: bool, fmt: bool, only: list[str] | None = None) -> tu
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
+            continue
+        rel = str(path.relative_to(root))
+        if rel in bound:
             continue
         new, why = tidy_text(path, text, fmt, format_roots)
         if why:
@@ -155,8 +204,12 @@ def run(root: Path, apply: bool, fmt: bool, only: list[str] | None = None) -> tu
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--apply", action="store_true", help="write the changes (default: report only)")
-    ap.add_argument("--format", action="store_true", help="also run ruff format on " + ", ".join(FORMAT_PATHS))
-    ap.add_argument("--root", type=Path, default=ROOT, help="repository root (default: this checkout)")
+    ap.add_argument(
+        "--format", action="store_true", help="also run ruff format on " + ", ".join(FORMAT_PATHS)
+    )
+    ap.add_argument(
+        "--root", type=Path, default=ROOT, help="repository root (default: this checkout)"
+    )
     ap.add_argument("paths", nargs="*", help="limit to files under these repo-relative prefixes")
     args = ap.parse_args(argv)
     changed, notes = run(args.root.resolve(), args.apply, args.format, args.paths or None)

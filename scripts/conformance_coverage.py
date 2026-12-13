@@ -12,6 +12,7 @@ Usage:  conformance_coverage.py [FILE] [--max-inconclusive-pct P] [--max-diverge
 Exit:   0 ok; 1 a gate was exceeded; 2 input missing, empty, malformed or REFUSED.
 An empty measurement (0 cases) fails --max-inconclusive-pct: it proves nothing.
 """
+
 from __future__ import annotations
 import argparse, json, sys
 
@@ -53,25 +54,39 @@ def analyze(d):
         reasons[r] = reasons.get(r, 0) + v
     attributed = sum(reasons.values())
     if attributed > inc:
-        raise BadInput("inconclusive_detail sums to %d but inconclusive is %d"
-                       % (attributed, inc))
+        raise BadInput("inconclusive_detail sums to %d but inconclusive is %d" % (attributed, inc))
     if attributed < inc:
         reasons["unattributed"] = reasons.get("unattributed", 0) + inc - attributed
-    by_reason = {r: {"count": n, "share_of_inconclusive": _share(n, inc),
-                     "share_of_cases": _share(n, cases)}
-                 for r, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))}
+    by_reason = {
+        r: {"count": n, "share_of_inconclusive": _share(n, inc), "share_of_cases": _share(n, cases)}
+        for r, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))
+    }
     origins = {}
     bo = d.get("by_origin", {})
     if isinstance(bo, dict):
         for o, b in bo.items():
-            if isinstance(b, dict) and all(isinstance(b.get(x, 0), int) for x in ("agree", "diverge", "incon")):
-                origins[o] = {"agree": b.get("agree", 0), "diverge": b.get("diverge", 0),
-                              "inconclusive": b.get("incon", 0)}
-    return {"agree": agree, "divergences": div, "inconclusive": inc, "cases": cases,
-            "reported_total": d.get("total"),
-            "share": {"agree": _share(agree, cases), "divergences": _share(div, cases),
-                      "inconclusive": _share(inc, cases)},
-            "inconclusive_by_reason": by_reason, "by_origin": origins}
+            if isinstance(b, dict) and all(
+                isinstance(b.get(x, 0), int) for x in ("agree", "diverge", "incon")
+            ):
+                origins[o] = {
+                    "agree": b.get("agree", 0),
+                    "diverge": b.get("diverge", 0),
+                    "inconclusive": b.get("incon", 0),
+                }
+    return {
+        "agree": agree,
+        "divergences": div,
+        "inconclusive": inc,
+        "cases": cases,
+        "reported_total": d.get("total"),
+        "share": {
+            "agree": _share(agree, cases),
+            "divergences": _share(div, cases),
+            "inconclusive": _share(inc, cases),
+        },
+        "inconclusive_by_reason": by_reason,
+        "by_origin": origins,
+    }
 
 
 def _pct(x):
@@ -80,20 +95,33 @@ def _pct(x):
 
 def render(r):
     out = ["cases: %d (agree + divergences + inconclusive)" % r["cases"]]
-    for k, label in (("agree", "agree"), ("divergences", "diverge"), ("inconclusive", "inconclusive")):
+    for k, label in (
+        ("agree", "agree"),
+        ("divergences", "diverge"),
+        ("inconclusive", "inconclusive"),
+    ):
         out.append("  %-13s %6d  %7s" % (label, r[k], _pct(r["share"][k])))
     if r["inconclusive_by_reason"]:
         out.append("inconclusive by reason:")
         for k, v in r["inconclusive_by_reason"].items():
-            out.append("  %-30s %6d  %7s of inconclusive  %7s of cases"
-                       % (k, v["count"], _pct(v["share_of_inconclusive"]), _pct(v["share_of_cases"])))
+            out.append(
+                "  %-30s %6d  %7s of inconclusive  %7s of cases"
+                % (k, v["count"], _pct(v["share_of_inconclusive"]), _pct(v["share_of_cases"]))
+            )
     if r["by_origin"]:
         out.append("by origin:")
         for o, b in sorted(r["by_origin"].items()):
             n = b["agree"] + b["diverge"] + b["inconclusive"]
-            out.append("  %-13s agree %d, diverge %d, inconclusive %d (%s inconclusive)"
-                       % (o, b["agree"], b["diverge"], b["inconclusive"],
-                          _pct(_share(b["inconclusive"], n))))
+            out.append(
+                "  %-13s agree %d, diverge %d, inconclusive %d (%s inconclusive)"
+                % (
+                    o,
+                    b["agree"],
+                    b["diverge"],
+                    b["inconclusive"],
+                    _pct(_share(b["inconclusive"], n)),
+                )
+            )
     return "\n".join(out)
 
 
@@ -125,11 +153,14 @@ def main(argv=None):
         if r["cases"] == 0:
             failures.append("no cases were measured; cannot satisfy --max-inconclusive-pct")
         elif 100 * r["inconclusive"] / r["cases"] > a.max_inconclusive_pct:
-            failures.append("inconclusive %s exceeds --max-inconclusive-pct %g"
-                            % (_pct(r["share"]["inconclusive"]), a.max_inconclusive_pct))
+            failures.append(
+                "inconclusive %s exceeds --max-inconclusive-pct %g"
+                % (_pct(r["share"]["inconclusive"]), a.max_inconclusive_pct)
+            )
     if a.max_divergences is not None and r["divergences"] > a.max_divergences:
-        failures.append("divergences %d exceeds --max-divergences %d"
-                        % (r["divergences"], a.max_divergences))
+        failures.append(
+            "divergences %d exceeds --max-divergences %d" % (r["divergences"], a.max_divergences)
+        )
     r["gates"] = {"passed": not failures, "failures": failures}
     print(json.dumps(r, indent=1) if a.json else render(r))
     for f in failures:

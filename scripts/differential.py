@@ -33,9 +33,11 @@ run is reported from `.autoform-work/oracle/<Module>/` and SAID to be, with the 
 verdict was computed; the summary counts it apart from the comparisons made now.
 `--no-cache` ignores the stored verdicts and re-compares everything.
 """
+
 import os, sys
 import json, subprocess, random, importlib.util, re, glob, io
 import contextlib, inspect, functools, collections
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wasm_backend
 import generated_module
@@ -45,29 +47,34 @@ import oracle_cache
 import deep_json
 import sandbox
 import struct
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                               "cartographer"))
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cartographer")
+)
 from generator_lowering import analysis_functions
 
-random.seed(20260819)   # deterministic: workflows/proofs must be reproducible
+random.seed(20260819)  # deterministic: workflows/proofs must be reproducible
 
 
 def _corpus_commit(src_root):
     """Identify the actual corpus tree; a surrounding checkout is not its revision."""
     from pathlib import Path
+
     try:
         # The corpus may itself import a module named provenance. Load our helper
         # by its exact file without replacing that module in the native program.
         spec = importlib.util.spec_from_file_location(
-            '_autoform_source_provenance', Path(__file__).with_name('provenance.py'))
+            "_autoform_source_provenance", Path(__file__).with_name("provenance.py")
+        )
         if spec is None or spec.loader is None:
-            raise ImportError('source provenance helper is unavailable')
+            raise ImportError("source provenance helper is unavailable")
         provenance = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(provenance)
         revision = provenance.source_revision(Path(src_root))
         return revision[4:] if revision.startswith("git:") else revision
-    except Exception as e:                                          # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         return "unavailable: %s" % type(e).__name__
+
 
 # Every scratch artefact lives under one private directory. A fixed `/tmp` path is a
 # phantom-result generator: several agents run this harness at once, and a shared
@@ -75,13 +82,15 @@ def _corpus_commit(src_root):
 # run's program. Nothing here may be a constant path.
 import atexit as _atexit
 import tempfile as _tempfile
+
 WORK = _tempfile.mkdtemp(prefix="autoform_diff_%d_" % os.getpid())
 _atexit.register(lambda: __import__("shutil").rmtree(WORK, ignore_errors=True))
 # The sandboxed re-execution (see `sandbox_reexec`) hands this process a private box that
 # holds its TMPDIR; the box is ours to remove.
 if os.environ.get("AUTOFORM_SANDBOX_BOX"):
-    _atexit.register(lambda: __import__("shutil").rmtree(os.environ["AUTOFORM_SANDBOX_BOX"],
-                                                         ignore_errors=True))
+    _atexit.register(
+        lambda: __import__("shutil").rmtree(os.environ["AUTOFORM_SANDBOX_BOX"], ignore_errors=True)
+    )
 
 # Test-suite-derived cases must be reproducible too. Set-iteration and dict-key hashing
 # feed which calls the suite makes and in which order, so an unseeded interpreter gives
@@ -109,7 +118,10 @@ def oracle_interpreter_target(environ=None, executable=None):
     # Not `realpath`: a virtualenv's `bin/python` is a symlink to the base interpreter,
     # and resolving it would declare the base interpreter (without the project's
     # packages) to be the one asked for.
-    if os.path.abspath(executable) == wanted or environ.get("AUTOFORM_ORACLE_PYTHON_EXEC") == wanted:
+    if (
+        os.path.abspath(executable) == wanted
+        or environ.get("AUTOFORM_ORACLE_PYTHON_EXEC") == wanted
+    ):
         return None
     return wanted
 
@@ -118,31 +130,49 @@ if __name__ == "__main__":
     _target = oracle_interpreter_target()
     if _target is not None:
         if not (os.path.isfile(_target) and os.access(_target, os.X_OK)):
-            print("REFUSING to run: %s=%s is not an executable interpreter"
-                  % (ORACLE_PYTHON_ENV, _target))
-            json.dump({"status": "REFUSED: oracle interpreter unavailable",
-                       "oracle_interpreter": {"requested": _target, "setting": ORACLE_PYTHON_ENV},
-                       "argv": sys.argv[1:], "agree": 0, "total": 0, "divergences": 0,
-                       "inconclusive": 0, "rate": "n/a"},
-                      open("conformance.json", "w"), indent=1)
+            print(
+                "REFUSING to run: %s=%s is not an executable interpreter"
+                % (ORACLE_PYTHON_ENV, _target)
+            )
+            json.dump(
+                {
+                    "status": "REFUSED: oracle interpreter unavailable",
+                    "oracle_interpreter": {"requested": _target, "setting": ORACLE_PYTHON_ENV},
+                    "argv": sys.argv[1:],
+                    "agree": 0,
+                    "total": 0,
+                    "divergences": 0,
+                    "inconclusive": 0,
+                    "rate": "n/a",
+                },
+                open("conformance.json", "w"),
+                indent=1,
+            )
             sys.exit(2)
-        os.execve(_target, [_target, os.path.abspath(__file__)] + sys.argv[1:],
-                  dict(os.environ, PYTHONHASHSEED="0", AUTOFORM_ORACLE_PYTHON_EXEC=_target))
+        os.execve(
+            _target,
+            [_target, os.path.abspath(__file__)] + sys.argv[1:],
+            dict(os.environ, PYTHONHASHSEED="0", AUTOFORM_ORACLE_PYTHON_EXEC=_target),
+        )
 
 if os.environ.get("PYTHONHASHSEED") != "0" and not os.environ.get("AUTOFORM_NO_REEXEC"):
-    os.execve(sys.executable, [sys.executable] + sys.argv,
-              dict(os.environ, PYTHONHASHSEED="0"))
+    os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, PYTHONHASHSEED="0"))
 
 
 def oracle_interpreter_record():
     """What ran the native side of this oracle, for conformance.json."""
     requested = os.environ.get(ORACLE_PYTHON_ENV)
-    return {"path": sys.executable, "version": sys.version.split()[0],
-            "implementation": sys.implementation.name,
-            "prefix": sys.prefix,
-            "setting": (ORACLE_PYTHON_ENV if requested else
-                        "default: the interpreter that ran differential.py"),
-            "requested": os.path.abspath(os.path.expanduser(requested)) if requested else None}
+    return {
+        "path": sys.executable,
+        "version": sys.version.split()[0],
+        "implementation": sys.implementation.name,
+        "prefix": sys.prefix,
+        "setting": (
+            ORACLE_PYTHON_ENV if requested else "default: the interpreter that ran differential.py"
+        ),
+        "requested": os.path.abspath(os.path.expanduser(requested)) if requested else None,
+    }
+
 
 FUEL = 5000
 # Keep the generated Lean file compile-bounded. `AUTOFORM_CASE_CAP` overrides it for a run
@@ -164,11 +194,15 @@ def positive_int_from_env(name, raw, default):
     try:
         value = int(raw.strip())
     except ValueError:
-        raise SystemExit("REFUSING to run: %s=%r is not an integer (unset it for the "
-                         "default %d)" % (name, raw, default))
+        raise SystemExit(
+            "REFUSING to run: %s=%r is not an integer (unset it for the "
+            "default %d)" % (name, raw, default)
+        )
     if value < 1:
-        raise SystemExit("REFUSING to run: %s=%r must be a positive integer (unset it for "
-                         "the default %d)" % (name, raw, default))
+        raise SystemExit(
+            "REFUSING to run: %s=%r must be a positive integer (unset it for "
+            "the default %d)" % (name, raw, default)
+        )
     return value
 
 
@@ -177,20 +211,22 @@ MAX_TOTAL_CASES = positive_int_from_env("AUTOFORM_CASE_CAP", CASE_CAP_SETTING, 6
 # Wall-clock bound on one `lean` chunk evaluation (seconds). A chunk that runs past it is
 # reported INCONCLUSIVE with that reason, never bisected (bisecting a 20-case chunk that
 # hangs would cost up to 20 further timeouts and answer nothing).
-LEAN_CHUNK_TIMEOUT = positive_int_from_env("AUTOFORM_LEAN_CHUNK_TIMEOUT",
-                                           os.environ.get("AUTOFORM_LEAN_CHUNK_TIMEOUT"), 1800)
-MAX_DEPTH = 8              # value-encoding depth limit
-MAX_ELEMS = 512            # value-encoding breadth limit (a resource
-                           # bound, not a fidelity one: containers are
-                           # encoded whole or refused, never truncated)
-LITERAL_INPUTS = False     # `--literal-inputs`
-EXTRA_LITERALS = {}        # `--literals FILE`: function name -> extra strings
+LEAN_CHUNK_TIMEOUT = positive_int_from_env(
+    "AUTOFORM_LEAN_CHUNK_TIMEOUT", os.environ.get("AUTOFORM_LEAN_CHUNK_TIMEOUT"), 1800
+)
+MAX_DEPTH = 8  # value-encoding depth limit
+MAX_ELEMS = 512  # value-encoding breadth limit (a resource
+# bound, not a fidelity one: containers are
+# encoded whole or refused, never truncated)
+LITERAL_INPUTS = False  # `--literal-inputs`
+EXTRA_LITERALS = {}  # `--literals FILE`: function name -> extra strings
 # id(case record) -> (lines, arcs) its own frame executed (`--changed-lines`, Python).
 CASE_COVERAGE = {}
-COVERAGE_KEYS = set()      # the functions whose cases are traced for it
+COVERAGE_KEYS = set()  # the functions whose cases are traced for it
 
 
 # ------------------------------------------------------------ change coverage
+
 
 class ArcRecorder:
     """The lines and line-to-line arcs the frames of one code object execute while the
@@ -217,6 +253,7 @@ class ArcRecorder:
         def local(frame, event, arg):
             arc_event(prev, frame, event, self.lines, self.arcs)
             return local
+
         return local
 
 
@@ -239,6 +276,7 @@ def arc_event(prev, frame, event, lines, arcs):
 def _function_node(tree, qual):
     """The `def` named by a dotted qualified name (`C.f`, `outer.inner`) in a module AST."""
     import ast as pyast
+
     found = None
 
     def visit(node, scope):
@@ -251,6 +289,7 @@ def _function_node(tree, qual):
                 visit(child, scope + [child.name])
             else:
                 visit(child, scope)
+
     visit(tree, [])
     return found
 
@@ -262,6 +301,7 @@ def change_obligations(source, qual, changed):
     branches)`, `branches` as `(test lines, first body line)`, or None when the function
     is not found. A boolean operator inside a test is covered at the outcome level only."""
     import ast as pyast
+
     try:
         tree = pyast.parse(source)
     except (SyntaxError, ValueError):
@@ -274,7 +314,7 @@ def change_obligations(source, qual, changed):
     while stack:
         stmt = stack.pop()
         if isinstance(stmt, (pyast.FunctionDef, pyast.AsyncFunctionDef, pyast.ClassDef)):
-            continue      # its own code object: not this frame's lines
+            continue  # its own code object: not this frame's lines
         if isinstance(stmt, pyast.stmt) and stmt.lineno in changed:
             lines.add(stmt.lineno)
         if isinstance(stmt, (pyast.If, pyast.While)):
@@ -319,19 +359,33 @@ def change_coverage(f, src_root, changed, observed):
         taken = any(a in test and b == body for a, b in arcs)
         not_taken = any(a in test and b not in test and b != body for a, b in arcs)
         outcomes.append({"line": test[0], "taken": taken, "not_taken": not_taken})
-    gaps = [o for o in outcomes if o.get("measurable", True) and not (o["taken"] and o["not_taken"])]
+    gaps = [
+        o for o in outcomes if o.get("measurable", True) and not (o["taken"] and o["not_taken"])
+    ]
     if not lines and not outcomes:
         return dict(record, covered=None, note="no statement of its body is on a changed line")
     notes = ["changed line %d never executed" % l for l in missed]
-    notes += ["the condition at line %d never evaluated %s" % (
-        o["line"], "true" if not o["taken"] else "false") if o["taken"] != o["not_taken"]
-        else "the condition at line %d never completed" % o["line"] for o in gaps]
-    return dict(record, statement_lines=lines, unexecuted_lines=missed, branches=outcomes,
-                covered=not missed and not gaps,
-                note="; ".join(notes) if notes else "every changed statement and branch outcome was executed")
+    notes += [
+        "the condition at line %d never evaluated %s"
+        % (o["line"], "true" if not o["taken"] else "false")
+        if o["taken"] != o["not_taken"]
+        else "the condition at line %d never completed" % o["line"]
+        for o in gaps
+    ]
+    return dict(
+        record,
+        statement_lines=lines,
+        unexecuted_lines=missed,
+        branches=outcomes,
+        covered=not missed and not gaps,
+        note="; ".join(notes)
+        if notes
+        else "every changed statement and branch outcome was executed",
+    )
 
 
 # --------------------------------------------------------------------------- AST
+
 
 def has_hole(n, *, except_labels=()):
     """Tolerant of unknown node kinds: we only look for the hole markers.
@@ -368,8 +422,11 @@ def python_sampling_candidates(funcs):
     the fallback is still INCONCLUSIVE and cannot produce a conformance theorem.
     Other untranslated constructs retain the existing sampling restriction.
     """
-    return [f for f in funcs if not has_hole(f['body'], except_labels={
-        'control:TRY-exception-representation'})]
+    return [
+        f
+        for f in funcs
+        if not has_hole(f["body"], except_labels={"control:TRY-exception-representation"})
+    ]
 
 
 def focus_population(funcs, focus, same_named=False):
@@ -388,22 +445,29 @@ def focus_population(funcs, focus, same_named=False):
     Without `--focus` the population is unchanged."""
     if focus is None:
         return funcs
-    keys = {(f.get("file"), f.get("sourceName", f["name"])) for f in funcs
-            if same_named and f["name"] in focus}
-    return [f for f in funcs if f["name"] in focus
-            or (f.get("file"), f.get("sourceName", f["name"])) in keys]
+    keys = {
+        (f.get("file"), f.get("sourceName", f["name"]))
+        for f in funcs
+        if same_named and f["name"] in focus
+    }
+    return [
+        f
+        for f in funcs
+        if f["name"] in focus or (f.get("file"), f.get("sourceName", f["name"])) in keys
+    ]
 
 
 def compared_hole_coverage(holefree, compared):
     """Keep the hole-free denominator restricted to its own population."""
-    names = {f['name'] for f in holefree}
-    return dict(compared_hole_free=len(compared & names),
-                compared_with_holes=len(compared - names),
-                compared_fraction_of_hole_free=(len(compared & names) / len(names)
-                                                if names else 0.0))
+    names = {f["name"] for f in holefree}
+    return dict(
+        compared_hole_free=len(compared & names),
+        compared_with_holes=len(compared - names),
+        compared_fraction_of_hole_free=(len(compared & names) / len(names) if names else 0.0),
+    )
 
 
-PY_NAME = re.compile(r'(?P<file>.+?):<module>\.(?P<qual>.+)')
+PY_NAME = re.compile(r"(?P<file>.+?):<module>\.(?P<qual>.+)")
 
 
 def undecorated_bodies(funcs):
@@ -422,9 +486,11 @@ def undecorated_bodies(funcs):
 def classify(f):
     """(relfile, qualname, is_method) for a Python AST entry, or None."""
     m = PY_NAME.fullmatch(f["name"])
-    if not m: return None
+    if not m:
+        return None
     qual = m.group("qual")
-    if "<" in qual: return None          # <lambda>N, <redefined>N: no stable call site
+    if "<" in qual:
+        return None  # <lambda>N, <redefined>N: no stable call site
     return m.group("file"), qual, ("." in qual)
 
 
@@ -433,6 +499,7 @@ def classify(f):
 # Python value -> Lean `Val`, allocating plain objects into a `Heap` (a list of `Obj`).
 # Returns None when the value has no faithful Core representation; the caller then
 # skips the case rather than comparing something it made up.
+
 
 class Unencodable(Exception):
     pass
@@ -455,18 +522,18 @@ class Encoder:
     """
 
     def __init__(self, class_identities=None):
-        self.heap = []          # list of (cls, [(field, Val)])
-        self.byid = {}          # id(obj) -> ref index
-        self.objs = {}          # ref index -> the live object (keeps ids alive)
-        self.pin = set()        # ids present before the result was encoded
+        self.heap = []  # list of (cls, [(field, Val)])
+        self.byid = {}  # id(obj) -> ref index
+        self.objs = {}  # ref index -> the live object (keeps ids alive)
+        self.pin = set()  # ids present before the result was encoded
         self.class_identities = class_identities
 
     def class_identity(self, cls):
         if self.class_identities is None:
             return cls.__name__
-        name = type.__getattribute__(cls, '__qualname__')
-        if '<locals>' in name:
-            raise Unencodable('local-class-captures')
+        name = type.__getattribute__(cls, "__qualname__")
+        if "<locals>" in name:
+            raise Unencodable("local-class-captures")
         try:
             source = inspect.getsourcefile(cls)
         except (TypeError, OSError):
@@ -480,60 +547,80 @@ class Encoder:
             # stdlib class, a version whose ABC differs -- is refused by name.
             reason = external_bases.verify(cls)
             if reason is not None:
-                raise Unencodable('class-identity-unresolved:' + name + ':' + reason)
+                raise Unencodable("class-identity-unresolved:" + name + ":" + reason)
             identity = external_bases.PREFIX + external_bases.external_name(cls)
         return identity
 
     def enc(self, v, depth=0, in_key=False):
-        if depth > MAX_DEPTH: raise Unencodable("depth")
-        if v is None: return ("unit",)
-        if (self.class_identities is not None and isinstance(v, (int, float, str))
-                and type(v) not in (bool, int, float, str)):
-            raise Unencodable('primitive-subclass-state')
-        if isinstance(v, bool): return ("bool", v)
-        if isinstance(v, int): return ("int", v)
-        if isinstance(v, float): return ("float", struct.unpack(">Q", struct.pack(">d", v))[0])
-        if isinstance(v, str): return ("str", v)
+        if depth > MAX_DEPTH:
+            raise Unencodable("depth")
+        if v is None:
+            return ("unit",)
+        if (
+            self.class_identities is not None
+            and isinstance(v, (int, float, str))
+            and type(v) not in (bool, int, float, str)
+        ):
+            raise Unencodable("primitive-subclass-state")
+        if isinstance(v, bool):
+            return ("bool", v)
+        if isinstance(v, int):
+            return ("int", v)
+        if isinstance(v, float):
+            return ("float", struct.unpack(">Q", struct.pack(">d", v))[0])
+        if isinstance(v, str):
+            return ("str", v)
         if isinstance(v, (list, tuple)):
             if self.class_identities is not None and type(v) not in (list, tuple):
-                raise Unencodable('container-subclass-state')
+                raise Unencodable("container-subclass-state")
             # Subclasses (`_HashedTuple`, `OrderedDict`) encode structurally: that is
             # faithful for every operation Core can perform on data it was *handed*
             # (index, len, membership, iteration order). Where Core instead *allocates*
             # such a value itself it produces a `Val.ref`, and that shape disagreement
             # is ruled INCONCLUSIVE at comparison time rather than refused here — see
             # `compare_outcome`.
-            if len(v) > MAX_ELEMS: raise Unencodable("wide")
+            if len(v) > MAX_ELEMS:
+                raise Unencodable("wide")
             k = "tuple" if isinstance(v, tuple) else "list"
             return (k, [self.enc(x, depth + 1, in_key) for x in v])
         if isinstance(v, dict):
             if self.class_identities is not None and type(v) is not dict:
-                raise Unencodable('container-subclass-state')
-            if len(v) > MAX_ELEMS: raise Unencodable("wide")
+                raise Unencodable("container-subclass-state")
+            if len(v) > MAX_ELEMS:
+                raise Unencodable("wide")
             # Keys are the subtle case: CPython looks them up by `__hash__`/`__eq__`,
             # which user classes override (cachetools' own tests define a
             # `RecursiveEquals` whose *distinct* instances compare equal), while Core
             # compares `Val`s structurally with `.ref` identity. Any object inside a
             # key therefore makes the lookup unfaithful in either direction, so the
             # case is refused rather than compared.
-            return ("dict", [(self.enc(k, depth + 1, True),
-                              self.enc(x, depth + 1, in_key)) for k, x in v.items()])
-        if isinstance(v, type) or inspect.isroutine(v) or isinstance(v, (
-                staticmethod, classmethod, property, functools.partial)):
+            return (
+                "dict",
+                [
+                    (self.enc(k, depth + 1, True), self.enc(x, depth + 1, in_key))
+                    for k, x in v.items()
+                ],
+            )
+        if (
+            isinstance(v, type)
+            or inspect.isroutine(v)
+            or isinstance(v, (staticmethod, classmethod, property, functools.partial))
+        ):
             if self.class_identities is not None:
                 if isinstance(v, type):
-                    return ('fn', self.class_identity(v) + '<meta>')
-                if getattr(v, '__self__', None) is not None:
-                    raise Unencodable('bound-callable-state')
-                if getattr(v, '__closure__', None):
-                    raise Unencodable('callable-captures')
+                    return ("fn", self.class_identity(v) + "<meta>")
+                if getattr(v, "__self__", None) is not None:
+                    raise Unencodable("bound-callable-state")
+                if getattr(v, "__closure__", None):
+                    raise Unencodable("callable-captures")
             # `METHOD_REF`/`TYPE_REF` values: Core models them by name only.
             n = getattr(v, "__qualname__", None) or getattr(v, "__name__", None)
-            if n and n.endswith('<meta>'):
+            if n and n.endswith("<meta>"):
                 # Only the class-identity branch above may create this marker.
                 # A user-reassigned function __qualname__ is not a class value.
-                raise Unencodable('callable-class-identity-collision')
-            if n: return ("fn", n)
+                raise Unencodable("callable-class-identity-collision")
+            if n:
+                return ("fn", n)
             raise Unencodable("callable")
         # a callable *instance* is still an object with fields — encode it as one
         if isinstance(v, (complex, bytes, frozenset, set)):
@@ -545,7 +632,8 @@ class Encoder:
     def alloc(self, obj, depth):
         """Snapshot a plain Python object into the heap. Cycles resolve to the same
         ref, which is exactly the identity semantics `Val.ref` has."""
-        if id(obj) in self.byid: return self.byid[id(obj)]
+        if id(obj) in self.byid:
+            return self.byid[id(obj)]
         if isinstance(obj, type) or inspect.isroutine(obj):
             raise Unencodable("callable")
         identity, fields = self.object_fields(obj)
@@ -553,8 +641,7 @@ class Encoder:
         self.heap.append(None)
         self.byid[id(obj)] = idx
         self.objs[idx] = obj
-        self.heap[idx] = (identity, [(str(k), self.enc(v, depth + 1))
-                                     for k, v in fields.items()])
+        self.heap[idx] = (identity, [(str(k), self.enc(v, depth + 1)) for k, v in fields.items()])
         return idx
 
     def object_fields(self, obj):
@@ -565,20 +652,23 @@ class Encoder:
             # Read builtin storage descriptors directly, without invoking user
             # attribute hooks or a derived member that shadows an inherited slot.
             import types
-            namespaces = [(cls, type.__getattribute__(cls, '__dict__'))
-                          for cls in type.__getattribute__(type(obj), '__mro__')]
+
+            namespaces = [
+                (cls, type.__getattribute__(cls, "__dict__"))
+                for cls in type.__getattribute__(type(obj), "__mro__")
+            ]
             for cls, namespace in namespaces:
                 if cls is not object:
                     self.class_identity(cls)  # external base storage is not guessed
-                slotted = slotted or '__slots__' in namespace
+                slotted = slotted or "__slots__" in namespace
             for cls, namespace in namespaces:
-                descriptor = namespace.get('__dict__')
+                descriptor = namespace.get("__dict__")
                 if isinstance(descriptor, types.GetSetDescriptorType):
                     state = descriptor.__get__(obj, type(obj))
-                    if (not isinstance(state, dict)
-                            or any(not isinstance(key, str) or key.startswith('<slot>')
-                                   for key in state)):
-                        raise Unencodable('non-ordinary-instance-dictionary')
+                    if not isinstance(state, dict) or any(
+                        not isinstance(key, str) or key.startswith("<slot>") for key in state
+                    ):
+                        raise Unencodable("non-ordinary-instance-dictionary")
                     fields.update(state)
                     has_dict = True
                     break
@@ -591,7 +681,7 @@ class Encoder:
                         value = descriptor.__get__(obj, type(obj))
                     except AttributeError:
                         continue  # an uninitialized slot has no storage entry
-                    fields['<slot>' + owner + '.' + name] = value
+                    fields["<slot>" + owner + "." + name] = value
         elif hasattr(obj, "__dict__"):
             has_dict = True
             # `vars` can hand back something that is not a dict -- click's objects with a
@@ -604,12 +694,13 @@ class Encoder:
         if self.class_identities is None:
             for cls in type(obj).__mro__:
                 for s in getattr(cls, "__slots__", ()) or ():
-                    if hasattr(obj, s): fields[s] = getattr(obj, s)
-            slotted = any(getattr(c, "__slots__", None) is not None
-                          for c in type(obj).__mro__)
+                    if hasattr(obj, s):
+                        fields[s] = getattr(obj, s)
+            slotted = any(getattr(c, "__slots__", None) is not None for c in type(obj).__mro__)
         if not fields and not has_dict and not slotted:
-            raise Unencodable("opaque")     # C-level object with no inspectable state
-        if len(fields) > MAX_ELEMS: raise Unencodable("wide-object")
+            raise Unencodable("opaque")  # C-level object with no inspectable state
+        if len(fields) > MAX_ELEMS:
+            raise Unencodable("wide-object")
         return identity, fields
 
     def freeze(self):
@@ -631,22 +722,29 @@ class Encoder:
 
 def lean_val(v):
     t = v[0]
-    if t == "unit": return "Val.unit"
-    if t == "bool": return "Val.bool " + ("true" if v[1] else "false")
-    if t == "int":  return "Val.int (%d)" % v[1]
-    if t == "float": return "Val.float (Fl.ofBits %d)" % v[1]
-    if t == "str":  return "Val.str " + json.dumps(v[1])
-    if t == "ref":  return "Val.ref (base + %d)" % v[1]
-    if t == "fn":   return "Val.fn " + json.dumps(v[1])
+    if t == "unit":
+        return "Val.unit"
+    if t == "bool":
+        return "Val.bool " + ("true" if v[1] else "false")
+    if t == "int":
+        return "Val.int (%d)" % v[1]
+    if t == "float":
+        return "Val.float (Fl.ofBits %d)" % v[1]
+    if t == "str":
+        return "Val.str " + json.dumps(v[1])
+    if t == "ref":
+        return "Val.ref (base + %d)" % v[1]
+    if t == "fn":
+        return "Val.fn " + json.dumps(v[1])
     if t in ("list", "tuple"):
         return "Val.%s [%s]" % (t, ", ".join(lean_val(x) for x in v[1]))
     if t == "dict":
-        return "Val.dict [%s]" % ", ".join("(%s, %s)" % (lean_val(a), lean_val(b))
-                                           for a, b in v[1])
+        return "Val.dict [%s]" % ", ".join("(%s, %s)" % (lean_val(a), lean_val(b)) for a, b in v[1])
     raise Unencodable(t)
 
 
 from native_heap import graph_encoder
+
 GraphEncoder = graph_encoder(Encoder, Unencodable, MAX_DEPTH, MAX_ELEMS)
 
 
@@ -660,43 +758,54 @@ def lean_heap(heap, value=lean_val, string=json.dumps):
     for cell in heap:
         cls, fields, payload = heap_cell(cell)
         text = "{ cls := %s, fields := [%s]" % (
-            string(cls), ", ".join("(%s, %s)" % (string(k), value(v)) for k, v in fields))
+            string(cls),
+            ", ".join("(%s, %s)" % (string(k), value(v)) for k, v in fields),
+        )
         if payload is not None:
             tag, items = payload
-            vals = (", ".join("(%s, %s)" % (value(k), value(v)) for k, v in items)
-                    if tag == 'dict' else ", ".join(value(v) for v in items))
+            vals = (
+                ", ".join("(%s, %s)" % (value(k), value(v)) for k, v in items)
+                if tag == "dict"
+                else ", ".join(value(v) for v in items)
+            )
             text += ", payload := .%s [%s]" % (tag, vals)
         cells.append(text + " }")
     return "[" + ", ".join(cells) + "]"
 
 
 def graph_lit(case, value=lean_val, string=json.dumps):
-    post = case.get('post_heap')
+    post = case.get("post_heap")
     if post is None:
-        return 'none'
+        return "none"
     # Each atom/edge costs at most two checker steps. JSON size deliberately
     # overestimates that count, keeping exhaustion an explicit comparison gap.
-    budget = 16 + 2 * len(json.dumps([post, case['outcome']]))
-    roots = ', '.join('(base + %d)' % i for i in range(len(case['heap'])))
-    return '(some { heap := h0 ++ %s, roots := [%s], budget := %d })' % (
-        lean_heap(post, value, string), roots, budget)
+    budget = 16 + 2 * len(json.dumps([post, case["outcome"]]))
+    roots = ", ".join("(base + %d)" % i for i in range(len(case["heap"])))
+    return "(some { heap := h0 ++ %s, roots := [%s], budget := %d })" % (
+        lean_heap(post, value, string),
+        roots,
+        budget,
+    )
 
 
 def outcome_lit(outcome, value=lean_val, string=json.dumps):
     kind, result = outcome
-    return ('EResult.val (%s)' % value(result) if kind == 'val' else
-            'EResult.exn (Val.str %s)' % string(result))
+    return (
+        "EResult.val (%s)" % value(result)
+        if kind == "val"
+        else "EResult.exn (Val.str %s)" % string(result)
+    )
 
 
 def finish_record(enc, record):
     """Complete a record atomically; failure must never fall back to result-only."""
-    record['heap'] = enc.input_heap
+    record["heap"] = enc.input_heap
     # A final-graph observation needs exact identities on both sides. A legacy AST
     # (no `classDeclarations`) has short class names and short function qualnames on
     # the native side against Core's qualified function names, so its comparison is
     # result-only, exactly as before graph observations existed.
     if isinstance(enc, GraphEncoder) and enc.class_identities is not None:
-        record['post_heap'] = enc.post_state()
+        record["post_heap"] = enc.post_state()
     return record
 
 
@@ -712,47 +821,66 @@ def tokenize(s):
     out, i = [], 0
     while i < len(s):
         m = TOKEN.match(s, i)
-        if not m: break
-        out.append(m.group(1)); i = m.end()
+        if not m:
+            break
+        out.append(m.group(1))
+        i = m.end()
     return out
 
 
 class P:
-    def __init__(self, toks): self.t, self.i = toks, 0
-    def peek(self): return self.t[self.i] if self.i < len(self.t) else None
+    def __init__(self, toks):
+        self.t, self.i = toks, 0
+
+    def peek(self):
+        return self.t[self.i] if self.i < len(self.t) else None
+
     def next(self):
-        v = self.peek(); self.i += 1; return v
+        v = self.peek()
+        self.i += 1
+        return v
+
     def expect(self, c):
-        if self.next() != c: raise ValueError("expected " + c)
+        if self.next() != c:
+            raise ValueError("expected " + c)
 
     def atom(self):
         tok = self.peek()
-        if tok is None: raise ValueError("eof")
+        if tok is None:
+            raise ValueError("eof")
         if tok == "(":
             self.next()
             items = [self.atom()]
             while self.peek() == ",":
-                self.next(); items.append(self.atom())
+                self.next()
+                items.append(self.atom())
             self.expect(")")
             return items[0] if len(items) == 1 else ("pair", items)
         if tok == "[":
-            self.next(); items = []
+            self.next()
+            items = []
             if self.peek() != "]":
                 items.append(self.atom())
                 while self.peek() == ",":
-                    self.next(); items.append(self.atom())
+                    self.next()
+                    items.append(self.atom())
             self.expect("]")
             return ("seq", items)
-        if re.fullmatch(r'-?\d+', tok):
-            self.next(); return ("int", int(tok))
+        if re.fullmatch(r"-?\d+", tok):
+            self.next()
+            return ("int", int(tok))
         if tok.startswith('"'):
-            self.next(); return ("str", json.loads(tok))
+            self.next()
+            return ("str", json.loads(tok))
         self.next()
         name = tok.split(".")[-1]
         qual = ".".join(tok.split(".")[-2:])
-        if qual in ("Val.unit",):            return ("unit",)
-        if qual in ("EResult.outOfFuel",):   return ("outOfFuel",)
-        if name in ("true", "false"):        return ("bool", name == "true")
+        if qual in ("Val.unit",):
+            return ("unit",)
+        if qual in ("EResult.outOfFuel",):
+            return ("outOfFuel",)
+        if name in ("true", "false"):
+            return ("bool", name == "true")
         # `Val.bobj cls payload` takes TWO arguments -- the only Val constructor that
         # does. Parsed as a one-argument constructor it consumed the class name and left
         # the payload dangling, so every `_HashedTuple` result came back "unparsable" and
@@ -774,27 +902,44 @@ class P:
             return ("fn", nm[1] if nm[0] == "str" else "?")
         if qual == "Val.float":
             self.expect("{")
-            self.expect("fmt"); self.expect(":="); self.expect("{")
+            self.expect("fmt")
+            self.expect(":=")
+            self.expect("{")
             fmt = {}
             while self.peek() != "}":
-                key = self.next(); self.expect(":=")
+                key = self.next()
+                self.expect(":=")
                 fmt[key] = self.atom()[1]
-                if self.peek() == ",": self.next()
-            self.expect("}"); self.expect(","); self.expect("bits"); self.expect(":=")
-            bits = self.atom()[1]; self.expect("}")
+                if self.peek() == ",":
+                    self.next()
+            self.expect("}")
+            self.expect(",")
+            self.expect("bits")
+            self.expect(":=")
+            bits = self.atom()[1]
+            self.expect("}")
             if fmt == {"prec": 24, "emax": 127, "expBits": 8}:
-                bits = struct.unpack(">Q", struct.pack(">d", struct.unpack(">f", struct.pack(">I", bits))[0]))[0]
+                bits = struct.unpack(
+                    ">Q", struct.pack(">d", struct.unpack(">f", struct.pack(">I", bits))[0])
+                )[0]
             elif fmt != {"prec": 53, "emax": 1023, "expBits": 11}:
                 raise ValueError("unknown floating-point format")
             return ("float", bits)
         arg = self.atom()
-        if qual == "Val.int":   return ("int", arg[1])
-        if qual == "Val.str":   return ("str", arg[1])
-        if qual == "Val.bool":  return ("bool", arg[1])
-        if qual == "Val.ref":   return ("ref", arg[1])
-        if qual == "Val.fn":    return ("fn", arg[1])
-        if qual == "Val.list":  return ("list", arg[1])
-        if qual == "Val.tuple": return ("tuple", arg[1])
+        if qual == "Val.int":
+            return ("int", arg[1])
+        if qual == "Val.str":
+            return ("str", arg[1])
+        if qual == "Val.bool":
+            return ("bool", arg[1])
+        if qual == "Val.ref":
+            return ("ref", arg[1])
+        if qual == "Val.fn":
+            return ("fn", arg[1])
+        if qual == "Val.list":
+            return ("list", arg[1])
+        if qual == "Val.tuple":
+            return ("tuple", arg[1])
         if qual == "Val.dict":
             return ("dict", [(p[1][0], p[1][1]) for p in arg[1]])
         if qual in ("EResult.val", "EResult.exn", "EResult.hole"):
@@ -808,12 +953,15 @@ def parse_result(line):
     r = p.atom()
     if r[0] == "hole":
         return ("hole", r[1][1] if r[1][0] == "str" else "?")
-    if r[0] in ("val", "exn"): return (r[0], r[1])
-    if r[0] == "outOfFuel": return ("outOfFuel",)
+    if r[0] in ("val", "exn"):
+        return (r[0], r[1])
+    if r[0] == "outOfFuel":
+        return ("outOfFuel",)
     raise ValueError("not an EResult: " + line[:80])
 
 
 # ---------------------------------------------------------------------- comparison
+
 
 def unwrap_bobj(v):
     """A `Val.bobj cls payload` compares as its payload.
@@ -842,20 +990,23 @@ def same(py, ln, base):
     if py[0] == ln[0] == "float":
         p, l = py[1], ln[1]
         # NaN payloads are not part of the runtime value contract; signed zero is.
-        nan = lambda b: b & 0x7ff0000000000000 == 0x7ff0000000000000 and b & 0xfffffffffffff != 0
+        nan = lambda b: b & 0x7FF0000000000000 == 0x7FF0000000000000 and b & 0xFFFFFFFFFFFFF != 0
         return p == l or (nan(p) and nan(l))
     if py[0] != ln[0]:
         # Core has no separate tuple/list distinction at some call sites; still, do not
         # paper over it — report as a mismatch.
         return False
     t = py[0]
-    if t in ("unit",): return True
-    if t in ("int", "bool", "str"): return py[1] == ln[1]
+    if t in ("unit",):
+        return True
+    if t in ("int", "bool", "str"):
+        return py[1] == ln[1]
     if t == "fn":
-        if py[1].endswith('<meta>') or ln[1].endswith('<meta>'):
+        if py[1].endswith("<meta>") or ln[1].endswith("<meta>"):
             # Recovered class values already share an exact source identity.
             # Dropping module qualification would conflate unrelated classes.
             return py[1] == ln[1]
+
         # `Val.fn` names are spelled differently on the two sides: CPython reports a
         # `__qualname__` (`TTLCache._Link`), Joern a fully-qualified one
         # (`pkg/mod.py:<module>.TTLCache._Link`). Core's own `Ctx.resolve` matches
@@ -868,19 +1019,22 @@ def same(py, ln, base):
         def _qual(x):
             x = x.split(":")[-1]
             return ".".join(p for p in x.split(".") if p not in ("<locals>", "<module>"))
+
         a, b = _qual(py[1]), _qual(ln[1])
         return a == b or a.endswith("." + b) or b.endswith("." + a)
-    if t == "ref": return py[1] + base == ln[1]
+    if t == "ref":
+        return py[1] + base == ln[1]
     if t in ("list", "tuple"):
-        return len(py[1]) == len(ln[1]) and all(same(a, b, base)
-                                                for a, b in zip(py[1], ln[1]))
+        return len(py[1]) == len(ln[1]) and all(same(a, b, base) for a, b in zip(py[1], ln[1]))
     if t == "dict":
-        if len(py[1]) != len(ln[1]): return False
+        if len(py[1]) != len(ln[1]):
+            return False
         rest = list(ln[1])
         for k, v in py[1]:
             for j, (k2, v2) in enumerate(rest):
                 if same(k, k2, base) and same(v, v2, base):
-                    rest.pop(j); break
+                    rest.pop(j)
+                    break
             else:
                 return False
         return True
@@ -891,9 +1045,12 @@ def shape_clash(py, ln):
     """True when the two sides disagree about value-vs-object representation."""
     ln = unwrap_bobj(ln)
     containers = ("list", "tuple", "dict")
-    if py[0] == "ref" and ln[0] in containers: return True
-    if ln[0] == "ref" and py[0] in containers: return True
-    if py[0] in containers and ln[0] in containers and py[0] != ln[0]: return False
+    if py[0] == "ref" and ln[0] in containers:
+        return True
+    if ln[0] == "ref" and py[0] in containers:
+        return True
+    if py[0] in containers and ln[0] in containers and py[0] != ln[0]:
+        return False
     if py[0] in ("list", "tuple") and ln[0] in ("list", "tuple"):
         return any(shape_clash(a, b) for a, b in zip(py[1], ln[1]))
     return False
@@ -901,11 +1058,14 @@ def shape_clash(py, ln):
 
 def show(v):
     t = v[0]
-    if t == "unit": return "unit"
-    if t in ("int", "bool", "str", "fn", "ref", "float"): return "%s %r" % (t, v[1])
-    if t in ("list", "tuple"): return "%s[%s]" % (t, ", ".join(show(x) for x in v[1]))
-    if t == "dict": return "{%s}" % ", ".join("%s: %s" % (show(a), show(b))
-                                              for a, b in v[1])
+    if t == "unit":
+        return "unit"
+    if t in ("int", "bool", "str", "fn", "ref", "float"):
+        return "%s %r" % (t, v[1])
+    if t in ("list", "tuple"):
+        return "%s[%s]" % (t, ", ".join(show(x) for x in v[1]))
+    if t == "dict":
+        return "{%s}" % ", ".join("%s: %s" % (show(a), show(b)) for a, b in v[1])
     return str(v)
 
 
@@ -919,6 +1079,7 @@ def show_arg(v, lang):
 
 # ------------------------------------------------------------------- test tracing
 
+
 def find_tests(src_root):
     """Discover tests within the selected source scope, never in its ancestors.
 
@@ -930,13 +1091,15 @@ def find_tests(src_root):
     root = os.path.abspath(src_root)
     real_root = os.path.realpath(root)
     found = []
-    for name in ('tests', 'test'):
+    for name in ("tests", "test"):
         directory = os.path.join(root, name)
-        if (os.path.isdir(directory)
-                and os.path.commonpath([real_root, os.path.realpath(directory)]) == real_root
-                and glob.glob(os.path.join(directory, '**', 'test_*.py'), recursive=True)):
+        if (
+            os.path.isdir(directory)
+            and os.path.commonpath([real_root, os.path.realpath(directory)]) == real_root
+            and glob.glob(os.path.join(directory, "**", "test_*.py"), recursive=True)
+        ):
             found.append(directory)
-    if glob.glob(os.path.join(root, 'test_*.py')):
+    if glob.glob(os.path.join(root, "test_*.py")):
         found.append(root)
     return found
 
@@ -949,25 +1112,35 @@ def resolve_src_root(src_root, rel_files):
     harness at the repo root is the natural thing to do and used to silently yield zero
     test-derived cases, so correct it here instead."""
     rels = [r for r in rel_files if r]
-    if not rels: return src_root
+    if not rels:
+        return src_root
 
     def hits(root):
         return sum(1 for r in rels if os.path.exists(os.path.join(root, r)))
+
     best, n = os.path.abspath(src_root), hits(src_root)
-    if n == len(rels): return best
+    if n == len(rels):
+        return best
     cands = [os.path.join(src_root, d) for d in ("src", "lib", "python")]
     try:
-        cands += [os.path.join(src_root, d.name) for d in os.scandir(src_root)
-                  if d.is_dir() and not d.name.startswith(".")]
+        cands += [
+            os.path.join(src_root, d.name)
+            for d in os.scandir(src_root)
+            if d.is_dir() and not d.name.startswith(".")
+        ]
     except OSError:
         pass
     for c in cands:
-        if not os.path.isdir(c): continue
+        if not os.path.isdir(c):
+            continue
         m = hits(c)
-        if m > n: best, n = os.path.abspath(c), m
+        if m > n:
+            best, n = os.path.abspath(c), m
     if os.path.abspath(best) != os.path.abspath(src_root):
-        print("source root corrected: %s -> %s (%d/%d AST paths resolve there)"
-              % (src_root, best, n, len(rels)))
+        print(
+            "source root corrected: %s -> %s (%d/%d AST paths resolve there)"
+            % (src_root, best, n, len(rels))
+        )
     return best
 
 
@@ -977,13 +1150,13 @@ def class_identity_index(funcs, src_root):
     None selects the historical encoding for ASTs without recovered class metadata.
     An empty mapping selects strict refusal when metadata exists but cannot resolve.
     """
-    rows = [row for function in funcs for row in function.get('classDeclarations', [])]
+    rows = [row for function in funcs for row in function.get("classDeclarations", [])]
     if not rows:
         return None
     identities = {}
     for row in rows:
-        name = row['name']
-        source, separator, qualified = name.partition(':<module>.')
+        name = row["name"]
+        source, separator, qualified = name.partition(":<module>.")
         if not separator or not source or not qualified:
             continue
         key = (os.path.realpath(os.path.join(src_root, source)), qualified)
@@ -1005,9 +1178,12 @@ def build_lineno_index(src_root, wanted_files):
         otherwise a traced call to `LFUCache.__touch` never matches the translated
         `LFUCache._LFUCache__touch` and the function is silently dropped from the oracle's
         reach. Two or more leading underscores, at most one trailing."""
-        if cls is None: return name
-        if not name.startswith("__"): return name
-        if name.endswith("__"): return name
+        if cls is None:
+            return name
+        if not name.startswith("__"):
+            return name
+        if name.endswith("__"):
+            return name
         return "_" + cls.lstrip("_") + name
 
     idx = {}
@@ -1016,7 +1192,8 @@ def build_lineno_index(src_root, wanted_files):
         # `isfile`, not `exists`: an AST entry with an empty `file` (a module-level
         # initialiser) joins to the source ROOT, which exists and is a directory. Opening
         # it raised IsADirectoryError and killed the run before any case was compared.
-        if not os.path.isfile(path): continue
+        if not os.path.isfile(path):
+            continue
         try:
             tree = pyast.parse(open(path, encoding="utf-8").read(), path)
         except (SyntaxError, OSError, UnicodeDecodeError):
@@ -1036,6 +1213,7 @@ def build_lineno_index(src_root, wanted_files):
                     walk(ch, prefix + ch.name + ".", ch.name)
                 else:
                     walk(ch, prefix, cls)
+
         walk(tree, "", None)
     return idx
 
@@ -1052,16 +1230,19 @@ def frame_param_order(code):
     """
     n, k = code.co_argcount, code.co_kwonlyargcount
     pos = list(code.co_varnames[:n])
-    kwonly = list(code.co_varnames[n:n + k])
+    kwonly = list(code.co_varnames[n : n + k])
     i = n + k
     star = None
     if code.co_flags & VARARGS:
-        star = code.co_varnames[i]; i += 1
+        star = code.co_varnames[i]
+        i += 1
     dstar = code.co_varnames[i] if code.co_flags & VARKW else None
     order = [(p, "pos") for p in pos]
-    if star is not None: order.append((star, "star"))
+    if star is not None:
+        order.append((star, "star"))
     order += [(p, "kwonly") for p in kwonly]
-    if dstar is not None: order.append((dstar, "dstar"))
+    if dstar is not None:
+        order.append((dstar, "dstar"))
     return order
 
 
@@ -1078,7 +1259,8 @@ def bind_args(order, loc, enc, ast_params, self_name):
     on it). Refusing these cost ~13k calls for no fidelity reason.
     """
     names = [n for n, _ in order]
-    if self_name is not None: names = names[1:]
+    if self_name is not None:
+        names = names[1:]
     if ast_params is not None and names != list(ast_params):
         raise ParamMismatch("%s vs %s" % (names, list(ast_params)))
     slf, args = None, []
@@ -1122,22 +1304,33 @@ def trace_return_is_normal(frame):
     Suspended generator/coroutine frames are excluded by the call-event handler.
     """
     import dis
-    if sys.implementation.name != 'cpython' or frame.f_lasti < 0:
+
+    if sys.implementation.name != "cpython" or frame.f_lasti < 0:
         return None
     try:
         name = dis.opname[frame.f_code.co_code[frame.f_lasti]]
     except (IndexError, TypeError):
         return None
-    if name.startswith('<') or name.startswith('YIELD'):
+    if name.startswith("<") or name.startswith("YIELD"):
         return None
-    if name in ('RETURN_VALUE', 'RETURN_CONST'):
+    if name in ("RETURN_VALUE", "RETURN_CONST"):
         return True
-    return None if 'RETURN' in name else False
+    return None if "RETURN" in name else False
 
 
-def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
-                params_by_name=None, live=None, pool=None, encoder_factory=Encoder,
-                raw_bodies=None):
+def trace_tests(
+    src_root,
+    test_dirs,
+    index,
+    wanted,
+    limit_per_fn,
+    stats,
+    params_by_name=None,
+    live=None,
+    pool=None,
+    encoder_factory=Encoder,
+    raw_bodies=None,
+):
     """Run the project's test suite under `sys.settrace`, recording calls into `wanted`.
 
     Each record is a fully-encoded snapshot taken *at call time*, so later mutation of
@@ -1146,8 +1339,8 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
     counts = {}
 
     params_by_name = params_by_name if params_by_name is not None else {}
-    live = live if live is not None else {}        # class name -> live instances
-    pool = pool if pool is not None else {}        # parameter name -> live values
+    live = live if live is not None else {}  # class name -> live instances
+    pool = pool if pool is not None else {}  # parameter name -> live values
 
     def snapshot(frame, qual, key):
         code = frame.f_code
@@ -1176,8 +1369,7 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
             if slf is None or slf[0] != "ref":
                 # e.g. a `tuple` subclass: the receiver is a value, not an object with
                 # fields, and Core has no such receiver.
-                stats["skip_self_not_object"] = \
-                    stats.get("skip_self_not_object", 0) + 1
+                stats["skip_self_not_object"] = stats.get("skip_self_not_object", 0) + 1
                 return None
             # keep the live receiver: it is the only way to exercise sibling methods
             # the suite never calls (see `constructed_cases`)
@@ -1185,12 +1377,14 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
             bucket = live.setdefault(type(inst).__name__, [])
             if len(bucket) < 4 and not any(o is inst for o in bucket):
                 bucket.append(inst)
-        for (n, kind) in order:
-            if n == self_name: continue
+        for n, kind in order:
+            if n == self_name:
+                continue
             b = pool.setdefault(n, [])
             if len(b) < 6:
                 try:
-                    if not any(o is loc[n] for o in b): b.append(loc[n])
+                    if not any(o is loc[n] for o in b):
+                        b.append(loc[n])
                 except KeyError:
                     pass
         return enc, slf, args
@@ -1200,7 +1394,8 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
 
     def local2(frame, event, arg):
         st = state_by_frame.get(id(frame))
-        if st is None: return None
+        if st is None:
+            return None
         cov = st.get("cov")
         if cov is not None:
             arc_event(cov[2], frame, event, cov[0], cov[1])
@@ -1217,42 +1412,48 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
                 except Unencodable as e:
                     stats["skip_unencodable_ret"] += 1
                     r = stats.setdefault("unencodable_reasons", {})
-                    k = "%s: result %s" % (rec["name"].split(".")[-1],
-                                           e.args[0] if e.args else "?")
+                    k = "%s: result %s" % (rec["name"].split(".")[-1], e.args[0] if e.args else "?")
                     r[k] = r.get(k, 0) + 1
                     rec = None
             else:
                 # A finally clause can handle a second exception then resume the
                 # first one. The last exception event is not its escaping type.
-                stats['skip_ambiguous_trace_return'] = stats.get('skip_ambiguous_trace_return', 0) + 1
-                reasons = stats.setdefault('trace_return_gaps', {})
-                reason = rec['name'] + ': unsupported-return-or-ambiguous-unwind'
+                stats["skip_ambiguous_trace_return"] = (
+                    stats.get("skip_ambiguous_trace_return", 0) + 1
+                )
+                reasons = stats.setdefault("trace_return_gaps", {})
+                reason = rec["name"] + ": unsupported-return-or-ambiguous-unwind"
                 reasons[reason] = reasons.get(reason, 0) + 1
                 rec = None
             state_by_frame.pop(id(frame), None)
             if rec is not None:
                 try:
-                    records.append(finish_record(st['enc'], rec))
+                    records.append(finish_record(st["enc"], rec))
                     if cov is not None:
                         CASE_COVERAGE[id(records[-1])] = (cov[0], cov[1])
                 except Unencodable as e:
-                    stats['skip_unencodable_post'] = stats.get('skip_unencodable_post', 0) + 1
-                    reasons = stats.setdefault('unencodable_reasons', {})
-                    reason = rec['name'] + ': post-state ' + str(e)
+                    stats["skip_unencodable_post"] = stats.get("skip_unencodable_post", 0) + 1
+                    reasons = stats.setdefault("unencodable_reasons", {})
+                    reason = rec["name"] + ": post-state " + str(e)
                     reasons[reason] = reasons.get(reason, 0) + 1
         return local2
 
     def tracer2(frame, event, arg):
-        if event != "call": return None
+        if event != "call":
+            return None
         code = frame.f_code
         hit = index.get((os.path.abspath(code.co_filename), code.co_firstlineno))
-        if hit is None: return None
+        if hit is None:
+            return None
         rel, qual = hit
         key = "%s:<module>.%s" % (rel, qual)
         key = (raw_bodies or {}).get(key, key)
-        if key not in wanted or counts.get(key, 0) >= limit_per_fn: return None
-        if code.co_flags & (inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR):
-            stats['skip_suspended_frame'] = stats.get('skip_suspended_frame', 0) + 1
+        if key not in wanted or counts.get(key, 0) >= limit_per_fn:
+            return None
+        if code.co_flags & (
+            inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR
+        ):
+            stats["skip_suspended_frame"] = stats.get("skip_suspended_frame", 0) + 1
             return None
         # A nested function that reads its enclosing scope (`co_freevars`, the closure's
         # cells) cannot be called faithfully from a traced snapshot: the case carries the
@@ -1263,19 +1464,21 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
         # a capture the body evaluates as a name, so it does not refuse a method.
         free = [v for v in code.co_freevars if v != "__class__"]
         if free:
-            stats['skip_closure_captures'] = stats.get('skip_closure_captures', 0) + 1
-            detail = stats.setdefault('closure_capture_detail', {})
+            stats["skip_closure_captures"] = stats.get("skip_closure_captures", 0) + 1
+            detail = stats.setdefault("closure_capture_detail", {})
             detail[key] = sorted(free)
             return None
         snap = snapshot(frame, qual, key)
-        if snap is None: return None
+        if snap is None:
+            return None
         enc, slf, args = snap
         counts[key] = counts.get(key, 0) + 1
         enc.freeze()
         state_by_frame[id(frame)] = {
-            "rec": {"name": key, "heap": enc.heap, "self": slf, "args": args,
-                    "outcome": None},
-            "enc": enc, "exceptions": set()}
+            "rec": {"name": key, "heap": enc.heap, "self": slf, "args": args, "outcome": None},
+            "enc": enc,
+            "exceptions": set(),
+        }
         if key in COVERAGE_KEYS:
             state_by_frame[id(frame)]["cov"] = (set(), set(), [None])
         return local2
@@ -1300,7 +1503,8 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
 def _raw_attr(cls, name):
     """The *descriptor* for `name`, not the value binding it would produce."""
     for c in cls.__mro__:
-        if name in c.__dict__: return c.__dict__[name]
+        if name in c.__dict__:
+            return c.__dict__[name]
     return None
 
 
@@ -1325,7 +1529,8 @@ def find_module(rel):
     name (`pkg.m`): the module the suite imported for that FILE is found first, then the
     path's dotted suffixes are tried, each accepted only if it loads that same file."""
     mod = rel[:-3].replace("/", ".").replace("\\", ".")
-    if mod.endswith(".__init__"): mod = mod[:-9]
+    if mod.endswith(".__init__"):
+        mod = mod[:-9]
     m = sys.modules.get(mod)
     if m is not None:
         return m
@@ -1334,10 +1539,12 @@ def find_module(rel):
     def same_file(module):
         f = getattr(module, "__file__", None) or ""
         return os.path.normpath(f).endswith(os.sep + want) or os.path.normpath(f) == want
+
     for loaded in list(sys.modules.values()):
         if loaded is not None and same_file(loaded):
             return loaded
     import importlib
+
     parts = mod.split(".")
     tried = []
     for i in range(len(parts)):
@@ -1352,7 +1559,7 @@ def find_module(rel):
                 continue
             IMPORT_ERRORS[rel] = "%s: %s: %s" % (name, type(e).__name__, str(e)[:300])
             return None
-        except Exception as e:                              # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             IMPORT_ERRORS[rel] = "%s: %s: %s" % (name, type(e).__name__, str(e)[:300])
             return None
         if i == 0 or same_file(got):
@@ -1369,11 +1576,13 @@ IMPORT_ERRORS = {}
 def find_class(rel, clsname):
     """Locate a class the test suite already imported, by module path and name."""
     m = find_module(rel)
-    if m is None: return None
+    if m is None:
+        return None
     obj = m
     for part in clsname.split("."):
         obj = getattr(obj, part, None)
-        if obj is None: return None
+        if obj is None:
+            return None
     return obj if isinstance(obj, type) else None
 
 
@@ -1394,17 +1603,18 @@ def time_limit(seconds):
     """
     import signal
     import threading
-    if (threading.current_thread() is not threading.main_thread()
-            or not all(hasattr(signal, name) for name in
-                       ('SIGALRM', 'ITIMER_REAL', 'setitimer', 'getitimer'))):
-        raise DeadlineUnavailable('native-call deadline unavailable on this thread/platform')
+
+    if threading.current_thread() is not threading.main_thread() or not all(
+        hasattr(signal, name) for name in ("SIGALRM", "ITIMER_REAL", "setitimer", "getitimer")
+    ):
+        raise DeadlineUnavailable("native-call deadline unavailable on this thread/platform")
     if seconds <= 0:
-        raise ValueError('deadline must be positive')
+        raise ValueError("deadline must be positive")
     if signal.getitimer(signal.ITIMER_REAL)[0] != 0:
-        raise DeadlineUnavailable('native-call deadline conflicts with an active timer')
+        raise DeadlineUnavailable("native-call deadline conflicts with an active timer")
 
     def handler(sig, frm):
-        raise Timeout('native call exceeded its deadline')
+        raise Timeout("native call exceeded its deadline")
 
     old = signal.signal(signal.SIGALRM, handler)
     try:
@@ -1432,7 +1642,7 @@ def _ctor_attempts(cls, pool):
     attempts = [(), (1,), (2, 1)]
     try:
         order = frame_param_order(cls.__init__.__code__)
-    except Exception:                                       # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return attempts
     if any(k in ("star", "dstar", "kwonly") for _, k in order):
         return attempts
@@ -1443,7 +1653,8 @@ def _ctor_attempts(cls, pool):
     for n in names:
         cand = pool.get(n) or []
         if cand:
-            synth.append(cand[0]); continue
+            synth.append(cand[0])
+            continue
         synth.append(_ctor_fallback(n))
     attempts.insert(0, tuple(synth))
     # ... and the same shape with the trailing optional parameters dropped, since a
@@ -1464,6 +1675,7 @@ def _ctor_fallback(n):
         return lambda *a, **k: 1
     if low in ("lock", "cond", "condition"):
         import threading
+
         return threading.RLock() if low == "lock" else threading.Condition()
     if low in ("maxsize", "ttl", "size", "n", "count"):
         return 1
@@ -1478,6 +1690,7 @@ def coverage_recorder(f, fn):
     """An `ArcRecorder` for `fn`'s own frames when `f` is traced for change coverage,
     else a no-op context."""
     import contextlib
+
     if f["name"] not in COVERAGE_KEYS:
         return contextlib.nullcontext()
     code = getattr(inspect.unwrap(fn), "__code__", None) if callable(fn) else None
@@ -1518,8 +1731,14 @@ def literal_cases(f, fn, funcs, ncases, stats, encoder_factory=Encoder):
     for _ in range(ncases * 3):
         if len(out) >= ncases:
             break
-        args = [rng.choice(pool_s) if k == "str" else rng.choice(pool_any) if k == "any"
-                else rng.randint(-20, 20) for k in kinds]
+        args = [
+            rng.choice(pool_s)
+            if k == "str"
+            else rng.choice(pool_any)
+            if k == "any"
+            else rng.randint(-20, 20)
+            for k in kinds
+        ]
         key = tuple((type(a).__name__, a) for a in args)
         if key in seen:
             continue
@@ -1536,17 +1755,28 @@ def literal_cases(f, fn, funcs, ncases, stats, encoder_factory=Encoder):
                 got = fn(*args)
             outcome = ("val", enc.enc_result(got))
         except Timeout as exc:
-            stats.setdefault('native_deadline_detail', []).append(
-                {'function': f['name'], 'reason': str(exc), 'origin': 'literal'})
+            stats.setdefault("native_deadline_detail", []).append(
+                {"function": f["name"], "reason": str(exc), "origin": "literal"}
+            )
             break
         except Unencodable:
             stats["skip_unencodable_ret"] += 1
             continue
-        except Exception as e:                              # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             outcome = ("exn", type(e).__name__)
         try:
-            out.append(finish_record(enc, {"name": f["name"], "self": None, "args": eargs,
-                                           "outcome": outcome, "origin": "literal"}))
+            out.append(
+                finish_record(
+                    enc,
+                    {
+                        "name": f["name"],
+                        "self": None,
+                        "args": eargs,
+                        "outcome": outcome,
+                        "origin": "literal",
+                    },
+                )
+            )
             keep_coverage(out[-1], recorder)
         except Unencodable:
             continue
@@ -1557,7 +1787,7 @@ def _direct_cases(fn, f, pool, ncases, out, encoder_factory=Encoder):
     """Call a plain callable with synthesized arguments and append the cases it yields."""
     try:
         order = frame_param_order(fn.__code__)
-    except Exception:                                       # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return 0
     if any(k in ("star", "dstar", "kwonly") for _, k in order):
         return 0
@@ -1586,11 +1816,21 @@ def _direct_cases(fn, f, pool, ncases, out, encoder_factory=Encoder):
             return made
         except Unencodable:
             continue
-        except Exception as e:                              # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             outcome = ("exn", type(e).__name__)
         try:
-            out.append(finish_record(enc, {"name": f["name"], "self": None,
-                       "args": eargs, "outcome": outcome, "origin": "constructed"}))
+            out.append(
+                finish_record(
+                    enc,
+                    {
+                        "name": f["name"],
+                        "self": None,
+                        "args": eargs,
+                        "outcome": outcome,
+                        "origin": "constructed",
+                    },
+                )
+            )
         except Unencodable:
             continue
         made += 1
@@ -1601,7 +1841,7 @@ def _factory_args(fn, pool):
     """Arguments for calling a factory, drawn from observed values then by name."""
     try:
         order = frame_param_order(fn.__code__)
-    except Exception:                                       # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return []
     if any(k in ("star", "dstar", "kwonly") for _, k in order):
         return []
@@ -1630,7 +1870,7 @@ def resolve_via_factory(mod, clsname, attr, pool):
     try:
         with time_limit(2.0):
             obj = root(*_factory_args(root, pool))
-    except Exception:                                       # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return None
     for sname in segs[1:]:
         obj = getattr(obj, sname, None)
@@ -1661,9 +1901,11 @@ def constructed_cases(methods, reached, live, pool, stats, ncases, encoder_facto
     out = []
     why = stats.setdefault("no_instance_detail", {})
     for f, rel, qual in methods:
-        if f["name"] in reached: continue
+        if f["name"] in reached:
+            continue
         if "." not in qual:
-            why[qual] = "not a method"; continue
+            why[qual] = "not a method"
+            continue
         clsname, attr = qual.rsplit(".", 1)
         insts = list(live.get(clsname.split(".")[-1], ()))
         cls = find_class(rel, clsname)
@@ -1674,7 +1916,7 @@ def constructed_cases(methods, reached, live, pool, stats, ncases, encoder_facto
                     with time_limit(2.0):
                         insts = [cls(*mk)]
                     break
-                except Exception:                       # noqa: BLE001
+                except Exception:  # noqa: BLE001
                     continue
         if not insts:
             # Say WHICH of these it is. The old message was "no live instance and
@@ -1694,9 +1936,11 @@ def constructed_cases(methods, reached, live, pool, stats, ncases, encoder_facto
                 parent = clsname.rsplit(".", 1)[-1]
                 pobj = getattr(m, parent, None) if m is not None else None
                 if m is None:
-                    why[qual] = (("module for %s failed to import: %s" % (rel, IMPORT_ERRORS[rel]))
-                                 if rel in IMPORT_ERRORS else
-                                 "module for %s not imported by the suite" % rel)
+                    why[qual] = (
+                        ("module for %s failed to import: %s" % (rel, IMPORT_ERRORS[rel]))
+                        if rel in IMPORT_ERRORS
+                        else "module for %s not imported by the suite" % rel
+                    )
                     continue
                 if pobj is not None and inspect.isroutine(pobj):
                     tgt = resolve_via_factory(m, clsname, attr, pool)
@@ -1705,49 +1949,61 @@ def constructed_cases(methods, reached, live, pool, stats, ncases, encoder_facto
                         if made:
                             why.pop(qual, None)
                             continue
-                        why[qual] = ("reached through %s(...), but no case survived "
-                                     "encoding" % parent)
+                        why[qual] = (
+                            "reached through %s(...), but no case survived encoding" % parent
+                        )
                         continue
-                    why[qual] = ("nested function, not a method: needs %s(...) called and "
-                                 "its result captured" % parent)
+                    why[qual] = (
+                        "nested function, not a method: needs %s(...) called and "
+                        "its result captured" % parent
+                    )
                 else:
                     why[qual] = "class %s not found in the module" % clsname
             else:
-                why[qual] = ("no live instance; constructor rejected %d argument shapes"
-                             % len(tried))
+                why[qual] = "no live instance; constructor rejected %d argument shapes" % len(tried)
             continue
-        raw = _raw_attr(type(insts[0]), attr) if not cls else \
-            (_raw_attr(cls, attr) or _raw_attr(type(insts[0]), attr))
-        if isinstance(raw, property): raw = raw.fget
-        if isinstance(raw, (staticmethod, classmethod)): raw = raw.__func__
+        raw = (
+            _raw_attr(type(insts[0]), attr)
+            if not cls
+            else (_raw_attr(cls, attr) or _raw_attr(type(insts[0]), attr))
+        )
+        if isinstance(raw, property):
+            raw = raw.fget
+        if isinstance(raw, (staticmethod, classmethod)):
+            raw = raw.__func__
         if not inspect.isroutine(raw):
-            why[qual] = "no callable attribute %r on the class" % attr; continue
+            why[qual] = "no callable attribute %r on the class" % attr
+            continue
         try:
             order = frame_param_order(raw.__code__)
         except AttributeError:
-            why[qual] = "builtin, no bytecode"; continue
+            why[qual] = "builtin, no bytecode"
+            continue
         names = [n for n, _ in order]
         self_name = names[0] if names and names[0] == "self" else None
         if self_name is None:
-            why[qual] = "no self parameter"; continue
+            why[qual] = "no self parameter"
+            continue
         if any(k in ("star", "dstar", "kwonly") for _, k in order):
             why[qual] = "varargs/keyword-only: cannot synthesize a faithful call"
             continue
         if [n for n, _ in order][1:] != list(f["params"]):
-            why[qual] = "parameter list disagrees with the AST"; continue
+            why[qual] = "parameter list disagrees with the AST"
+            continue
         made = 0
         for attempt in range(ncases * 4):
-            if made >= ncases: break
+            if made >= ncases:
+                break
             inst = insts[attempt % len(insts)]
             argv = []
             for n, _ in order[1:]:
                 cand = pool.get(n) or []
-                argv.append(cand[attempt % len(cand)] if cand
-                            else random.randint(-8, 8))
+                argv.append(cand[attempt % len(cand)] if cand else random.randint(-8, 8))
             enc = encoder_factory()
             try:
                 slf = enc.enc(inst)
-                if slf[0] != "ref": raise Unencodable("self-not-object")
+                if slf[0] != "ref":
+                    raise Unencodable("self-not-object")
                 eargs = [enc.enc(a) for a in argv]
             except Unencodable as e:
                 why[qual] = "unencodable receiver/arguments: %s" % (e.args[0],)
@@ -1759,20 +2015,33 @@ def constructed_cases(methods, reached, live, pool, stats, ncases, encoder_facto
                     got = raw(inst, *argv)
                 outcome = ("val", enc.enc_result(got))
             except Timeout as exc:
-                why[qual] = str(exc) or "call did not terminate within 2s"; break
+                why[qual] = str(exc) or "call did not terminate within 2s"
+                break
             except Unencodable as e:
-                why[qual] = "unencodable result: %s" % (e.args[0],); break
-            except Exception as e:                       # noqa: BLE001
+                why[qual] = "unencodable result: %s" % (e.args[0],)
+                break
+            except Exception as e:  # noqa: BLE001
                 outcome = ("exn", type(e).__name__)
             try:
-                out.append(finish_record(enc, {"name": f["name"], "self": slf,
-                           "args": eargs, "outcome": outcome, "origin": "constructed"}))
+                out.append(
+                    finish_record(
+                        enc,
+                        {
+                            "name": f["name"],
+                            "self": slf,
+                            "args": eargs,
+                            "outcome": outcome,
+                            "origin": "constructed",
+                        },
+                    )
+                )
                 keep_coverage(out[-1], recorder)
             except Unencodable as e:
                 why[qual] = "unencodable post-state: " + str(e)
                 break
             made += 1
-        if made: why.pop(qual, None)
+        if made:
+            why.pop(qual, None)
     return out
 
 
@@ -1792,16 +2061,27 @@ def pytest_args(test_dir, environ=None):
     (exit 2) and no test runs. The modules that collected still run; the ones that did not
     are reported by name with their exception (`collection_errors`)."""
     environ = os.environ if environ is None else environ
-    args = [test_dir, "-q", "-p", "no:cacheprovider", "--no-header",
-            "--continue-on-collection-errors"]
+    args = [
+        test_dir,
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--no-header",
+        "--continue-on-collection-errors",
+    ]
     mode = (environ.get(PYTEST_ADDOPTS_ENV) or "project").strip().lower()
     if mode not in ("project", "ignore"):
         raise ValueError("%s must be 'project' or 'ignore', not %r" % (PYTEST_ADDOPTS_ENV, mode))
     if mode == "ignore":
         args += ["-o", "addopts="]
-    return args, {"runner": "pytest", "argv": args[1:], "project_addopts":
-                  "ignored (%s=ignore)" % PYTEST_ADDOPTS_ENV if mode == "ignore" else "applied",
-                  "collection_errors": "continue"}
+    return args, {
+        "runner": "pytest",
+        "argv": args[1:],
+        "project_addopts": "ignored (%s=ignore)" % PYTEST_ADDOPTS_ENV
+        if mode == "ignore"
+        else "applied",
+        "collection_errors": "continue",
+    }
 
 
 def run_suite(test_dir, runner=None):
@@ -1818,6 +2098,7 @@ def run_suite(test_dir, runner=None):
         runner.update(record, pytest_version=getattr(pytest, "__version__", "?"))
         return int(pytest.main(args))
     import unittest
+
     runner.update(runner="unittest", note="pytest is not importable in the oracle interpreter")
     loader = unittest.TestLoader()
     suite = loader.discover(test_dir, top_level_dir=os.path.dirname(test_dir))
@@ -1855,7 +2136,7 @@ def run_test_dir(d):
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             rc = run_suite(d, runner)
         run = {"dir": d, "rc": rc}
-    except Exception as e:                       # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         run = {"dir": d, "error": repr(e)[:200]}
     output = buf.getvalue()
     run["runner"] = runner
@@ -1866,13 +2147,15 @@ def run_test_dir(d):
     return run
 
 
-PYTEST_EXIT = {2: "interrupted, or errors during collection",
-               3: "pytest internal error",
-               4: "pytest usage error: it rejected its command line before running any test "
-                  "(often project `addopts` naming a plugin this interpreter lacks, e.g. --cov "
-                  "without pytest-cov; set %s=ignore to run without them, which is recorded)"
-                  % PYTEST_ADDOPTS_ENV,
-               5: "no tests were collected"}
+PYTEST_EXIT = {
+    2: "interrupted, or errors during collection",
+    3: "pytest internal error",
+    4: "pytest usage error: it rejected its command line before running any test "
+    "(often project `addopts` naming a plugin this interpreter lacks, e.g. --cov "
+    "without pytest-cov; set %s=ignore to run without them, which is recorded)"
+    % PYTEST_ADDOPTS_ENV,
+    5: "no tests were collected",
+}
 
 
 def diagnose_test_run(run):
@@ -1888,41 +2171,60 @@ def diagnose_test_run(run):
         # directory, not the project root, and the path is relative to the cwd.
         hint = ""
         if (run.get("runner") or {}).get("project_addopts") == "applied":
-            hint = (" -- if an option in the project's pytest addopts raised it (a path relative "
-                    "to the project root: the oracle runs from its report directory), "
-                    "%s=ignore runs without them, which is recorded" % PYTEST_ADDOPTS_ENV)
+            hint = (
+                " -- if an option in the project's pytest addopts raised it (a path relative "
+                "to the project root: the oracle runs from its report directory), "
+                "%s=ignore runs without them, which is recorded" % PYTEST_ADDOPTS_ENV
+            )
         return "TEST SUITE DID NOT RUN: %s raised %s%s%s" % (
-            run["dir"], run["error"], hint, (" -- last output: " + tail) if tail else "")
+            run["dir"],
+            run["error"],
+            hint,
+            (" -- last output: " + tail) if tail else "",
+        )
     rc = run.get("rc")
     errs = run.get("collection_errors") or {}
     if rc in (0, 1):
         if not errs:
             return None
-        return ("TEST MODULES NOT COLLECTED in %s (the rest ran): %d -- %s"
-                % (run["dir"], len(errs), "; ".join("%s: %s" % kv for kv in sorted(errs.items())[:8])))
+        return "TEST MODULES NOT COLLECTED in %s (the rest ran): %d -- %s" % (
+            run["dir"],
+            len(errs),
+            "; ".join("%s: %s" % kv for kv in sorted(errs.items())[:8]),
+        )
     if (run.get("runner") or {}).get("runner", "pytest") == "pytest":
         what = PYTEST_EXIT.get(rc, "unrecognised pytest exit code")
     else:
         what = "the runner reported failure"
     hint = ""
     if "import file mismatch" in tail or "ImportPathMismatchError" in tail:
-        hint = (" -- a test directory is imported as a package, so it must be named like "
-                "one (e.g. .../tests)")
+        hint = (
+            " -- a test directory is imported as a package, so it must be named like "
+            "one (e.g. .../tests)"
+        )
     if errs:
         hint += " -- not collected: " + "; ".join("%s: %s" % kv for kv in sorted(errs.items())[:8])
     return "TEST SUITE DID NOT RUN: %s (exit %s: %s)%s%s" % (
-        run["dir"], rc, what, hint, (" -- last output: " + tail) if tail else "")
+        run["dir"],
+        rc,
+        what,
+        hint,
+        (" -- last output: " + tail) if tail else "",
+    )
 
 
 # ----------------------------------------------------------------------- C runtime
+
 
 def c_runtime(src_root, funcs=None, population=None):
     """`population`: the whole export, against which a C++ entry point's qualified name
     must be unique when it is called by name rather than by its exact type."""
     if funcs is not None:
         import native_c
-        return native_c.compile_sources(src_root, funcs, os.path.join(WORK, "native-units"),
-                                        population=population)
+
+        return native_c.compile_sources(
+            src_root, funcs, os.path.join(WORK, "native-units"), population=population
+        )
     return _c_runtime_whole(src_root)
 
 
@@ -1932,13 +2234,20 @@ def _c_runtime_whole(src_root, funcs=None):
     Same oracle, different runtime: the point of the Core language is that one semantics
     is checked against whichever real implementation produced the code."""
     import native_c
-    srcs = sorted(p for ext in ("c", "cc", "cpp", "cxx")
-                  for p in glob.glob(os.path.join(src_root, "**", "*." + ext), recursive=True))
-    if not srcs: return None
+
+    srcs = sorted(
+        p
+        for ext in ("c", "cc", "cpp", "cxx")
+        for p in glob.glob(os.path.join(src_root, "**", "*." + ext), recursive=True)
+    )
+    if not srcs:
+        return None
     import tempfile, platform, shlex
+
     native_work = tempfile.mkdtemp(prefix="native-", dir=WORK)
-    lib = os.path.join(native_work, "libautoform_diff_c" +
-                       (".dylib" if sys.platform == "darwin" else ".so"))
+    lib = os.path.join(
+        native_work, "libautoform_diff_c" + (".dylib" if sys.platform == "darwin" else ".so")
+    )
     arch = ["-arch", platform.machine()] if sys.platform == "darwin" else []
     cpp = any(not s.endswith(".c") for s in srcs)
     symbols = {}
@@ -1950,54 +2259,89 @@ def _c_runtime_whole(src_root, funcs=None):
             wrapper = os.path.join(native_work, "unit%d.cpp" % source_index)
             lines = ["#include <cstdint>", "#include " + json.dumps(os.path.abspath(source))]
             for idx, f in enumerate(funcs):
-                if os.path.realpath(os.path.join(src_root, f.get("file", ""))) != os.path.realpath(source):
+                if os.path.realpath(os.path.join(src_root, f.get("file", ""))) != os.path.realpath(
+                    source
+                ):
                     continue
                 name = f.get("sourceName", f["name"])
                 argtypes, ret = f.get("paramTypes", []), f.get("returnType", "")
-                if not re.fullmatch(r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*", name) or len(argtypes) != len(f["params"]):
+                if not re.fullmatch(r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*", name) or len(
+                    argtypes
+                ) != len(f["params"]):
                     continue
-                if not ret or any(not re.fullmatch(r"[A-Za-z_][\w: ]*", t) for t in [ret, *argtypes]):
+                if not ret or any(
+                    not re.fullmatch(r"[A-Za-z_][\w: ]*", t) for t in [ret, *argtypes]
+                ):
                     continue
-                if not f.get("returnIntegerType") or any(not t for t in f.get("paramIntegerTypes", [])):
+                if not f.get("returnIntegerType") or any(
+                    not t for t in f.get("paramIntegerTypes", [])
+                ):
                     continue
                 symbol = "autoform_native_%d" % idx
-                cpp_types = {"i8": "int8_t", "u8": "uint8_t", "i16": "int16_t", "u16": "uint16_t",
-                             "i32": "int32_t", "u32": "uint32_t", "i64": "int64_t", "u64": "uint64_t"}
-                args = ", ".join(cpp_types[t] + " a%d" % i for i, t in enumerate(f["paramIntegerTypes"]))
+                cpp_types = {
+                    "i8": "int8_t",
+                    "u8": "uint8_t",
+                    "i16": "int16_t",
+                    "u16": "uint16_t",
+                    "i32": "int32_t",
+                    "u32": "uint32_t",
+                    "i64": "int64_t",
+                    "u64": "uint64_t",
+                }
+                args = ", ".join(
+                    cpp_types[t] + " a%d" % i for i, t in enumerate(f["paramIntegerTypes"])
+                )
                 values = ", ".join("a%d" % i for i in range(len(argtypes)))
-                lines.append('extern "C" auto %s(%s) { return %s(%s); }' % (symbol, args, name, values))
+                lines.append(
+                    'extern "C" auto %s(%s) { return %s(%s); }' % (symbol, args, name, values)
+                )
                 symbols[f["name"]] = symbol
             with open(wrapper, "w") as fh:
                 fh.write("\n".join(lines))
             units.append(wrapper)
         srcs = units
-    r = subprocess.run(["c++" if cpp else "cc", "-shared", "-fPIC", "-O0", *arch, "-o", lib] + srcs +
-                       shlex.split(os.environ.get("AUTOFORM_CFLAGS", "")),
-                       capture_output=True, text=True, timeout=180)
+    r = subprocess.run(
+        ["c++" if cpp else "cc", "-shared", "-fPIC", "-O0", *arch, "-o", lib]
+        + srcs
+        + shlex.split(os.environ.get("AUTOFORM_CFLAGS", "")),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
     if r.returncode != 0:
-        print("cc failed:", r.stderr[:300]); return None
-    outcome = native_c.worker(dict(operation='probe', library=lib, symbols=[]))
-    if outcome['status'] != 'ok':
-        print('native load failed:', json.dumps(outcome)); return None
+        print("cc failed:", r.stderr[:300])
+        return None
+    outcome = native_c.worker(dict(operation="probe", library=lib, symbols=[]))
+    if outcome["status"] != "ok":
+        print("native load failed:", json.dumps(outcome))
+        return None
 
     def get(f):
         # The ABI is part of the oracle. Guessing int for pointers, long or uint64
         # manufactures divergences and can crash the process being measured.
         args = f.get("paramIntegerTypes", [])
         ret = f.get("returnIntegerType", "")
-        if len(args) != len(f["params"]) or ret not in native_c.TYPES or any(t not in native_c.TYPES for t in args):
+        if (
+            len(args) != len(f["params"])
+            or ret not in native_c.TYPES
+            or any(t not in native_c.TYPES for t in args)
+        ):
             return None
-        symbol = symbols.get(f['name'], f['name'])
-        if native_c.worker(dict(operation='probe', library=lib, symbols=[symbol]))['status'] != 'ok':
+        symbol = symbols.get(f["name"], f["name"])
+        if (
+            native_c.worker(dict(operation="probe", library=lib, symbols=[symbol]))["status"]
+            != "ok"
+        ):
             return None
         return native_c.NativeFunction(lib, symbol, args, ret)
+
     return get
 
 
 def call_in_child(fn, args):
     """Compatibility value interface; the report uses structured observations."""
     result = fn.observe(args)
-    return result['values'][0] if result['status'] == 'ok' else None
+    return result["values"][0] if result["status"] == "ok" else None
 
 
 def call_in_child_twice(fn, args):
@@ -2015,7 +2359,7 @@ def call_in_child_twice(fn, args):
     way: an impressive-sounding pile of "UB found" that is entirely an artifact.
     """
     result = fn.observe(args, repeat=2)
-    return tuple(result['values']) if result['status'] == 'ok' else (None, None)
+    return tuple(result["values"]) if result["status"] == "ok" else (None, None)
 
 
 def observe_c_plan(cget, plan, repeat=1):
@@ -2023,18 +2367,27 @@ def observe_c_plan(cget, plan, repeat=1):
     first, second, failures, counts = {}, {}, [], {}
     for index, (function, args) in enumerate(plan):
         fn = cget(function)
-        result = fn.observe(args, repeat=repeat) if fn else dict(status='unavailable')
-        status = result['status']
+        result = fn.observe(args, repeat=repeat) if fn else dict(status="unavailable")
+        status = result["status"]
         counts[status] = counts.get(status, 0) + 1
-        if status == 'ok':
-            first[index] = result['values'][0]
+        if status == "ok":
+            first[index] = result["values"][0]
             if repeat == 2:
-                second[index] = result['values'][1]
+                second[index] = result["values"][1]
         else:
-            failures.append(dict(function=function['name'], file=function.get('file', ''),
-                                 args=args, **result))
-    return first, second, dict(planned=len(plan), outcomes=counts, failures=failures,
-                              isolation='fresh process per case; repeated calls share one process')
+            failures.append(
+                dict(function=function["name"], file=function.get("file", ""), args=args, **result)
+            )
+    return (
+        first,
+        second,
+        dict(
+            planned=len(plan),
+            outcomes=counts,
+            failures=failures,
+            isolation="fresh process per case; repeated calls share one process",
+        ),
+    )
 
 
 from boundary_values import typed_boundary_pool  # noqa: E402  (shared with machine_regress)
@@ -2055,16 +2408,20 @@ def c_argument_cases(argtypes, ncases, random_arg, boundaries=False, literals=()
     takes every fourth case after the first, drawn with its own generator seeded by the
     literals, so both revisions of an unchanged pool draw the same; empty, nothing changes.
     """
-    pick = random.Random("autoform-literal-inputs:" + ",".join(map(str, literals))) if literals else None
+    pick = (
+        random.Random("autoform-literal-inputs:" + ",".join(map(str, literals)))
+        if literals
+        else None
+    )
     for index in range(ncases):
         if index == 0:
-            yield [0] * len(argtypes), 'boundary-zero'
+            yield [0] * len(argtypes), "boundary-zero"
         elif literals and index % 4 == 3:
-            yield [t(pick.choice(literals)).value for t in argtypes], 'boundary-literal'
+            yield [t(pick.choice(literals)).value for t in argtypes], "boundary-literal"
         elif boundaries and index % 2 == 0:
-            yield [random.choice(typed_boundary_pool(t)) for t in argtypes], 'boundary-typed'
+            yield [random.choice(typed_boundary_pool(t)) for t in argtypes], "boundary-typed"
         else:
-            yield [t(random_arg()).value for t in argtypes], 'random'
+            yield [t(random_arg()).value for t in argtypes], "random"
 
 
 def load_module(path, root):
@@ -2080,12 +2437,15 @@ def load_module(path, root):
     The path loader stays as the fallback, for a corpus that is not an importable package."""
     rel = os.path.relpath(path, root)
     m = find_module(rel)
-    if m is not None and os.path.realpath(getattr(m, "__file__", "") or "") == os.path.realpath(path):
+    if m is not None and os.path.realpath(getattr(m, "__file__", "") or "") == os.path.realpath(
+        path
+    ):
         return m
     # An installed package or stdlib module with the same name is not the corpus.
     # For standalone files use a private identity so e.g. numbers.py cannot resolve
     # to Python's already-imported standard library module.
     import hashlib
+
     name = "_autoform_source_" + hashlib.sha256(os.path.abspath(path).encode()).hexdigest()[:16]
     spec = importlib.util.spec_from_file_location(name, path)
     m = importlib.util.module_from_spec(spec)
@@ -2094,9 +2454,11 @@ def load_module(path, root):
     try:
         spec.loader.exec_module(m)
         return m
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         # The by-name import's failure (if any) is the informative one; keep it.
-        IMPORT_ERRORS.setdefault(rel, "%s (by path): %s: %s" % (rel, type(e).__name__, str(e)[:300]))
+        IMPORT_ERRORS.setdefault(
+            rel, "%s (by path): %s: %s" % (rel, type(e).__name__, str(e)[:300])
+        )
         return None
 
 
@@ -2118,12 +2480,15 @@ LANG_BY_EXT = runtime_backends.LANG_BY_EXT
 # rides) its own constructor: the UNTAGGED integer path is one width per language (Java
 # `int`, Go `int`), and a `long`/`int8` operation is exact only when the exporter tagged
 # it. Kotlin additionally has structural string `==` where `.java` holes.
-DIALECT_FOR = {"python": ("python", True), "c": ("cLike", True),
-               "java": ("java", False),
-               "go": ("go", False),
-               "js": ("javascript", True),
-               "ts": ("javascript", True),
-               "kotlin": ("java", False)}
+DIALECT_FOR = {
+    "python": ("python", True),
+    "c": ("cLike", True),
+    "java": ("java", False),
+    "go": ("go", False),
+    "js": ("javascript", True),
+    "ts": ("javascript", True),
+    "kotlin": ("java", False),
+}
 
 TOOLCHAIN = runtime_backends.TOOLCHAIN
 
@@ -2156,15 +2521,24 @@ def have(cmd):
 
 def missing_tools(lang):
     if lang == "kotlin":
-        return [] if runtime_backends.kotlin_toolchain() and have("javac") else ["Kotlin JVM compiler and JDK"]
+        return (
+            []
+            if runtime_backends.kotlin_toolchain() and have("javac")
+            else ["Kotlin JVM compiler and JDK"]
+        )
     return [c for c in TOOLCHAIN.get(lang, []) if not have(c)]
 
 
 def runtime_version(lang):
-    commands = {"python": [sys.executable, "--version"], "c": ["cc", "--version"],
-                "java": ["java", "-version"], "go": ["go", "version"],
-                "js": ["node", "--version"], "ts": ["node", "--version"],
-                "kotlin": ["kotlinc", "-version"]}
+    commands = {
+        "python": [sys.executable, "--version"],
+        "c": ["cc", "--version"],
+        "java": ["java", "-version"],
+        "go": ["go", "version"],
+        "js": ["node", "--version"],
+        "ts": ["node", "--version"],
+        "kotlin": ["kotlinc", "-version"],
+    }
     try:
         if lang == "kotlin" and runtime_backends.kotlin_toolchain():
             commands[lang] = runtime_backends.kotlin_toolchain()[0] + ["-version"]
@@ -2176,7 +2550,17 @@ def runtime_version(lang):
 
 # ------------------------------------------------------------------------ JVM backend
 
-JAVA_PRIM = ("int", "long", "short", "byte", "char", "float", "double", "boolean", "java.lang.String")
+JAVA_PRIM = (
+    "int",
+    "long",
+    "short",
+    "byte",
+    "char",
+    "float",
+    "double",
+    "boolean",
+    "java.lang.String",
+)
 # Parameter types the driver can supply a value for. `CharSequence` is the parameter
 # type of most of commons-lang3's `StringUtils` surface (`isEmpty(CharSequence)`,
 # `indexOf(CharSequence, int)`, ...); a `String` IS a `CharSequence` (JLS §4.10.2, java.lang
@@ -2201,8 +2585,10 @@ JAVA_SOURCEPATH_ENV = "AUTOFORM_JAVA_SOURCEPATH"
 JAVA_CLASSPATH_ENV = "AUTOFORM_JAVA_CLASSPATH"
 JAVA_PROCESSORPATH_ENV = "AUTOFORM_JAVA_PROCESSORPATH"
 STRING_POOL = runtime_backends.STRING_POOL
-JAVA_SIG = re.compile(r'^(?P<cls>[\w.$]+)\.(?P<meth>[\w$<>]+):(?P<ret>[\w.$\[\]]+)'
-                      r'\((?P<args>.*)\)$')
+JAVA_SIG = re.compile(
+    r"^(?P<cls>[\w.$]+)\.(?P<meth>[\w$<>]+):(?P<ret>[\w.$\[\]]+)"
+    r"\((?P<args>.*)\)$"
+)
 # Boxed parameter types, drawn ONLY from the JVM's box cache (JLS §5.1.7: boxing an int,
 # short, byte or long in -128..127, a char in 0..127 or a boolean yields the same object
 # every time). Core spells a box as the primitive's value, so `a == b` on two boxes is a
@@ -2212,9 +2598,14 @@ JAVA_SIG = re.compile(r'^(?P<cls>[\w.$]+)\.(?P<meth>[\w$<>]+):(?P<ret>[\w.$\[\]]
 # Boxed floating-point values have no cache at all and are not parameters here; as a
 # RESULT any box compares by value, so `Double`/`Float` are accepted there.
 # `BigDecimal` has no Core counterpart and stays refused.
-JAVA_BOXED = {"java.lang.Integer": "int", "java.lang.Long": "long", "java.lang.Short": "short",
-              "java.lang.Byte": "byte", "java.lang.Character": "char",
-              "java.lang.Boolean": "boolean"}
+JAVA_BOXED = {
+    "java.lang.Integer": "int",
+    "java.lang.Long": "long",
+    "java.lang.Short": "short",
+    "java.lang.Byte": "byte",
+    "java.lang.Character": "char",
+    "java.lang.Boolean": "boolean",
+}
 JAVA_BOXED_RETURNS = tuple(JAVA_BOXED) + ("java.lang.Double", "java.lang.Float")
 JAVA_BOX_POOL = {"char": [0, 1, 31, 32, 63, 64, 127]}
 JAVA_BOX_INT_POOL = [0, 1, -1, 127, -128, 31, 32, 63, 64]
@@ -2226,7 +2617,7 @@ JAVA_STATIC_HOLDER = "<module>static:"
 # A read outside the scanned tree is a hole in the model (`field:<f>:non-object` or
 # `field:<f>:static-not-captured`), never a guessed value.
 JAVA_CALL_TREE_LIMIT = 400
-JVM_DRIVER_TIMEOUT = 300   # seconds for one AutoformDriver run over every planned call
+JVM_DRIVER_TIMEOUT = 300  # seconds for one AutoformDriver run over every planned call
 
 
 def java_static_key(cls):
@@ -2234,14 +2625,15 @@ def java_static_key(cls):
     return "<static>" + cls
 
 
-PROJECT_CLASS = re.compile(r'[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)+')
+PROJECT_CLASS = re.compile(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)+")
 
 
 def kotlin_enum_candidate(t):
     """A signature type that MAY be a project enum: a qualified class outside the platform
     libraries. Only the driver knows; a class that is not an enum is refused by name."""
     return bool(PROJECT_CLASS.fullmatch(t)) and not t.startswith(
-        ("java.", "javax.", "jdk.", "sun.", "kotlin.", "kotlinx."))
+        ("java.", "javax.", "jdk.", "sun.", "kotlin.", "kotlinx.")
+    )
 
 
 def this_uses(body, owner=None, by_name=None):
@@ -2312,8 +2704,10 @@ def singleton_encoding(kind, uses):
     needs both -- reads `this.code` AND compares `this == RED` -- has no faithful starting
     state. A companion has no `fnref` spelling at all."""
     if "dropped" in uses:
-        return ("calls a member of its own class through a qualified name; the export "
-                "drops that receiver argument")
+        return (
+            "calls a member of its own class through a qualified name; the export "
+            "drops that receiver argument"
+        )
     if "unfollowed" in uses:
         return "calls a member of its own class that the export does not include"
     if kind == "class":
@@ -2322,8 +2716,10 @@ def singleton_encoding(kind, uses):
         if kind == "companion":
             return "companion receiver used as a value: the model has no name for it"
         if "field" in uses:
-            return ("%s receiver is both a field holder and a value: the model spells it "
-                    "two ways and a case can start from only one" % kind)
+            return (
+                "%s receiver is both a field holder and a value: the model spells it "
+                "two ways and a case can start from only one" % kind
+            )
         return "value"
     return "heap"
 
@@ -2915,19 +3311,19 @@ public class AutoformDriver {
 """
 
 
-JAVA_PACKAGE = re.compile(r'^\s*package\s+([\w.]+)\s*;', re.MULTILINE)
+JAVA_PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 
 
 def java_package(path):
     """The `package` a .java file declares, or None for the default package."""
     try:
-        with open(path, encoding='utf-8', errors='replace') as handle:
+        with open(path, encoding="utf-8", errors="replace") as handle:
             head = handle.read(65536)
     except OSError:
         return None
     # Strip block and line comments so a commented-out declaration cannot win.
-    head = re.sub(r'/\*.*?\*/', ' ', head, flags=re.DOTALL)
-    head = re.sub(r'//[^\n]*', ' ', head)
+    head = re.sub(r"/\*.*?\*/", " ", head, flags=re.DOTALL)
+    head = re.sub(r"//[^\n]*", " ", head)
     match = JAVA_PACKAGE.search(head)
     return match.group(1) if match else None
 
@@ -2954,7 +3350,7 @@ def java_source_roots(sources):
         if not package:
             roots.add(directory)
             continue
-        for part in reversed(package.split('.')):
+        for part in reversed(package.split(".")):
             if os.path.basename(directory) != part:
                 directory = None
                 break
@@ -2969,12 +3365,12 @@ def java_source_roots(sources):
 def java_source_text(path):
     """A .java file with comments and string/char literals blanked, or '' if unreadable."""
     try:
-        with open(path, encoding='utf-8', errors='replace') as handle:
+        with open(path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
     except OSError:
-        return ''
-    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.DOTALL)
-    text = re.sub(r'//[^\n]*', ' ', text)
+        return ""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", " ", text)
     return re.sub(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'', '""', text)
 
 
@@ -2990,13 +3386,20 @@ def java_body_refs(body):
     while stack:
         node = stack.pop()
         if isinstance(node, dict):
-            if node.get("k") == "field" and isinstance(node.get("a"), dict) \
-                    and isinstance(node.get("f"), str):
+            if (
+                node.get("k") == "field"
+                and isinstance(node.get("a"), dict)
+                and isinstance(node.get("f"), str)
+            ):
                 base = node["a"]
                 if base.get("k") in ("fnref", "name") and isinstance(base.get("v"), str):
                     reads.add(("fq" if base["k"] == "fnref" else "simple", base["v"], node["f"]))
-            elif node.get("k") == "setField" and isinstance(node.get("r"), dict) \
-                    and node["r"].get("k") == "name" and isinstance(node["r"].get("v"), str):
+            elif (
+                node.get("k") == "setField"
+                and isinstance(node.get("r"), dict)
+                and node["r"].get("k") == "name"
+                and isinstance(node["r"].get("v"), str)
+            ):
                 # `S.f = v` through a simple name writes the holder object in Core.
                 reads.add(("write", node["r"]["v"], node.get("f")))
             elif node.get("k") == "call" and isinstance(node.get("f"), str):
@@ -3016,12 +3419,13 @@ def java_enum_types(types, roots):
         parts = t.replace("$", ".").split(".")
         for i in range(1, len(parts)):
             rel = os.path.join(*parts[:i], parts[i] + ".java")
-            path = next((os.path.join(r, rel) for r in roots
-                         if os.path.isfile(os.path.join(r, rel))), None)
+            path = next(
+                (os.path.join(r, rel) for r in roots if os.path.isfile(os.path.join(r, rel))), None
+            )
             if path is None:
                 continue
-            if re.search(r'\benum\s+%s\b' % re.escape(parts[-1]), java_source_text(path)):
-                found[t] = ".".join(parts[:i + 1]) + "".join("$" + p for p in parts[i + 1:])
+            if re.search(r"\benum\s+%s\b" % re.escape(parts[-1]), java_source_text(path)):
+                found[t] = ".".join(parts[: i + 1]) + "".join("$" + p for p in parts[i + 1 :])
             break
     return found
 
@@ -3057,7 +3461,7 @@ class JavaNames:
             text = java_source_text(os.path.join(self.src_root, file or ""))
             pkg = JAVA_PACKAGE.search(text)
             single, ondemand = {}, False
-            for imp in re.finditer(r'^\s*import\s+(static\s+)?([\w.]+)(\.\*)?\s*;', text, re.M):
+            for imp in re.finditer(r"^\s*import\s+(static\s+)?([\w.]+)(\.\*)?\s*;", text, re.M):
                 if imp.group(1):
                     continue
                 if imp.group(3):
@@ -3072,8 +3476,8 @@ class JavaNames:
         for cls in self.classes.get(file, ()):
             chain = cls.split("$")
             for i in range(len(chain)):
-                prefix = "$".join(chain[:i + 1])
-                if re.split(r'[.$]', prefix)[-1] == name:
+                prefix = "$".join(chain[: i + 1])
+                if re.split(r"[.$]", prefix)[-1] == name:
                     here.add(prefix)
                 if prefix + "$" + name in self.known:
                     here.add(prefix + "$" + name)
@@ -3095,25 +3499,29 @@ class JavaNames:
         if name not in self.bound_names:
             # A lower-case name is a variable by Java convention; not treating it as a
             # class only leaves reads unbound (holes), it never binds a wrong class.
-            meanings = ({self.resolve_in(file, name) for file in self.uses.get(name, ())}
-                        if name[:1].isupper() else {None})
-            self.bound_names[name] = (next(iter(meanings))
-                                      if len(meanings) == 1 and None not in meanings else None)
+            meanings = (
+                {self.resolve_in(file, name) for file in self.uses.get(name, ())}
+                if name[:1].isupper()
+                else {None}
+            )
+            self.bound_names[name] = (
+                next(iter(meanings)) if len(meanings) == 1 and None not in meanings else None
+            )
         return self.bound_names[name]
 
 
 def java_failure_category(stderr):
     """Bucket a javac failure so the report says WHY, not just how many."""
-    text = stderr or ''
-    if 'does not exist' in text and 'package' in text:
-        return 'unresolved package (missing classpath or source root)'
-    if 'cannot find symbol' in text:
-        return 'unresolved symbol (missing classpath or source root)'
-    if 'invalid source release' in text or 'invalid target release' in text:
-        return 'javac release mismatch'
-    if 'error: cannot access' in text:
-        return 'unreadable dependency'
-    return 'other javac error'
+    text = stderr or ""
+    if "does not exist" in text and "package" in text:
+        return "unresolved package (missing classpath or source root)"
+    if "cannot find symbol" in text:
+        return "unresolved symbol (missing classpath or source root)"
+    if "invalid source release" in text or "invalid target release" in text:
+        return "javac release mismatch"
+    if "error: cannot access" in text:
+        return "unreadable dependency"
+    return "other javac error"
 
 
 def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
@@ -3165,6 +3573,7 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
     now by name: `.length` is the `op:sizeOf:array-length` hole and an out-of-range
     index raises IndexError in Core."""
     import base64
+
     work = os.path.join(WORK, "java")
     classes = os.path.join(work, "classes")
     os.makedirs(classes, exist_ok=True)
@@ -3188,15 +3597,24 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
     collection_params = ("java.util.List", "java.util.Set", "java.util.Collection", "java.util.Map")
     if not kotlin:
         sigs = [JAVA_SIG.match(f["name"]) for f in holefree]
-        wanted = {t for m in sigs if m
-                  for t in [a for a in m.group("args").split(",") if a] + [m.group("ret")]
-                  if t not in JAVA_ARG_TYPES and t not in JAVA_BOXED_RETURNS
-                  and t not in ("void", "ANY") and "[" not in t and not t.startswith("java.")}
+        wanted = {
+            t
+            for m in sigs
+            if m
+            for t in [a for a in m.group("args").split(",") if a] + [m.group("ret")]
+            if t not in JAVA_ARG_TYPES
+            and t not in JAVA_BOXED_RETURNS
+            and t not in ("void", "ANY")
+            and "[" not in t
+            and not t.startswith("java.")
+        }
         # An instance method of a corpus enum runs on one of its constants.
-        wanted |= {m.group("cls") for m, f in zip(sigs, holefree)
-                   if m and f["params"][0:1] == ["this"]}
-        all_roots = java_source_roots(sorted({os.path.join(src_root, f["file"])
-                                              for f in universe if f.get("file")}))
+        wanted |= {
+            m.group("cls") for m, f in zip(sigs, holefree) if m and f["params"][0:1] == ["this"]
+        }
+        all_roots = java_source_roots(
+            sorted({os.path.join(src_root, f["file"]) for f in universe if f.get("file")})
+        )
         enums = java_enum_types(sorted(wanted), all_roots) if wanted else {}
     else:
         enums, all_roots = {}, []
@@ -3206,16 +3624,22 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
             if ":<unresolvedSignature>(" in f["name"]:
                 # kotlin2cpg names a function this way when it could not type a parameter
                 # or the result, usually a type from a dependency not on the classpath.
-                skipped[f["name"]] = ("unresolved signature: the frontend could not type a "
-                                      "parameter or the result (typically a dependency type not on the classpath)")
+                skipped[f["name"]] = (
+                    "unresolved signature: the frontend could not type a "
+                    "parameter or the result (typically a dependency type not on the classpath)"
+                )
             continue
         args = [a for a in m.group("args").split(",") if a]
         instance = f["params"][0:1] == ["this"]
         # A Kotlin top-level extension function (`fun T.f()`) also has `this` first, but
         # its receiver is an ordinary first argument: Joern lists its type in the
         # signature, and the owner is the package, not the receiver's class.
-        extension = (kotlin and instance and len(args) == len(f["params"])
-                     and (f.get("paramTypes") or [None])[0] != m.group("cls"))
+        extension = (
+            kotlin
+            and instance
+            and len(args) == len(f["params"])
+            and (f.get("paramTypes") or [None])[0] != m.group("cls")
+        )
         instance = instance and not extension
         if "this" in f["params"][1:]:
             skipped[f["name"]] = "instance method: needs a receiver"
@@ -3238,15 +3662,26 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                     "extension receiver the exported parameter list does not name (%d "
                     "type(s) for %d parameter(s): %s); a call needs both the class instance "
                     "and a %s receiver, which the driver does not build"
-                    % (args[0].rsplit(".", 1)[-1], len(args), len(own), ", ".join(own) or "none",
-                       args[0].rsplit(".", 1)[-1]))
+                    % (
+                        args[0].rsplit(".", 1)[-1],
+                        len(args),
+                        len(own),
+                        ", ".join(own) or "none",
+                        args[0].rsplit(".", 1)[-1],
+                    )
+                )
                 continue
             skipped[f["name"]] = (
                 "signature/parameter count disagree: the exported signature lists %d "
                 "parameter type(s) (%s), the exported parameter list has %d (%s)%s"
-                % (len(args), ", ".join(a.rsplit(".", 1)[-1] for a in args) or "none",
-                   len(f["params"]) - instance, ", ".join(own) or "none",
-                   "; a receiver `this` is not counted" if instance else ""))
+                % (
+                    len(args),
+                    ", ".join(a.rsplit(".", 1)[-1] for a in args) or "none",
+                    len(f["params"]) - instance,
+                    ", ".join(own) or "none",
+                    "; a receiver `this` is not counted" if instance else "",
+                )
+            )
             continue
         # `void` is a result for any Java method: the driver's `enc(null)` is `unit`, which
         # the outcome check below accepts only when the signature says `void`, and a throw
@@ -3257,8 +3692,11 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         # A Java `CharSequence` result is accepted where a String one is: `enc` encodes a
         # returned String, and any other CharSequence comes back `ref|<class>` and is
         # refused per case by name (`returned a ...: no faithful Core encoding`).
-        returns = JAVA_PRIM + (("void",) if instance or not kotlin else ()) \
+        returns = (
+            JAVA_PRIM
+            + (("void",) if instance or not kotlin else ())
             + (() if kotlin else ("java.lang.CharSequence",))
+        )
         boxed_args = () if kotlin else tuple(JAVA_BOXED)
         boxed_rets = () if kotlin else JAVA_BOXED_RETURNS
         coll_args = () if kotlin else collection_params
@@ -3276,7 +3714,8 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 "array signature: %s -- the model has no faithful Java array "
                 "(`.length` is the `op:sizeOf:array-length` hole; an out-of-range "
                 "index raises IndexError in Core, ArrayIndexOutOfBoundsException on "
-                "the JVM)" % array)
+                "the JVM)" % array
+            )
             continue
         # A Kotlin member: a project class in the signature may be an enum, which the model
         # spells `fnref "<enum>$<ENTRY>"`; the driver decides, and refuses any other class
@@ -3284,17 +3723,32 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         # have to name the type, and one the thunk cannot see would sink its whole file.
         # (Java's corpus enums, `enums`, are heap cells instead; the two never mix.)
         enum_ok = kotlin_enum_candidate if kotlin and instance else (lambda t: False)
-        bad = [a for a in args if a not in JAVA_ARG_TYPES and a not in boxed_args
-               and a not in coll_args and a not in enums and not enum_ok(a)]
+        bad = [
+            a
+            for a in args
+            if a not in JAVA_ARG_TYPES
+            and a not in boxed_args
+            and a not in coll_args
+            and a not in enums
+            and not enum_ok(a)
+        ]
         ret = m.group("ret")
-        if not bad and ret not in returns and ret not in boxed_rets and ret not in enums \
-                and not enum_ok(ret):
+        if (
+            not bad
+            and ret not in returns
+            and ret not in boxed_rets
+            and ret not in enums
+            and not enum_ok(ret)
+        ):
             bad = [ret]
         if bad:
             first = bad[0]
-            skipped[f["name"]] = ("non-primitive signature" if kotlin else
-                                  "non-primitive signature: %s is not primitive, String, "
-                                  "a cached box or a corpus enum" % first)
+            skipped[f["name"]] = (
+                "non-primitive signature"
+                if kotlin
+                else "non-primitive signature: %s is not primitive, String, "
+                "a cached box or a corpus enum" % first
+            )
             continue
         src = os.path.join(src_root, f.get("file", ""))
         if not os.path.exists(src):
@@ -3319,7 +3773,8 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         info["boxed_or_enum_signature_candidates"] = len(extended)
         info["collection_signature_candidates"] = len(collections_typed)
         info["enum_receiver_candidates"] = sum(
-            1 for f, m, _, _ in cands if f["params"][0:1] == ["this"] and m.group("cls") in enums)
+            1 for f, m, _, _ in cands if f["params"][0:1] == ["this"] and m.group("cls") in enums
+        )
     if not cands:
         return [], info, skipped
     compiled = set()
@@ -3328,8 +3783,11 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         kotlin_files = {c[3] for c in cands}
         names, failures, runtime = runtime_backends.compile_kotlin(src_root, cands, work, info)
         skipped.update(failures)
-        cands = [(f, JAVA_SIG.match(names[f["name"]]), args, src)
-                 for f, _, args, src in cands if f["name"] in names]
+        cands = [
+            (f, JAVA_SIG.match(names[f["name"]]), args, src)
+            for f, _, args, src in cands
+            if f["name"] in names
+        ]
         compiled.update(c[3] for c in cands)
         info["files_candidate"] = len(kotlin_files)
         if "compile_failing_files" in info:
@@ -3361,9 +3819,9 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         # `-proc:none` keeps a project's annotation processors off our compile path;
         # implicit compilation stays ON so classes pulled in via -sourcepath land in
         # `classes/` and are present on the classpath when the driver runs.
-        r = sandbox.sandboxed(["javac", "-nowarn", *processing, *sourcepath,
-                               "-d", classes, src], cwd=work, work=work).run(
-            capture_output=True, text=True, start_new_session=True)
+        r = sandbox.sandboxed(
+            ["javac", "-nowarn", *processing, *sourcepath, "-d", classes, src], cwd=work, work=work
+        ).run(capture_output=True, text=True, start_new_session=True)
         if r.returncode == 0:
             compiled.add(src)
         else:
@@ -3387,9 +3845,11 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
     if not cands:
         return [], info, skipped
     open(os.path.join(work, "AutoformDriver.java"), "w").write(JAVA_DRIVER)
-    r = sandbox.sandboxed(["javac", "-nowarn", "-d", classes,
-                           os.path.join(work, "AutoformDriver.java")], cwd=work, work=work).run(
-        capture_output=True, text=True, start_new_session=True)
+    r = sandbox.sandboxed(
+        ["javac", "-nowarn", "-d", classes, os.path.join(work, "AutoformDriver.java")],
+        cwd=work,
+        work=work,
+    ).run(capture_output=True, text=True, start_new_session=True)
     if r.returncode != 0:
         info["driver"] = "failed to compile: " + r.stderr[:200]
         return [], info, skipped
@@ -3465,24 +3925,33 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
     statics_requested = static_writers = 0
     for f, m, argtypes, _ in cands:
         requests, simple = tree_reads(f) if not kotlin else ([], {})
-        queries = (tree_queries(f)
-                   if any(t in collection_params for t in argtypes) else False)
+        queries = tree_queries(f) if any(t in collection_params for t in argtypes) else False
         if requests is None:
             requests, static_writers = [], static_writers + 1
         statics_requested += bool(requests)
-        wanted_enums = sorted({enums[t] for t in argtypes + [m.group("ret")] if t in enums}
-                              | ({enums[m.group("cls")]} if f["params"][0:1] == ["this"]
-                                 and m.group("cls") in enums else set()))
-        env = [str(len(requests))] + [x for req in requests for x in req] \
-            + [str(len(wanted_enums))] + wanted_enums
+        wanted_enums = sorted(
+            {enums[t] for t in argtypes + [m.group("ret")] if t in enums}
+            | (
+                {enums[m.group("cls")]}
+                if f["params"][0:1] == ["this"] and m.group("cls") in enums
+                else set()
+            )
+        )
+        env = (
+            [str(len(requests))]
+            + [x for req in requests for x in req]
+            + [str(len(wanted_enums))]
+            + wanted_enums
+        )
         spool, mined_ints = STRING_POOL, []
         if LITERAL_INPUTS:
             # The literals of the function and its file (`--literal-inputs`), from the
             # export, so the cross-revision run and its control draw the same strings.
             # `stats=info`: a literal Lean cannot represent (a lone surrogate) is dropped
             # and counted in `literals_unencodable` instead of raising at `v.encode()`.
-            mined, mined_ints = runtime_backends.mined_literals(f, universe, EXTRA_LITERALS.get(f["name"], ()),
-                                                                stats=info)
+            mined, mined_ints = runtime_backends.mined_literals(
+                f, universe, EXTRA_LITERALS.get(f["name"], ()), stats=info
+            )
             spool = list(dict.fromkeys(STRING_POOL + runtime_backends.string_inputs(mined)))
             mined_ints = runtime_backends.integer_inputs(mined_ints)
         for iteration in range(max(1, ncases)):
@@ -3496,8 +3965,11 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                     else:
                         # A longer pool must not make null rarer than the fixed pool did
                         # (1 in 9): a regression on the null input is as likely to be seen.
-                        v = (None if not kotlin and random.random() < 1 / (len(STRING_POOL) + 1)
-                             else random.choice(spool))
+                        v = (
+                            None
+                            if not kotlin and random.random() < 1 / (len(STRING_POOL) + 1)
+                            else random.choice(spool)
+                        )
                     vals.append(("unit",) if v is None else ("str", v))
                     enc += [t, "!" if v is None else base64.b64encode(v.encode()).decode()]
                 elif t == "boolean" or t == "java.lang.Boolean":
@@ -3526,8 +3998,7 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                     # equality -- the driver then refuses a BOXED element, whose kind
                     # Core's int encoding conflates.
                     vals.append(("collarg", len(vals)))
-                    enc += ["jcoll:" + t + (":q" if queries else ""),
-                            str(iteration + len(vals))]
+                    enc += ["jcoll:" + t + (":q" if queries else ""), str(iteration + len(vals))]
                 elif t not in JAVA_ARG_TYPES:
                     # A Kotlin enum parameter: the driver picks the entry and reports it
                     # in the Kotlin spelling (`ktenum:`, never null; Java's corpus enums
@@ -3556,28 +4027,61 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
             # A Kotlin member runs on the receiver the driver finds for its class (`kt:`);
             # an enum's entry is chosen by the iteration, so the entries are spread. A Java
             # enum's instance method runs on constant `iteration mod n` (`enum:`).
-            target = (("kt:%s:%d" % (m.group("cls"), iteration)) if instance and kotlin
-                      else ("enum:%s#%d" % (on_enum, iteration)) if on_enum
-                      else ("new:" if instance else "") + m.group("cls"))
-            calls.append("|".join([str(len(calls)), target,
-                                   m.group("meth"), str(len(argtypes))] + enc
-                                  + ([] if kotlin else env)))
-            plan.append((f["name"], vals, instance, m.group("cls").rsplit(".", 1)[-1],
-                         m.group("ret") == "void", simple, on_enum,
-                         this_uses(f.get("body"), m.group("cls"), by_name) if instance and kotlin
-                         else None))
+            target = (
+                ("kt:%s:%d" % (m.group("cls"), iteration))
+                if instance and kotlin
+                else ("enum:%s#%d" % (on_enum, iteration))
+                if on_enum
+                else ("new:" if instance else "") + m.group("cls")
+            )
+            calls.append(
+                "|".join(
+                    [str(len(calls)), target, m.group("meth"), str(len(argtypes))]
+                    + enc
+                    + ([] if kotlin else env)
+                )
+            )
+            plan.append(
+                (
+                    f["name"],
+                    vals,
+                    instance,
+                    m.group("cls").rsplit(".", 1)[-1],
+                    m.group("ret") == "void",
+                    simple,
+                    on_enum,
+                    this_uses(f.get("body"), m.group("cls"), by_name)
+                    if instance and kotlin
+                    else None,
+                )
+            )
     if not kotlin:
         info["candidates_reading_statics"] = statics_requested
         info["candidates_writing_statics"] = static_writers
     # `--add-opens`: the driver reads the collection behind a `Collections.unmodifiable*`
     # view to check it compares by `equals` (a TreeMap with a comparator does not).
-    launch = sandbox.sandboxed(["java", "--add-opens", "java.base/java.util=ALL-UNNAMED",
-                                "-cp", classpath, "AutoformDriver"], cwd=work, work=work)
+    launch = sandbox.sandboxed(
+        [
+            "java",
+            "--add-opens",
+            "java.base/java.util=ALL-UNNAMED",
+            "-cp",
+            classpath,
+            "AutoformDriver",
+        ],
+        cwd=work,
+        work=work,
+    )
     info["sandbox"] = launch.record
     driver_failure = None
     try:
-        out = launch.run(input="\n".join(calls) + "\n", capture_output=True, text=True,
-                         timeout=JVM_DRIVER_TIMEOUT, start_new_session=True)
+        out = launch.run(
+            input="\n".join(calls) + "\n",
+            capture_output=True,
+            text=True,
+            timeout=JVM_DRIVER_TIMEOUT,
+            start_new_session=True,
+        )
     except subprocess.TimeoutExpired as e:
         # A hung driver used to escape as a traceback and no conformance.json at all.
         # Every planned call is unusable with this reason -- partial answers from a run
@@ -3585,15 +4089,18 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         # that compared the rest cleanly.
         driver_failure = "driver timed out after %d s" % JVM_DRIVER_TIMEOUT
         info["driver_timed_out_after_s"] = JVM_DRIVER_TIMEOUT
-        out = subprocess.CompletedProcess(launch.argv, None, stdout="",
-                                          stderr=runtime_backends.output_tail(e.stderr))
+        out = subprocess.CompletedProcess(
+            launch.argv, None, stdout="", stderr=runtime_backends.output_tail(e.stderr)
+        )
         print("  JVM %s" % driver_failure)
     info["driver_returncode"] = out.returncode
     if out.returncode or (out.stderr or "").strip():
         info["driver_stderr_tail"] = runtime_backends.output_tail(out.stderr)
         if out.returncode:
-            print("  JVM driver exited with rc=%s; see conformance.json driver_stderr_tail"
-                  % out.returncode)
+            print(
+                "  JVM driver exited with rc=%s; see conformance.json driver_stderr_tail"
+                % out.returncode
+            )
     phases = lambda: {"pre": [], "post": []}
     got, state = {}, collections.defaultdict(phases)
     statics, consts = collections.defaultdict(phases), collections.defaultdict(phases)
@@ -3674,7 +4181,9 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
             v = value(kind, payload, cells)
             if v is None:
                 return "receiver field %r holds a %s: no faithful Core encoding" % (
-                    fname, payload or kind)
+                    fname,
+                    payload or kind,
+                )
             cell.append((fname, v))
         return [cls, cell]
 
@@ -3688,8 +4197,9 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         for enum, const in consts[i]["pre"]:
             if enum not in badenum[i]:
                 layout.setdefault((enum, const), None)
-        holders = sorted({canon for _, canon, _, kind, _ in statics[i]["pre"]
-                          if canon and kind != "bad"})
+        holders = sorted(
+            {canon for _, canon, _, kind, _ in statics[i]["pre"] if canon and kind != "bad"}
+        )
         for k, key in enumerate(layout):
             layout[key] = first + len(holders) + k
         pre_cells, post_cells, refused = [], [], collections.Counter()
@@ -3709,12 +4219,17 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 for fname, kind, payload in cfields[i][(when, enum, const)]:
                     v = value(kind, payload, layout)
                     if v is None:
-                        return ("enum constant %s.%s field %r: %s"
-                                % (enum, const, fname, payload or "no Core encoding"))
+                        return "enum constant %s.%s field %r: %s" % (
+                            enum,
+                            const,
+                            fname,
+                            payload or "no Core encoding",
+                        )
                     cell.append((fname, v))
                 out_cells.append([enum.rsplit(".", 1)[-1], cell])
-        if [c[0] for c in pre_cells] != [c[0] for c in post_cells] or \
-                [[k for k, _ in c[1]] for c in pre_cells] != [[k for k, _ in c[1]] for c in post_cells]:
+        if [c[0] for c in pre_cells] != [c[0] for c in post_cells] or [
+            [k for k, _ in c[1]] for c in pre_cells
+        ] != [[k for k, _ in c[1]] for c in post_cells]:
             return "static state after the call was not reported in full"
         glob = []
         for req, canon, _, kind, _ in statics[i]["pre"]:
@@ -3744,8 +4259,10 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
             continue
         if None in vals:
             # Kotlin enum arguments: the entry the driver chose, as a `Val.fn`.
-            vals = [("fn", enumargs[i][j]) if v is None and j in enumargs[i] else v
-                    for j, v in enumerate(vals)]
+            vals = [
+                ("fn", enumargs[i][j]) if v is None and j in enumargs[i] else v
+                for j, v in enumerate(vals)
+            ]
             if None in vals:
                 unusable[name] = "enum argument not reported by the JVM driver"
                 continue
@@ -3770,8 +4287,9 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 if const == "":
                     v = ("unit",)
                 elif (v[2], const) not in layout:
-                    why = ("enum argument has no heap cell: %s"
-                           % badenum[i].get(v[2], "constant not reported"))
+                    why = "enum argument has no heap cell: %s" % badenum[i].get(
+                        v[2], "constant not reported"
+                    )
                     break
                 else:
                     v = ("ref", layout[(v[2], const)])
@@ -3785,9 +4303,12 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 built = value(kind, rest, layout) if kind else None
                 if built is None:
                     why = "collection argument not built: " + (
-                        rest if kind == "bad"
-                        else "no faithful Core encoding" if kind
-                        else "not reported by the JVM driver")
+                        rest
+                        if kind == "bad"
+                        else "no faithful Core encoding"
+                        if kind
+                        else "not reported by the JVM driver"
+                    )
                     break
                 v = built
             args.append(v)
@@ -3797,11 +4318,14 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         if r[0] == "OK":
             outcome = value(r[1], "|".join(r[2:]) if len(r) > 2 else "", layout)
             if outcome is None and r[1] == "enum":
-                unusable[name] = "returned an enum constant whose type was not laid out before the call"
+                unusable[name] = (
+                    "returned an enum constant whose type was not laid out before the call"
+                )
                 continue
             if outcome is None and r[1] == "ref":
                 unusable[name] = "returned a %s: no faithful Core encoding" % (
-                    r[2] if len(r) > 2 else "?")
+                    r[2] if len(r) > 2 else "?"
+                )
                 continue
             if outcome is None or (outcome == ("unit",) and not void):
                 unusable[name] = "returned null: no faithful Core counterpart"
@@ -3812,8 +4336,14 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
         else:
             unusable[name] = "JVM driver error: " + (r[1] if len(r) > 1 else "?")
             continue
-        case = {"name": name, "heap": pre_cells, "self": None,
-                "args": args, "outcome": outcome, "origin": "random"}
+        case = {
+            "name": name,
+            "heap": pre_cells,
+            "self": None,
+            "args": args,
+            "outcome": outcome,
+            "origin": "random",
+        }
         if glob:
             case["globals"] = glob
         if instance and kotlin:
@@ -3830,8 +4360,9 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 # `this` is only ever a VALUE in this body, and the model spells this
                 # singleton `fnref model_name`: the case passes exactly that value. No
                 # field is read or written through `this`, so there is no heap state.
-                case.update(self=("fn", model_name), args=[("fn", model_name)] + args,
-                            origin="constructed")
+                case.update(
+                    self=("fn", model_name), args=[("fn", model_name)] + args, origin="constructed"
+                )
                 cases.append(case)
                 continue
         if on_enum:
@@ -3840,7 +4371,8 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
             const = enumargs[i].get(-1)
             if (on_enum, const) not in layout:
                 unusable[name] = "enum receiver has no heap cell: %s" % badenum[i].get(
-                    on_enum, "constant not reported")
+                    on_enum, "constant not reported"
+                )
                 continue
             me = ("ref", layout[(on_enum, const)])
             case.update(self=me, post_heap=post_cells, args=[me] + args, origin="constructed")
@@ -3855,8 +4387,13 @@ def java_backend(src_root, holefree, ncases, kotlin=False, universe=None):
                 continue
             # The rendered method takes `this` as its first parameter and reads `self`;
             # both name the one receiver object.
-            case.update(heap=[pre] + pre_cells, self=("ref", 0), post_heap=[post] + post_cells,
-                        args=[("ref", 0)] + args, origin="constructed")
+            case.update(
+                heap=[pre] + pre_cells,
+                self=("ref", 0),
+                post_heap=[post] + post_cells,
+                args=[("ref", 0)] + args,
+                origin="constructed",
+            )
             if kotlin:
                 receiver_kinds[kinds[i][0] + " (heap)"] += 1
         with_enums += bool(layout)
@@ -3881,15 +4418,20 @@ def go_backend(src_root, holefree, ncases):
 def node_backend(src_root, holefree, ncases, lang, universe=None):
     literals = None
     if LITERAL_INPUTS:
+
         def literals(f):
-            mined, _ = runtime_backends.mined_literals(f, universe or holefree,
-                                                       EXTRA_LITERALS.get(f["name"], ()))
+            mined, _ = runtime_backends.mined_literals(
+                f, universe or holefree, EXTRA_LITERALS.get(f["name"], ())
+            )
             return runtime_backends.string_inputs(mined)
-    return runtime_backends.node_backend(src_root, holefree, ncases, lang, WORK, literals=literals,
-                                         universe=universe)
+
+    return runtime_backends.node_backend(
+        src_root, holefree, ncases, lang, WORK, literals=literals, universe=universe
+    )
 
 
 # ---------------------------------------------------------------------------- main
+
 
 def sandbox_record():
     """The confinement of the running oracle process, for conformance.json."""
@@ -3898,9 +4440,11 @@ def sandbox_record():
         return dict(inherited, inherited=True)
     if sandbox.policy() == "off":
         return sandbox.off_record()
-    return sandbox.none_record("differential.main() was entered in process; the oracle "
-                               "re-executes itself under the sandbox only from its "
-                               "command-line entry (python scripts/differential.py ...)")
+    return sandbox.none_record(
+        "differential.main() was entered in process; the oracle "
+        "re-executes itself under the sandbox only from its "
+        "command-line entry (python scripts/differential.py ...)"
+    )
 
 
 def sandbox_reexec():
@@ -3916,34 +4460,55 @@ def sandbox_reexec():
         return
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     argv = sys.argv[1:]
-    cache = (os.path.abspath(argv[argv.index("--cache-dir") + 1]) if "--cache-dir" in argv
-             else os.path.join(repo, ".autoform-work"))
+    cache = (
+        os.path.abspath(argv[argv.index("--cache-dir") + 1])
+        if "--cache-dir" in argv
+        else os.path.join(repo, ".autoform-work")
+    )
     os.makedirs(cache, exist_ok=True)
     writable = [os.getcwd(), os.path.join(repo, ".lake"), cache]
     # The trees the `unshare` fallback binds read-only: the corpus and its test suite
     # (the mechanisms that deny writes everywhere else do not need the list).
-    subject = [a for i, a in enumerate(argv) if os.path.isdir(a)
-               and (i == 0 or argv[i - 1] != "--cache-dir")]
+    subject = [
+        a
+        for i, a in enumerate(argv)
+        if os.path.isdir(a) and (i == 0 or argv[i - 1] != "--cache-dir")
+    ]
     if os.environ.get("AUTOFORM_DIFF_KEEP"):
         os.makedirs(os.environ["AUTOFORM_DIFF_KEEP"], exist_ok=True)
         writable.append(os.environ["AUTOFORM_DIFF_KEEP"])
     box = _tempfile.mkdtemp(prefix="autoform_sandbox_%d_" % os.getpid())
     try:
-        launch = sandbox.sandboxed([sys.executable, *sys.argv], cwd=os.getcwd(), work=box,
-                                   writable=writable, read_only=subject)
+        launch = sandbox.sandboxed(
+            [sys.executable, *sys.argv],
+            cwd=os.getcwd(),
+            work=box,
+            writable=writable,
+            read_only=subject,
+        )
     except sandbox.SandboxUnavailable as exc:
         __import__("shutil").rmtree(box, ignore_errors=True)
         print("REFUSING to run: " + str(exc))
-        json.dump({"status": "REFUSED: no sandbox", "sandbox": sandbox.none_record(str(exc)),
-                   "argv": sys.argv[1:], "agree": 0, "total": 0, "divergences": 0,
-                   "inconclusive": 0, "rate": "n/a"},
-                  open("conformance.json", "w"), indent=1)
+        json.dump(
+            {
+                "status": "REFUSED: no sandbox",
+                "sandbox": sandbox.none_record(str(exc)),
+                "argv": sys.argv[1:],
+                "agree": 0,
+                "total": 0,
+                "divergences": 0,
+                "inconclusive": 0,
+                "rate": "n/a",
+            },
+            open("conformance.json", "w"),
+            indent=1,
+        )
         sys.exit(2)
     env = dict(launch.env, AUTOFORM_SANDBOX_BOX=box)
     os.execve(launch.argv[0], launch.argv, env)
 
 
-CAP_FLOOR = 2              # cases each function keeps under the case cap, when it has them
+CAP_FLOOR = 2  # cases each function keeps under the case cap, when it has them
 
 
 def c_plan_cap_record(plan, limit):
@@ -3953,9 +4518,11 @@ def c_plan_cap_record(plan, limit):
     `(function, args)` pairs. All zero/empty when the plan fits."""
     kept = {f["name"] for f, _ in plan[:limit]}
     tail = [f["name"] for f, _ in plan[limit:]]
-    return {"dropped_c_plan": len(tail),
-            "functions_affected_c_plan": sorted(set(tail)),
-            "functions_dropped_c_plan": sorted(set(tail) - kept)}
+    return {
+        "dropped_c_plan": len(tail),
+        "functions_affected_c_plan": sorted(set(tail)),
+        "functions_dropped_c_plan": sorted(set(tail) - kept),
+    }
 
 
 def cap_cases(cases, limit, rng=random):
@@ -4009,21 +4576,28 @@ def skip_record(skipped, focus, sample=40):
     the text before the first `:`, so `non-primitive signature: X is ...` buckets with
     every other refused type -- and is the figure to aggregate. Counting the sample
     instead reported 25/13/2 of a 232-skip run."""
-    by_reason = collections.Counter(str(reason).split(":", 1)[0].strip()
-                                    for reason in skipped.values())
-    return {"backend_skipped": dict(sorted(skipped.items(),
-                                           key=lambda kv: kv[0] not in (focus or ()))[:sample]),
-            "backend_skipped_sampled": len(skipped) > sample,
-            "backend_skipped_total": len(skipped),
-            "backend_skipped_by_reason": dict(sorted(by_reason.items(),
-                                                     key=lambda kv: (-kv[1], kv[0])))}
+    by_reason = collections.Counter(
+        str(reason).split(":", 1)[0].strip() for reason in skipped.values()
+    )
+    return {
+        "backend_skipped": dict(
+            sorted(skipped.items(), key=lambda kv: kv[0] not in (focus or ()))[:sample]
+        ),
+        "backend_skipped_sampled": len(skipped) > sample,
+        "backend_skipped_total": len(skipped),
+        "backend_skipped_by_reason": dict(
+            sorted(by_reason.items(), key=lambda kv: (-kv[1], kv[0]))
+        ),
+    }
 
 
 def main():
     argv = [a for a in sys.argv[1:]]
     tests_override = None
     if "--tests" in argv:
-        i = argv.index("--tests"); tests_override = argv[i + 1]; del argv[i:i + 2]
+        i = argv.index("--tests")
+        tests_override = argv[i + 1]
+        del argv[i : i + 2]
     # `--focus FILE` (JSON list of function names) keeps only the recorded/constructed/random
     # cases of those functions, BEFORE the case cap, so a change's functions are not
     # crowded out of the cap by the rest of the suite (the cap draws at random within an
@@ -4035,13 +4609,14 @@ def main():
         i = argv.index("--focus")
         with open(argv[i + 1], encoding="utf-8") as handle:
             focus = set(json.load(handle))
-        del argv[i:i + 2]
+        del argv[i : i + 2]
     # `--wasm` turns on the sandboxed second C implementation. It is OPT-IN, and
     # deliberately so: it changes which cases are attempted and which are withheld from
     # the Lean comparison, so it changes the denominator. A flag that silently altered
     # the basis would make new rates look comparable to old ones when they are not.
     wasm_mode = "--wasm" in argv
-    if wasm_mode: argv.remove("--wasm")
+    if wasm_mode:
+        argv.remove("--wasm")
     # `--literal-inputs`: also draw string (and integer) inputs from the literals of each
     # function's body and file (`runtime_backends.mined_literals`), and `--literals FILE`
     # (JSON: function name -> extra strings, pr mode's head-revision literals) adds to
@@ -4051,12 +4626,13 @@ def main():
     # executed (`change_coverage` in conformance.json).
     global LITERAL_INPUTS, EXTRA_LITERALS
     LITERAL_INPUTS = "--literal-inputs" in argv
-    if LITERAL_INPUTS: argv.remove("--literal-inputs")
+    if LITERAL_INPUTS:
+        argv.remove("--literal-inputs")
     if "--literals" in argv:
         i = argv.index("--literals")
         with open(argv[i + 1], encoding="utf-8") as handle:
             EXTRA_LITERALS = json.load(handle)
-        del argv[i:i + 2]
+        del argv[i : i + 2]
         LITERAL_INPUTS = True
     # `--universe FILE`: a wider export than the model (pr mode's whole base export when
     # the model is the compared functions' cut), read by the JVM and Node backends for
@@ -4065,13 +4641,13 @@ def main():
     if "--universe" in argv:
         i = argv.index("--universe")
         universe = analysis_functions(deep_json.load(argv[i + 1]))
-        del argv[i:i + 2]
+        del argv[i : i + 2]
     changed_lines = None
     if "--changed-lines" in argv:
         i = argv.index("--changed-lines")
         with open(argv[i + 1], encoding="utf-8") as handle:
             changed_lines = {k: set(v) for k, v in json.load(handle).items()}
-        del argv[i:i + 2]
+        del argv[i : i + 2]
     # `--language js|ts|java|go|kotlin|python|c` names the runtime explicitly. The
     # extension vote stays the default because it cannot be wrong silently -- it refuses
     # on a mixed or unknown corpus -- but a corpus whose files carry no extension the
@@ -4079,14 +4655,19 @@ def main():
     # needs a way to say what it is. The override is RECORDED in conformance.json.
     lang_override = None
     if "--language" in argv:
-        i = argv.index("--language"); lang_override = argv[i + 1]; del argv[i:i + 2]
+        i = argv.index("--language")
+        lang_override = argv[i + 1]
+        del argv[i : i + 2]
     # `--no-cache` forces every function back through the interpreter; `--cache-dir`
     # relocates the per-function verdict store (default `<repo>/.autoform-work/oracle`).
     use_cache = "--no-cache" not in argv
-    if not use_cache: argv.remove("--no-cache")
+    if not use_cache:
+        argv.remove("--no-cache")
     cache_dir = None
     if "--cache-dir" in argv:
-        i = argv.index("--cache-dir"); cache_dir = argv[i + 1]; del argv[i:i + 2]
+        i = argv.index("--cache-dir")
+        cache_dir = argv[i + 1]
+        del argv[i : i + 2]
     ast_path, src_root, lean_mod = argv[0], argv[1], argv[2]
     ncases = int(argv[3]) if len(argv) > 3 else 5
     # What confines THIS process. The Python leg traces the corpus's test suite in
@@ -4094,8 +4675,13 @@ def main():
     # entry (`sandbox_reexec`); a `main()` entered in process (the test suite's fixture)
     # is not confined and says so. Each driver it spawns records its own launch.
     SANDBOX = sandbox_record()
-    print("sandbox: %s%s" % (SANDBOX["mechanism"],
-                             "" if SANDBOX.get("enforced") else " (NOT enforced: %s)" % SANDBOX.get("reason")))
+    print(
+        "sandbox: %s%s"
+        % (
+            SANDBOX["mechanism"],
+            "" if SANDBOX.get("enforced") else " (NOT enforced: %s)" % SANDBOX.get("reason"),
+        )
+    )
     # Static coverage and sampling use the same source bodies as the Lean ledger,
     # including refusals introduced when suspended generators are lowered.
     funcs = analysis_functions(deep_json.load(ast_path))
@@ -4108,41 +4694,75 @@ def main():
 
     # ---- which real runtime does this corpus need?
     lang, exts = detect_language(funcs)
-    RUNTIME = {"python": "cpython", "c": "cc", "java": "jvm", "go": "go",
-               "js": "node", "ts": "node", "kotlin": "kotlin"}
+    RUNTIME = {
+        "python": "cpython",
+        "c": "cc",
+        "java": "jvm",
+        "go": "go",
+        "js": "node",
+        "ts": "node",
+        "kotlin": "kotlin",
+    }
     if lang_override is not None:
         if lang_override not in RUNTIME:
-            print("REFUSING to run: --language %r is not one of %s"
-                  % (lang_override, sorted(RUNTIME)))
+            print(
+                "REFUSING to run: --language %r is not one of %s" % (lang_override, sorted(RUNTIME))
+            )
             return 2
         if lang is not None and lang != lang_override:
-            print("  --language %s overrides the extension vote (%s); the override is "
-                  "recorded in conformance.json" % (lang_override, lang))
+            print(
+                "  --language %s overrides the extension vote (%s); the override is "
+                "recorded in conformance.json" % (lang_override, lang)
+            )
         lang = lang_override
     if lang is None:
-        print("REFUSING to run: cannot identify the corpus language from its file "
-              "extensions %s. Defaulting to CPython would report agreement between the "
-              "Lean semantics and a runtime that never ran this code." % sorted(exts))
-        json.dump({"module": module_tag, "ast": os.path.abspath(ast_path),
-                   "status": "REFUSED: unknown source language", "sandbox": SANDBOX,
-                   "extensions": exts, "agree": 0, "total": 0, "divergences": 0,
-                   "inconclusive": 0, "rate": "n/a",
-                   "coverage": {"population": len(funcs), "compared": 0,
-                                "covered_metric": "compared",
-                                "compared_fraction": 0.0}},
-                  open("conformance.json", "w"), indent=1)
+        print(
+            "REFUSING to run: cannot identify the corpus language from its file "
+            "extensions %s. Defaulting to CPython would report agreement between the "
+            "Lean semantics and a runtime that never ran this code." % sorted(exts)
+        )
+        json.dump(
+            {
+                "module": module_tag,
+                "ast": os.path.abspath(ast_path),
+                "status": "REFUSED: unknown source language",
+                "sandbox": SANDBOX,
+                "extensions": exts,
+                "agree": 0,
+                "total": 0,
+                "divergences": 0,
+                "inconclusive": 0,
+                "rate": "n/a",
+                "coverage": {
+                    "population": len(funcs),
+                    "compared": 0,
+                    "covered_metric": "compared",
+                    "compared_fraction": 0.0,
+                },
+            },
+            open("conformance.json", "w"),
+            indent=1,
+        )
         return 2
     runtime = RUNTIME[lang]
-    is_c = (lang == "c")
+    is_c = lang == "c"
     want_dialect, exact = DIALECT_FOR[lang]
     missing = missing_tools(lang)
-    print("language: %s (%s) -> runtime %s%s"
-          % (lang, ", ".join("%s x%d" % (e, n) for e, n in sorted(exts.items())),
-             runtime, "" if not missing else "  [MISSING: %s]" % ", ".join(missing)))
+    print(
+        "language: %s (%s) -> runtime %s%s"
+        % (
+            lang,
+            ", ".join("%s x%d" % (e, n) for e, n in sorted(exts.items())),
+            runtime,
+            "" if not missing else "  [MISSING: %s]" % ", ".join(missing),
+        )
+    )
     if not exact:
-        print("  dialect note: Core has no %s-specific dialect yet (only .python, "
-              ".cLike, .javascript exist), so %s runs under an approximation "
-              "outside the exported language-specific numeric operations." % (lang, lang))
+        print(
+            "  dialect note: Core has no %s-specific dialect yet (only .python, "
+            ".cLike, .javascript exist), so %s runs under an approximation "
+            "outside the exported language-specific numeric operations." % (lang, lang)
+        )
 
     holefree = [f for f in funcs if not has_hole(f["body"])]
     # NOTE ON MEASUREMENT BASIS. `skip_varargs` used to exist here and was removed
@@ -4152,26 +4772,34 @@ def main():
     # lands more cases INCONCLUSIVE, so the conclusive denominator is not the same
     # denominator as before. Rates across the two bases are NOT comparable, and the
     # output says which basis produced it rather than leaving a reader to assume.
-    stats = {"skip_unencodable_args": 0, "skip_unencodable_ret": 0,
-             "skip_no_instance": 0, "test_runs": []}
+    stats = {
+        "skip_unencodable_args": 0,
+        "skip_unencodable_ret": 0,
+        "skip_no_instance": 0,
+        "test_runs": [],
+    }
     BASIS = "varargs-attempted-v2"
-    BASIS_NOTE = ("Basis %s: `*args`/`**kwargs` callees are bound (tuple/dict) and "
-                  "attempted rather than skipped; container subclasses and object dict "
-                  "keys are refused; only adjudicated cases count in the denominator. "
-                  "Rates from the earlier `varargs-skipped-v1` basis (e.g. 104/104) are "
-                  "a different measurement and must not be compared." % "v2")
+    BASIS_NOTE = (
+        "Basis %s: `*args`/`**kwargs` callees are bound (tuple/dict) and "
+        "attempted rather than skipped; container subclasses and object dict "
+        "keys are refused; only adjudicated cases count in the denominator. "
+        "Rates from the earlier `varargs-skipped-v1` basis (e.g. 104/104) are "
+        "a different measurement and must not be compared." % "v2"
+    )
 
     if lang == "python":
         BASIS = "python-deadlines-v4"
-        BASIS_NOTE = ("Varargs remain attempted. Functions whose only static holes are "
-                      "unsupported exception-representation fallbacks are also sampled; "
-                      "cases reaching a hole remain inconclusive. Static hole counts "
-                      "are unchanged. Coverage and rates differ from the earlier "
-                      "hole-free-only sampling population. Synthesized native calls now "
-                      "use main-thread signal deadlines, including random free-function "
-                      "calls; timed-out calls are skipped, never recorded as source "
-                      "exceptions. Python's normal recursion limit is preserved. These "
-                      "bounds may change the sample relative to python-exception-guards-v3.")
+        BASIS_NOTE = (
+            "Varargs remain attempted. Functions whose only static holes are "
+            "unsupported exception-representation fallbacks are also sampled; "
+            "cases reaching a hole remain inconclusive. Static hole counts "
+            "are unchanged. Coverage and rates differ from the earlier "
+            "hole-free-only sampling population. Synthesized native calls now "
+            "use main-thread signal deadlines, including random free-function "
+            "calls; timed-out calls are skipped, never recorded as source "
+            "exceptions. Python's normal recursion limit is preserved. These "
+            "bounds may change the sample relative to python-exception-guards-v3."
+        )
 
     # Each non-Python runtime backend samples its own domain and calls its own surface;
     # naming that basis per runtime is what stops a Node rate being read as if it were
@@ -4187,34 +4815,36 @@ def main():
         # the call (earlier v2 runs refused every instance method as "receiver fixture
         # required"): the attempted population is larger than such a run's.
         BASIS = "node-numeric-pool-v2"
-        BASIS_NOTE = ("Node calls each module-scope function of the corpus on a fixed numeric "
-                      "pool (0, 1, -1, 2^31-1, 2^32, 32, 64, -3.75, Infinity, NaN) cycled per "
-                      "parameter -- NOT the corpus's own tests. Numbers are compared as IEEE "
-                      "doubles (Core's small-integer representation of a JS Number is widened "
-                      "before comparison). A returned dense Array or plain object (prototype "
-                      "Object.prototype or null, enumerable string-keyed data properties, no "
-                      "integer-like key) is compared by structure: element by element, and "
-                      "key by key regardless of key order; object identity and aliasing "
-                      "inside the result are not compared. The module-level bindings the "
-                      "call tree reads are read from Node immediately before each call and "
-                      "bound in Core's globals frame (an array or object as a boxed cell); a "
-                      "binding the wire cannot carry refuses the case. An instance method of "
-                      "a module-scope class whose constructor takes no arguments is called on "
-                      "a fresh receiver Node builds with that constructor: the object's own "
-                      "enumerable data properties are reported immediately before the call "
-                      "and again after it (every array or plain object it or a module binding "
-                      "holds as its own cell, so an alias is one address in the model), Core "
-                      "starts from exactly that reported state, and the post-call state of "
-                      "the receiver and of those cells is compared as well as the result. "
-                      "Refused by name: a constructor that throws or takes arguments, a "
-                      "getter or setter, an accessor, symbol or non-enumerable own property, "
-                      "an inherited getter, setter or data property the body touches, a "
-                      "private (#) member the body touches (not observable), and a property "
-                      "value the wire cannot carry. Functions returning class "
-                      "instances, other objects or promises, and functions not reachable at "
-                      "module scope, are skipped and COUNTED under backend_skipped. "
-                      "TypeScript runs through "
-                      "`node --experimental-strip-types`: erasable annotations only.")
+        BASIS_NOTE = (
+            "Node calls each module-scope function of the corpus on a fixed numeric "
+            "pool (0, 1, -1, 2^31-1, 2^32, 32, 64, -3.75, Infinity, NaN) cycled per "
+            "parameter -- NOT the corpus's own tests. Numbers are compared as IEEE "
+            "doubles (Core's small-integer representation of a JS Number is widened "
+            "before comparison). A returned dense Array or plain object (prototype "
+            "Object.prototype or null, enumerable string-keyed data properties, no "
+            "integer-like key) is compared by structure: element by element, and "
+            "key by key regardless of key order; object identity and aliasing "
+            "inside the result are not compared. The module-level bindings the "
+            "call tree reads are read from Node immediately before each call and "
+            "bound in Core's globals frame (an array or object as a boxed cell); a "
+            "binding the wire cannot carry refuses the case. An instance method of "
+            "a module-scope class whose constructor takes no arguments is called on "
+            "a fresh receiver Node builds with that constructor: the object's own "
+            "enumerable data properties are reported immediately before the call "
+            "and again after it (every array or plain object it or a module binding "
+            "holds as its own cell, so an alias is one address in the model), Core "
+            "starts from exactly that reported state, and the post-call state of "
+            "the receiver and of those cells is compared as well as the result. "
+            "Refused by name: a constructor that throws or takes arguments, a "
+            "getter or setter, an accessor, symbol or non-enumerable own property, "
+            "an inherited getter, setter or data property the body touches, a "
+            "private (#) member the body touches (not observable), and a property "
+            "value the wire cannot carry. Functions returning class "
+            "instances, other objects or promises, and functions not reachable at "
+            "module scope, are skipped and COUNTED under backend_skipped. "
+            "TypeScript runs through "
+            "`node --experimental-strip-types`: erasable annotations only."
+        )
     elif lang in ("java", "kotlin"):
         # The two JVM languages share a driver but NOT a measurement basis: Java encodes a
         # corpus enum as heap cells and binds static state, Kotlin calls members on
@@ -4237,88 +4867,98 @@ def main():
         # kotlin v4 (`jvm-kotlin-receivers-v4`): Kotlin members are attempted (v3 refused
         # every one), and a project class in a member's signature is attempted as an enum,
         # so the population differs from a v3 Kotlin report.
-        JVM_POOLS = ("Methods whose whole signature is primitive-or-String are called, "
-                     "reflectively, on a fixed pool per type (0, 1, MAX, MIN, 31, 32, "
-                     "63, 64 for integers; a fixed string list; 0.0, 1.5, -2.25, 2^24, -0.0 "
-                     "for floats). A `CharSequence` parameter receives a String from the "
-                     "same list. ")
-        JVM_SKIPPED = ("Files that do not compile against the corpus's own source roots "
-                       "(plus any roots named in AUTOFORM_JAVA_SOURCEPATH, recorded under "
-                       "backend_info.extra_source_roots, and the dependency classpath and "
-                       "processor path named by AUTOFORM_JAVA_CLASSPATH / "
-                       "AUTOFORM_JAVA_PROCESSORPATH when supplied) are skipped and COUNTED.")
+        JVM_POOLS = (
+            "Methods whose whole signature is primitive-or-String are called, "
+            "reflectively, on a fixed pool per type (0, 1, MAX, MIN, 31, 32, "
+            "63, 64 for integers; a fixed string list; 0.0, 1.5, -2.25, 2^24, -0.0 "
+            "for floats). A `CharSequence` parameter receives a String from the "
+            "same list. "
+        )
+        JVM_SKIPPED = (
+            "Files that do not compile against the corpus's own source roots "
+            "(plus any roots named in AUTOFORM_JAVA_SOURCEPATH, recorded under "
+            "backend_info.extra_source_roots, and the dependency classpath and "
+            "processor path named by AUTOFORM_JAVA_CLASSPATH / "
+            "AUTOFORM_JAVA_PROCESSORPATH when supplied) are skipped and COUNTED."
+        )
         if lang == "java":
             BASIS = "jvm-signatures-statics-v5"  # v5: void statics, CharSequence results, stratified case cap, full skip counts
-            BASIS_NOTE = (JVM_POOLS +
-                          "A String/CharSequence parameter may also be "
-                          "null; a boxed Integer/Long/Short/Byte/Character/Boolean parameter "
-                          "is drawn inside the JVM box cache (so `==` on boxes agrees with "
-                          "value equality) and is never null; an enum the corpus declares is "
-                          "drawn from its constants or null, each constant a heap cell holding "
-                          "its instance fields; a boxed or enum RESULT is compared, as is a "
-                          "`void` one (static or instance) and a `CharSequence` one that is a "
-                          "String (any other CharSequence is refused per case). The static "
-                          "fields the call tree reads (`C.f` with the class implicit or a "
-                          "simple name bound the same way in every file) are read from the JVM "
-                          "immediately before the call and bound in Core's globals frame: "
-                          "scalars, Strings, enum constants, boxes inside the cache, and "
-                          "read-only Set.of/Map.of/List.of/Collections.unmodifiable*/empty*/"
-                          "singleton* collections of String or enum elements over an "
-                          "equals-based collection; anything else is left unbound and counted "
-                          "(backend_info.static_fields_not_bound), so its read is a hole. An "
-                          "instance method (a `void` one included) runs on a "
-                          "fresh receiver built by its class's non-private no-arg constructor "
-                          "(an enum's instance method on one of its constants); "
-                          "the receiver's instance fields, as the JVM reports them after "
-                          "construction, are the object Lean starts from, and its fields after "
-                          "the call are compared as well as the result (origin `constructed`). "
-                          "A receiver holding a non-null reference that is not a String or an "
-                          "enum constant, or that cannot be built, is refused by name, as are "
-                          "other non-primitive signatures. " + JVM_SKIPPED)
+            BASIS_NOTE = (
+                JVM_POOLS + "A String/CharSequence parameter may also be "
+                "null; a boxed Integer/Long/Short/Byte/Character/Boolean parameter "
+                "is drawn inside the JVM box cache (so `==` on boxes agrees with "
+                "value equality) and is never null; an enum the corpus declares is "
+                "drawn from its constants or null, each constant a heap cell holding "
+                "its instance fields; a boxed or enum RESULT is compared, as is a "
+                "`void` one (static or instance) and a `CharSequence` one that is a "
+                "String (any other CharSequence is refused per case). The static "
+                "fields the call tree reads (`C.f` with the class implicit or a "
+                "simple name bound the same way in every file) are read from the JVM "
+                "immediately before the call and bound in Core's globals frame: "
+                "scalars, Strings, enum constants, boxes inside the cache, and "
+                "read-only Set.of/Map.of/List.of/Collections.unmodifiable*/empty*/"
+                "singleton* collections of String or enum elements over an "
+                "equals-based collection; anything else is left unbound and counted "
+                "(backend_info.static_fields_not_bound), so its read is a hole. An "
+                "instance method (a `void` one included) runs on a "
+                "fresh receiver built by its class's non-private no-arg constructor "
+                "(an enum's instance method on one of its constants); "
+                "the receiver's instance fields, as the JVM reports them after "
+                "construction, are the object Lean starts from, and its fields after "
+                "the call are compared as well as the result (origin `constructed`). "
+                "A receiver holding a non-null reference that is not a String or an "
+                "enum constant, or that cannot be built, is refused by name, as are "
+                "other non-primitive signatures. " + JVM_SKIPPED
+            )
         else:
             BASIS = "jvm-kotlin-receivers-v4"
-            BASIS_NOTE = (JVM_POOLS +
-                          "A Kotlin String parameter is never null (non-null by type), and no "
-                          "static state is bound. A top-level function is called through a "
-                          "compiled @JvmStatic thunk (an extension function's thunk calls it "
-                          "on its first argument), primitive-or-String only. "
-                          "A Kotlin member runs, without a thunk, on the receiver the JVM "
-                          "driver finds for its class: an "
-                          "`object`'s INSTANCE, a companion object, enum entries (spread across the "
-                          "cases), or a fresh object from a non-private no-arg constructor (Kotlin "
-                          "generates one when every primary-constructor parameter has a default). Its "
-                          "state is the instance fields plus where Kotlin stores the receiver's "
-                          "properties (an `object`'s are static fields of its class, a companion's of "
-                          "the class that declares it, an enum entry's `name`/`ordinal` come from its "
-                          "accessors); that state is the object Lean starts from and is compared after "
-                          "the call. An enum value -- argument, result or field -- is the model's own "
-                          "spelling `Val.fn \"<enum>$<ENTRY>\"` (never a heap cell, unlike Java); "
-                          "an `object` or enum entry whose body "
-                          "uses `this` only as a value is passed in that spelling instead of as an "
-                          "object (a sibling member called on the same receiver counts its uses too), "
-                          "and a body that needs both spellings, a companion used as a value, a "
-                          "member calling a sibling through a qualified name (the export drops "
-                          "the receiver), a receiver extending a platform class, a returned object and a "
-                          "non-enum class in the signature are refused by name. " + JVM_SKIPPED)
+            BASIS_NOTE = (
+                JVM_POOLS + "A Kotlin String parameter is never null (non-null by type), and no "
+                "static state is bound. A top-level function is called through a "
+                "compiled @JvmStatic thunk (an extension function's thunk calls it "
+                "on its first argument), primitive-or-String only. "
+                "A Kotlin member runs, without a thunk, on the receiver the JVM "
+                "driver finds for its class: an "
+                "`object`'s INSTANCE, a companion object, enum entries (spread across the "
+                "cases), or a fresh object from a non-private no-arg constructor (Kotlin "
+                "generates one when every primary-constructor parameter has a default). Its "
+                "state is the instance fields plus where Kotlin stores the receiver's "
+                "properties (an `object`'s are static fields of its class, a companion's of "
+                "the class that declares it, an enum entry's `name`/`ordinal` come from its "
+                "accessors); that state is the object Lean starts from and is compared after "
+                "the call. An enum value -- argument, result or field -- is the model's own "
+                'spelling `Val.fn "<enum>$<ENTRY>"` (never a heap cell, unlike Java); '
+                "an `object` or enum entry whose body "
+                "uses `this` only as a value is passed in that spelling instead of as an "
+                "object (a sibling member called on the same receiver counts its uses too), "
+                "and a body that needs both spellings, a companion used as a value, a "
+                "member calling a sibling through a qualified name (the export drops "
+                "the receiver), a receiver extending a platform class, a returned object and a "
+                "non-enum class in the signature are refused by name. " + JVM_SKIPPED
+            )
     elif lang == "go":
         BASIS = "go-package-func-v1"
-        BASIS_NOTE = ("Package-level functions with scalar parameters (integers, bool, "
-                      "string, float) and at most one scalar result are called from a "
-                      "generated `_test.go` in a private copy of the module, on a fixed "
-                      "per-type pool (0, 1, -1, MAX, MIN, 2, 31, 32, 63, 64 for integers). "
-                      "Methods, variadics, multi-value returns and non-scalar types are "
-                      "skipped and COUNTED under backend_skipped.")
+        BASIS_NOTE = (
+            "Package-level functions with scalar parameters (integers, bool, "
+            "string, float) and at most one scalar result are called from a "
+            "generated `_test.go` in a private copy of the module, on a fixed "
+            "per-type pool (0, 1, -1, MAX, MIN, 2, 31, 32, 63, 64 for integers). "
+            "Methods, variadics, multi-value returns and non-scalar types are "
+            "skipped and COUNTED under backend_skipped."
+        )
 
     if is_c:
         BASIS = "c-native-typed-boundary-v4"
-        BASIS_NOTE = ("C scalar inputs reserve the first case per function for all-zero "
-                      "arguments, covering a zero/equality boundary. Every other remaining "
-                      "case draws each argument from its ABI type's width boundaries "
-                      "(powers of two straddling 32 and 64 bits, the type's extremes); the "
-                      "rest use the seeded small-integer sampler and declared ABI "
-                      "conversions. This is not exhaustive boundary coverage. Inputs differ "
-                      "from the earlier zero-boundary basis (v3); rates are not directly "
-                      "comparable.")
+        BASIS_NOTE = (
+            "C scalar inputs reserve the first case per function for all-zero "
+            "arguments, covering a zero/equality boundary. Every other remaining "
+            "case draws each argument from its ABI type's width boundaries "
+            "(powers of two straddling 32 and 64 bits, the type's extremes); the "
+            "rest use the seeded small-integer sampler and declared ABI "
+            "conversions. This is not exhaustive boundary coverage. Inputs differ "
+            "from the earlier zero-boundary basis (v3); rates are not directly "
+            "comparable."
+        )
     if wasm_mode and is_c:
         # The denominator moves under `--wasm`: calls where native and wasm-clang
         # disagree are withheld from the Lean comparison and counted as `ub-suspected`
@@ -4339,49 +4979,63 @@ def main():
             "the native-only basis as well. Two separate categories are reported and "
             "NOT counted as UB: `width-sensitive` (functions using `long`/`size_t`, "
             "which are 32-bit on wasm32 and 64-bit natively) and `excluded_from_ub` "
-            "(pointer returns and results unstable across two identical native calls).")
+            "(pointer returns and results unstable across two identical native calls)."
+        )
 
     # cases: dict(name, heap, self, args, outcome, origin)
     cases = []
-    C_WASM_REPORT = []      # filled by the C backend below; surfaced in conformance.json
+    C_WASM_REPORT = []  # filled by the C backend below; surfaced in conformance.json
 
     backend_info, backend_skipped, backend_status = {}, {}, "available"
-    c_plan_cap = {}         # the C backend's pre-execution cut, when that backend ran
+    c_plan_cap = {}  # the C backend's pre-execution cut, when that backend ran
     # `--focus` narrows what the backends compile and run, not only what is kept.
     sampled = focus_population(holefree, focus, same_named=is_c)
     if missing:
         backend_status = "UNSUPPORTED: toolchain absent (%s)" % ", ".join(missing)
-        print("  backend UNSUPPORTED: %s not on PATH — this language has NO runtime "
-              "check, which is a gap in the evidence, not a pass." % ", ".join(missing))
+        print(
+            "  backend UNSUPPORTED: %s not on PATH — this language has NO runtime "
+            "check, which is a gap in the evidence, not a pass." % ", ".join(missing)
+        )
     elif lang in ("java", "kotlin", "go", "js", "ts"):
         if lang in ("java", "kotlin"):
-            cases, backend_info, backend_skipped = java_backend(src_root, sampled,
-                                                                ncases, kotlin=lang == "kotlin",
-                                                                universe=universe or funcs)
+            cases, backend_info, backend_skipped = java_backend(
+                src_root, sampled, ncases, kotlin=lang == "kotlin", universe=universe or funcs
+            )
         elif lang == "go":
             cases, backend_info, backend_skipped = go_backend(src_root, sampled, ncases)
         else:
-            cases, backend_info, backend_skipped = node_backend(src_root, sampled, ncases, lang,
-                                                                universe=universe or funcs)
+            cases, backend_info, backend_skipped = node_backend(
+                src_root, sampled, ncases, lang, universe=universe or funcs
+            )
         if not cases:
-            backend_status = ("UNSUPPORTED: no testable surface%s — "
-                              % ("" if focus is None else " among the --focus functions")
-                              + str(backend_info.get("note", backend_info)))
-        print("  backend %s: %s; %d cases built"
-              % (runtime, json.dumps(backend_info)[:160], len(cases)))
+            backend_status = "UNSUPPORTED: no testable surface%s — " % (
+                "" if focus is None else " among the --focus functions"
+            ) + str(backend_info.get("note", backend_info))
+        print(
+            "  backend %s: %s; %d cases built"
+            % (runtime, json.dumps(backend_info)[:160], len(cases))
+        )
     elif is_c:
         cget = c_runtime(src_root, sampled, population=funcs)
         backend_info = getattr(cget, "info", {})
-        backend_status = backend_info.get("status", "available" if cget else "unsupported: native compilation failed")
+        backend_status = backend_info.get(
+            "status", "available" if cget else "unsupported: native compilation failed"
+        )
         backend_skipped.update(getattr(cget, "skipped", {}))
         if backend_info:
             with open("native-build.json", "w") as build_report:
                 json.dump(backend_info, build_report, indent=2)
-            print("  native C: %d/%d translation units compiled; %d entry points" % (
-                backend_info.get("files_compiled", 0), backend_info.get("files_attempted", 0),
-                backend_info.get("entry_points", 0)))
-        cands = [f for f in sampled
-                 if not f.get("isInit") and (focus is None or f["name"] in focus)]
+            print(
+                "  native C: %d/%d translation units compiled; %d entry points"
+                % (
+                    backend_info.get("files_compiled", 0),
+                    backend_info.get("files_attempted", 0),
+                    backend_info.get("entry_points", 0),
+                )
+            )
+        cands = [
+            f for f in sampled if not f.get("isInit") and (focus is None or f["name"] in focus)
+        ]
         # Fix the argument vectors up front so the native and wasm runs see EXACTLY the
         # same inputs. Generating them twice from the same seeded RNG would drift the
         # moment either side skips a function, and a cross-implementation comparison on
@@ -4393,10 +5047,35 @@ def main():
         # produce it and reporting "none found" would be an empty result dressed as a
         # clean one. This widens what is attempted, which is part of why the basis
         # changes.
-        UB_POOL = [0, 1, -1, 2, 3, 7, 8, 16, 31, 32, 33, 63, 64, 65,
-                   255, 256, 65535, 65536, 1 << 20,
-                   (1 << 31) - 1, -(1 << 31), (1 << 31) - 2, -(1 << 31) + 1,
-                   (1 << 30), -(1 << 30), 0x55555555 - (1 << 32), 0x7ffffffe]
+        UB_POOL = [
+            0,
+            1,
+            -1,
+            2,
+            3,
+            7,
+            8,
+            16,
+            31,
+            32,
+            33,
+            63,
+            64,
+            65,
+            255,
+            256,
+            65535,
+            65536,
+            1 << 20,
+            (1 << 31) - 1,
+            -(1 << 31),
+            (1 << 31) - 2,
+            -(1 << 31) + 1,
+            (1 << 30),
+            -(1 << 30),
+            0x55555555 - (1 << 32),
+            0x7FFFFFFE,
+        ]
 
         def c_arg():
             if wasm_mode and random.random() < 0.55:
@@ -4407,16 +5086,24 @@ def main():
         for f in cands:
             fn = cget(f) if cget else None
             if fn is None:
-                backend_skipped.setdefault(f["name"], "native compile failed or ABI types unavailable")
+                backend_skipped.setdefault(
+                    f["name"], "native compile failed or ABI types unavailable"
+                )
                 continue
-            literals = (runtime_backends.integer_inputs(runtime_backends.mined_literals(f)[1])
-                        if LITERAL_INPUTS else ())
-            for args, origin in c_argument_cases(fn.argtypes, ncases, c_arg, boundaries=True,
-                                                 literals=literals):
+            literals = (
+                runtime_backends.integer_inputs(runtime_backends.mined_literals(f)[1])
+                if LITERAL_INPUTS
+                else ()
+            )
+            for args, origin in c_argument_cases(
+                fn.argtypes, ncases, c_arg, boundaries=True, literals=literals
+            ):
                 plan.append((f, args))
                 origins.append(origin)
-        backend_info['input_strategy'] = ('first case all-zero; every other remaining case '
-                                          'per-type width boundaries; the rest seeded random')
+        backend_info["input_strategy"] = (
+            "first case all-zero; every other remaining case "
+            "per-type width boundaries; the rest seeded random"
+        )
 
         # Bound execution itself, not only the later Lean harness. The cut is the plain
         # head of the plan (what it keeps is pinned by the recorded basis); what it drops
@@ -4430,10 +5117,10 @@ def main():
 
         # ---- native leg (the existing `cc` backend)
         native, native2, execution = observe_c_plan(cget, plan, repeat=2 if wasm_mode else 1)
-        backend_info['native_execution'] = execution
-        for status, count in execution['outcomes'].items():
-            if status != 'ok':
-                stats['skip_c_' + status] = count
+        backend_info["native_execution"] = execution
+        for status, count in execution["outcomes"].items():
+            if status != "ok":
+                stats["skip_c_" + status] = count
 
         # ---- wasm leg (sandbox + second implementation)
         wres, wasm_report = {}, None
@@ -4442,42 +5129,47 @@ def main():
             if not tc["ok"]:
                 # LOUD. A missing toolchain is a gap in the evidence; it must never be
                 # allowed to look like a clean run with nothing to report.
-                wasm_report = {"status": "UNSUPPORTED: no wasm toolchain",
-                               "reason": tc["reason"]}
-                print("  wasm UNSUPPORTED: %s — the sandbox and the UB oracle did NOT "
-                      "run. This is a missing check, not a pass." % tc["reason"])
+                wasm_report = {"status": "UNSUPPORTED: no wasm toolchain", "reason": tc["reason"]}
+                print(
+                    "  wasm UNSUPPORTED: %s — the sandbox and the UB oracle did NOT "
+                    "run. This is a missing check, not a pass." % tc["reason"]
+                )
             else:
-                wdir = os.path.join(WORK, "wasm"); os.makedirs(wdir, exist_ok=True)
+                wdir = os.path.join(WORK, "wasm")
+                os.makedirs(wdir, exist_ok=True)
                 srcs = glob.glob(os.path.join(src_root, "**", "*.c"), recursive=True)
                 wpath, winfo = wasm_backend.compile_wasm(srcs, wdir, tc)
                 if wpath is None:
-                    wasm_report = {"status": "UNSUPPORTED: wasm build failed",
-                                   "reason": winfo.get("error"), "build": winfo}
+                    wasm_report = {
+                        "status": "UNSUPPORTED: wasm build failed",
+                        "reason": winfo.get("error"),
+                        "build": winfo,
+                    }
                     print("  wasm UNSUPPORTED: %s" % winfo.get("error"))
                 else:
                     caller = wasm_backend.WasmCaller(wpath, tc, wdir)
-                    wres = caller.run([{"id": k, "name": f["name"], "args": a}
-                                       for k, (f, a) in enumerate(plan)])
+                    wres = caller.run(
+                        [{"id": k, "name": f["name"], "args": a} for k, (f, a) in enumerate(plan)]
+                    )
                     wasm_report = {"status": "ran", "toolchain": tc, "build": winfo}
 
         # ---- adjudicate the two C implementations against each other
         wtally, ub_findings, trap_detail, excluded = {}, [], {}, []
         width_findings = []
-        width_fns = (wasm_backend.width_sensitive_functions(src_root)
-                     if wasm_mode and wres else set())
+        width_fns = (
+            wasm_backend.width_sensitive_functions(src_root) if wasm_mode and wres else set()
+        )
         for k, (f, args) in enumerate(plan):
             nat = native.get(k)
             if wasm_mode and wres:
-                kind, det = wasm_backend.adjudicate(nat, wres.get(k),
-                                                    native2.get(k))
+                kind, det = wasm_backend.adjudicate(nat, wres.get(k), native2.get(k))
                 wtally[kind] = wtally.get(kind, 0) + 1
                 if kind in ("address-valued", "nondeterministic"):
                     # Recorded, not hidden: these differ for a reason the harness can
                     # point at (two address spaces / an unstable native result), so
                     # they are neither UB evidence nor a fair Lean comparison.
                     if len(excluded) < 40:
-                        excluded.append(dict(function=f["name"], args=args,
-                                             why=kind, **det))
+                        excluded.append(dict(function=f["name"], args=args, why=kind, **det))
                     continue
                 if kind == "trap":
                     tk = "%s: %s" % (f["name"], det.get("kind"))
@@ -4489,13 +5181,19 @@ def main():
                         # widths. Retallied so the UB headline stays honest.
                         wtally["ub-suspected"] -= 1
                         wtally["width-sensitive"] = wtally.get("width-sensitive", 0) + 1
-                    (width_findings if ws else ub_findings).append({
-                        "function": f["name"], "args": args,
-                        "native": det["native"], "wasm": det["wasm"],
-                        "width_sensitive": ws,
-                        "reading": wasm_backend.classify_ub(f["name"], args,
-                                                            det["native"], det["wasm"]),
-                        "reading_is_a_hint": True})
+                    (width_findings if ws else ub_findings).append(
+                        {
+                            "function": f["name"],
+                            "args": args,
+                            "native": det["native"],
+                            "wasm": det["wasm"],
+                            "width_sensitive": ws,
+                            "reading": wasm_backend.classify_ub(
+                                f["name"], args, det["native"], det["wasm"]
+                            ),
+                            "reading_is_a_hint": True,
+                        }
+                    )
                     # NOT a conformance divergence. Core maps UB to `Expr.hole`
                     # (`NumResult.ub`), so where two conforming C implementations
                     # disagree the hole is the CORRECT answer -- scoring this against
@@ -4505,47 +5203,61 @@ def main():
                     continue
             if nat is None:
                 continue
-            cases.append({"name": f["name"], "heap": [], "self": None,
-                          "args": [("int", a) for a in args],
-                          "outcome": ("val", ("int", nat)), "origin": origins[k],
-                          "objs": {}})
+            cases.append(
+                {
+                    "name": f["name"],
+                    "heap": [],
+                    "self": None,
+                    "args": [("int", a) for a in args],
+                    "outcome": ("val", ("int", nat)),
+                    "origin": origins[k],
+                    "objs": {},
+                }
+            )
         if wasm_report is not None:
-            wasm_report.update(calls_planned=len(plan), tally=wtally,
-                               trap_detail=dict(sorted(trap_detail.items(),
-                                                       key=lambda kv: -kv[1])[:30]),
-                               ub_suspected=len(ub_findings),
-                               ub_findings=ub_findings[:60],
-                               width_sensitive=len(width_findings),
-                               width_findings=width_findings[:40],
-                               width_note=(
-                                   "Native/wasm disagreements in functions that use a "
-                                   "pointer-width type (`long`, `size_t`, ...). wasm32 "
-                                   "makes those 32-bit and the native build 64-bit, so "
-                                   "these differ WITHOUT undefined behaviour -- it is "
-                                   "the NumConfig width axis `Core/Numeric.lean` "
-                                   "models. Kept out of `ub_suspected` so that number "
-                                   "means what it says."),
-                               excluded_from_ub=excluded,
-                               excluded_note=(
-                                   "Native/wasm value differences the harness can "
-                                   "attribute to something other than the program's "
-                                   "semantics: a pointer return (two address spaces) "
-                                   "or a native result that is not stable across two "
-                                   "identical calls. Counted here rather than in "
-                                   "`ub_suspected`, and withheld from the Lean "
-                                   "comparison, because neither number answers the "
-                                   "same question."))
+            wasm_report.update(
+                calls_planned=len(plan),
+                tally=wtally,
+                trap_detail=dict(sorted(trap_detail.items(), key=lambda kv: -kv[1])[:30]),
+                ub_suspected=len(ub_findings),
+                ub_findings=ub_findings[:60],
+                width_sensitive=len(width_findings),
+                width_findings=width_findings[:40],
+                width_note=(
+                    "Native/wasm disagreements in functions that use a "
+                    "pointer-width type (`long`, `size_t`, ...). wasm32 "
+                    "makes those 32-bit and the native build 64-bit, so "
+                    "these differ WITHOUT undefined behaviour -- it is "
+                    "the NumConfig width axis `Core/Numeric.lean` "
+                    "models. Kept out of `ub_suspected` so that number "
+                    "means what it says."
+                ),
+                excluded_from_ub=excluded,
+                excluded_note=(
+                    "Native/wasm value differences the harness can "
+                    "attribute to something other than the program's "
+                    "semantics: a pointer return (two address spaces) "
+                    "or a native result that is not stable across two "
+                    "identical calls. Counted here rather than in "
+                    "`ub_suspected`, and withheld from the Lean "
+                    "comparison, because neither number answers the "
+                    "same question."
+                ),
+            )
             if wasm_report["status"] == "ran" and not wtally:
-                wasm_report["status"] = ("SKIPPED: wasm built but zero calls were "
-                                         "comparable — nothing was checked")
-            print("  wasm: %s; %d calls, tally %s, %d ub-suspected"
-                  % (wasm_report["status"], len(plan), json.dumps(wtally),
-                     len(ub_findings)))
+                wasm_report["status"] = (
+                    "SKIPPED: wasm built but zero calls were comparable — nothing was checked"
+                )
+            print(
+                "  wasm: %s; %d calls, tally %s, %d ub-suspected"
+                % (wasm_report["status"], len(plan), json.dumps(wtally), len(ub_findings))
+            )
             C_WASM_REPORT.append(wasm_report)
     elif lang == "python":
         if changed_lines and focus is not None:
-            COVERAGE_KEYS.update(f["name"] for f in funcs
-                                 if f["name"] in focus and f.get("file") in changed_lines)
+            COVERAGE_KEYS.update(
+                f["name"] for f in funcs if f["name"] in focus and f.get("file") in changed_lines
+            )
         wanted, methods, modlevel = set(), [], []
         candidates = python_sampling_candidates(funcs)
         raw_bodies = undecorated_bodies(funcs)
@@ -4558,7 +5270,8 @@ def main():
                     wanted.add(f["name"])
                 continue
             c = classify(f)
-            if not c: continue
+            if not c:
+                continue
             rel, qual, is_meth = c
             wanted.add(f["name"])
             (methods if is_meth else modlevel).append((f, rel, qual))
@@ -4575,39 +5288,57 @@ def main():
         fingerprints = runtime_backends.source_fingerprints(src_root, funcs)
         identities = class_identity_index(funcs, src_root)
         from native_heap import function_identities
+
         callable_ids = function_identities(funcs, src_root)
         encoder_factory = lambda: GraphEncoder(identities, callable_ids)
         if identities is not None:
-            BASIS = 'python-class-slots-v6+class-values-v1'
-            BASIS_NOTE += (' Recovered class metadata selects exact source-file and class-path '
-                           'identities for native object snapshots. Unresolved identities, '
-                           'local-class captures, bound callable state and container subclass '
-                           'state are refused and counted. This changes the sampled population '
-                           'relative to python-deadlines-v4.')
-            BASIS_NOTE += ' Class-valued outcomes compare exact qualified identities.'
-            stats['class_identity_encoding'] = 'qualified-source-declarations'
+            BASIS = "python-class-slots-v6+class-values-v1"
+            BASIS_NOTE += (
+                " Recovered class metadata selects exact source-file and class-path "
+                "identities for native object snapshots. Unresolved identities, "
+                "local-class captures, bound callable state and container subclass "
+                "state are refused and counted. This changes the sampled population "
+                "relative to python-deadlines-v4."
+            )
+            BASIS_NOTE += " Class-valued outcomes compare exact qualified identities."
+            stats["class_identity_encoding"] = "qualified-source-declarations"
         else:
             # A legacy AST carries no `classDeclarations`; plain instances are
             # identified by short class name, which is also what Core's legacy
             # semantics stores in `Obj.cls`, and inherited attributes are named gaps on
             # the Lean side rather than exceptions. Say so in the basis.
-            BASIS_NOTE += (' No recovered class metadata: plain instances are identified '
-                           'by short class name on both sides, and attribute reads that '
-                           'would need the class hierarchy are inconclusive gaps.')
-            stats['class_identity_encoding'] = 'legacy-short-class-names'
+            BASIS_NOTE += (
+                " No recovered class metadata: plain instances are identified "
+                "by short class name on both sides, and attribute reads that "
+                "would need the class hierarchy are inconclusive gaps."
+            )
+            stats["class_identity_encoding"] = "legacy-short-class-names"
         index = build_lineno_index(src_root, rel_files)
         traced = []
         params_by_name = {f["name"]: f["params"] for f in candidates}
         live, pool = {}, {}
         if test_dirs and index:
             print("test suite: %s" % ", ".join(test_dirs))
-            traced = trace_tests(src_root, test_dirs, index, wanted, ncases, stats,
-                                 params_by_name, live, pool, encoder_factory, raw_bodies)
+            traced = trace_tests(
+                src_root,
+                test_dirs,
+                index,
+                wanted,
+                ncases,
+                stats,
+                params_by_name,
+                live,
+                pool,
+                encoder_factory,
+                raw_bodies,
+            )
         elif not test_dirs:
             print("test suite: none discovered under %s (pass --tests DIR)" % src_root)
         else:
-            print("test suite: %s found, but none of the AST's source files resolve "
-                  "under %s — nothing to instrument" % (", ".join(test_dirs), src_root))
+            print(
+                "test suite: %s found, but none of the AST's source files resolve "
+                "under %s — nothing to instrument" % (", ".join(test_dirs), src_root)
+            )
         for r in traced:
             r["origin"] = "test-suite"
             cases.append(r)
@@ -4621,10 +5352,12 @@ def main():
                 run["diagnosis"] = diagnosis
                 print("  " + diagnosis)
         if test_dirs and not traced:
-            print("  (the suite produced no usable calls under %s — if it failed to even "
-                  "collect, point %s (`autoform pr/source --python`) at an interpreter "
-                  "that has the project's dependencies installed)"
-                  % (sys.executable, ORACLE_PYTHON_ENV))
+            print(
+                "  (the suite produced no usable calls under %s — if it failed to even "
+                "collect, point %s (`autoform pr/source --python`) at an interpreter "
+                "that has the project's dependencies installed)"
+                % (sys.executable, ORACLE_PYTHON_ENV)
+            )
 
         # `--focus`: random and constructed cases are built for the focused functions
         # only. The traced suite run above is unchanged: it still records every wanted
@@ -4637,7 +5370,8 @@ def main():
         # (2) random integers for module-level functions (supplement, not substitute)
         for f, rel, qual in modlevel:
             mod = load_module(os.path.join(src_root, rel), src_root)
-            if mod is None or not hasattr(mod, qual): continue
+            if mod is None or not hasattr(mod, qual):
+                continue
             fn = getattr(mod, qual)
             for _ in range(ncases):
                 args = [random.randint(-20, 20) for _ in f["params"]]
@@ -4649,25 +5383,39 @@ def main():
                         got = fn(*args)
                     out = ("val", enc.enc_result(got))
                 except Timeout as exc:
-                    reason = ('skip_native_deadline_unavailable' if isinstance(exc, DeadlineUnavailable)
-                              else 'skip_native_timeout')
+                    reason = (
+                        "skip_native_deadline_unavailable"
+                        if isinstance(exc, DeadlineUnavailable)
+                        else "skip_native_timeout"
+                    )
                     stats[reason] = stats.get(reason, 0) + 1
-                    stats.setdefault('native_deadline_detail', []).append(
-                        {'function': f['name'], 'reason': str(exc), 'origin': 'random'})
+                    stats.setdefault("native_deadline_detail", []).append(
+                        {"function": f["name"], "reason": str(exc), "origin": "random"}
+                    )
                     break
                 except Unencodable:
-                    stats["skip_unencodable_ret"] += 1; continue
-                except Exception as e:                      # noqa: BLE001
+                    stats["skip_unencodable_ret"] += 1
+                    continue
+                except Exception as e:  # noqa: BLE001
                     out = ("exn", type(e).__name__)
                 try:
-                    cases.append(finish_record(enc, {"name": f["name"], "self": None,
-                                 "args": [("int", a) for a in args], "outcome": out,
-                                 "origin": "random"}))
+                    cases.append(
+                        finish_record(
+                            enc,
+                            {
+                                "name": f["name"],
+                                "self": None,
+                                "args": [("int", a) for a in args],
+                                "outcome": out,
+                                "origin": "random",
+                            },
+                        )
+                    )
                     keep_coverage(cases[-1], recorder)
                 except Unencodable as e:
-                    stats['skip_unencodable_post'] = stats.get('skip_unencodable_post', 0) + 1
-                    reasons = stats.setdefault('unencodable_reasons', {})
-                    reason = f['name'] + ': post-state ' + str(e)
+                    stats["skip_unencodable_post"] = stats.get("skip_unencodable_post", 0) + 1
+                    reasons = stats.setdefault("unencodable_reasons", {})
+                    reason = f["name"] + ": post-state " + str(e)
                     reasons[reason] = reasons.get(reason, 0) + 1
             if LITERAL_INPUTS:
                 cases += literal_cases(f, fn, funcs, ncases, stats, encoder_factory)
@@ -4681,32 +5429,48 @@ def main():
         reached = set(c["name"] for c in cases)
         built = constructed_cases(methods, reached, live, pool, stats, ncases, encoder_factory)
         cases += built
-        print("cases constructed for methods the suite never called: %d (%d functions)"
-              % (len(built), len(set(c["name"] for c in built))))
+        print(
+            "cases constructed for methods the suite never called: %d (%d functions)"
+            % (len(built), len(set(c["name"] for c in built)))
+        )
         reached = set(c["name"] for c in cases)
-        stats["skip_no_instance"] = sum(1 for f, _, _ in methods
-                                        if f["name"] not in reached)
+        stats["skip_no_instance"] = sum(1 for f, _, _ in methods if f["name"] not in reached)
 
     focus_record = None
     if focus is not None:
         kept = [c for c in cases if c["name"] in focus]
-        focus_record = {"functions": sorted(focus), "cases_before": len(cases), "cases_kept": len(kept),
-                        "backend_population": len(sampled),
-                        "note": "runtime backends built cases for the focused functions only "
-                                "(C: plus same-named definitions in their files, for the "
-                                "ambiguity check); `cases_before` still counts suite-traced "
-                                "Python cases of other functions, which the trace records"}
-        print("focus: %d of %d recorded cases belong to the %d named function(s)"
-              % (len(kept), len(cases), len(focus)))
+        focus_record = {
+            "functions": sorted(focus),
+            "cases_before": len(cases),
+            "cases_kept": len(kept),
+            "backend_population": len(sampled),
+            "note": "runtime backends built cases for the focused functions only "
+            "(C: plus same-named definitions in their files, for the "
+            "ambiguity check); `cases_before` still counts suite-traced "
+            "Python cases of other functions, which the trace records",
+        }
+        print(
+            "focus: %d of %d recorded cases belong to the %d named function(s)"
+            % (len(kept), len(cases), len(focus))
+        )
         cases = kept
-    case_cap = {"limit": MAX_TOTAL_CASES, "requested": CASE_CAP_SETTING,
-                "recorded": len(cases), "dropped": 0}
+    case_cap = {
+        "limit": MAX_TOTAL_CASES,
+        "requested": CASE_CAP_SETTING,
+        "recorded": len(cases),
+        "dropped": 0,
+    }
     case_cap.update(c_plan_cap)
     if c_plan_cap.get("dropped_c_plan"):
-        print("case cap: the C backend planned %d calls past the cap and never ran them "
-              "(%d function(s) affected, %d lost whole)"
-              % (c_plan_cap["dropped_c_plan"], len(c_plan_cap["functions_affected_c_plan"]),
-                 len(c_plan_cap["functions_dropped_c_plan"])))
+        print(
+            "case cap: the C backend planned %d calls past the cap and never ran them "
+            "(%d function(s) affected, %d lost whole)"
+            % (
+                c_plan_cap["dropped_c_plan"],
+                len(c_plan_cap["functions_affected_c_plan"]),
+                len(c_plan_cap["functions_dropped_c_plan"]),
+            )
+        )
     if len(cases) > MAX_TOTAL_CASES:
         # The cap used to be a silent random sample over everything recorded: on the
         # cachetools 7.1.6 defect hunt (docs/evidence-cachetools.md) 523 suite-traced
@@ -4722,147 +5486,218 @@ def main():
         functions_before = {c["name"] for c in cases}
         cases, duplicates = cap_cases(cases, MAX_TOTAL_CASES)
         after = collections.Counter(c.get("origin") for c in cases)
-        case_cap.update(dropped=case_cap["recorded"] - len(cases),
-                        duplicates_dropped=duplicates, per_function_floor=CAP_FLOOR,
-                        functions_dropped=len(functions_before - {c["name"] for c in cases}),
-                        dropped_by_origin={k: before[k] - after.get(k, 0) for k in before
-                                           if before[k] - after.get(k, 0)})
-        print("case cap: %d recorded, %d kept (suite-traced first, %d per function before "
-              "any more), dropped %s (%d exact duplicates, %d functions lost whole)"
-              % (case_cap["recorded"], len(cases), CAP_FLOOR,
-                 ", ".join("%d %s" % (n, k) for k, n in sorted(case_cap["dropped_by_origin"].items())),
-                 duplicates, case_cap["functions_dropped"]))
+        case_cap.update(
+            dropped=case_cap["recorded"] - len(cases),
+            duplicates_dropped=duplicates,
+            per_function_floor=CAP_FLOOR,
+            functions_dropped=len(functions_before - {c["name"] for c in cases}),
+            dropped_by_origin={
+                k: before[k] - after.get(k, 0) for k in before if before[k] - after.get(k, 0)
+            },
+        )
+        print(
+            "case cap: %d recorded, %d kept (suite-traced first, %d per function before "
+            "any more), dropped %s (%d exact duplicates, %d functions lost whole)"
+            % (
+                case_cap["recorded"],
+                len(cases),
+                CAP_FLOOR,
+                ", ".join(
+                    "%d %s" % (n, k) for k, n in sorted(case_cap["dropped_by_origin"].items())
+                ),
+                duplicates,
+                case_cap["functions_dropped"],
+            )
+        )
 
-    if lang == 'python':
-        BASIS += '+trace-returns-v1'
-        BASIS_NOTE += (' Traced outcomes distinguish an executed return instruction from '
-                       'exception unwinding, including returns of None after handled exceptions. '
-                       'Ambiguous unwind types and suspended generator/coroutine frames are '
-                       'counted as trace gaps, not fabricated call outcomes.')
+    if lang == "python":
+        BASIS += "+trace-returns-v1"
+        BASIS_NOTE += (
+            " Traced outcomes distinguish an executed return instruction from "
+            "exception unwinding, including returns of None after handled exceptions. "
+            "Ambiguous unwind types and suspended generator/coroutine frames are "
+            "counted as trace gaps, not fabricated call outcomes."
+        )
 
-    if lang == 'python' and stats.get('test_runs'):
-        BASIS += '+closure-captures-v1'
-        BASIS_NOTE += (' Suite-traced calls of a nested function that reads enclosing-scope '
-                       'variables are refused (skip_closure_captures): a case carries arguments, '
-                       'not the captured cells.')
+    if lang == "python" and stats.get("test_runs"):
+        BASIS += "+closure-captures-v1"
+        BASIS_NOTE += (
+            " Suite-traced calls of a nested function that reads enclosing-scope "
+            "variables are refused (skip_closure_captures): a case carries arguments, "
+            "not the captured cells."
+        )
 
-    if lang == 'python' and identities is None:
-        BASIS_NOTE += (' No final heap graph is recorded for a legacy AST: outcomes are '
-                       'compared by result only, as before graph observations existed.')
-    if lang == 'python' and identities is not None:
-        BASIS += '+heap-graph-v1'
-        BASIS_NOTE += (' Heap graphs preserve mutable list/dict/object identity, cycles, '
-                       'detached input objects and fresh reachable objects. Scalar tags and '
-                       'float bits, object fields and ordered dictionary payloads are compared. '
-                       'Globals outside those roots, immutable-value identity, instance-dictionary '
-                       'insertion order and internal mutation versions are outside this claim.')
+    if lang == "python" and identities is None:
+        BASIS_NOTE += (
+            " No final heap graph is recorded for a legacy AST: outcomes are "
+            "compared by result only, as before graph observations existed."
+        )
+    if lang == "python" and identities is not None:
+        BASIS += "+heap-graph-v1"
+        BASIS_NOTE += (
+            " Heap graphs preserve mutable list/dict/object identity, cycles, "
+            "detached input objects and fresh reachable objects. Scalar tags and "
+            "float bits, object fields and ordered dictionary payloads are compared. "
+            "Globals outside those roots, immutable-value identity, instance-dictionary "
+            "insertion order and internal mutation versions are outside this claim."
+        )
 
-    ORACLE_INTERPRETER = oracle_interpreter_record() if lang == 'python' else None
-    if lang == 'python':
+    ORACLE_INTERPRETER = oracle_interpreter_record() if lang == "python" else None
+    if lang == "python":
         # Which interpreter ran the suite and the native calls decides which modules
         # import at all, so it is part of what "compared" meant.
         if ORACLE_INTERPRETER["requested"]:
-            BASIS += '+oracle-interpreter-v1'
-        BASIS_NOTE += (' Native side: %s (Python %s, %s).'
-                       % (ORACLE_INTERPRETER["path"], ORACLE_INTERPRETER["version"],
-                          ORACLE_INTERPRETER["setting"]))
+            BASIS += "+oracle-interpreter-v1"
+        BASIS_NOTE += " Native side: %s (Python %s, %s)." % (
+            ORACLE_INTERPRETER["path"],
+            ORACLE_INTERPRETER["version"],
+            ORACLE_INTERPRETER["setting"],
+        )
     runners = [r.get("runner") or {} for r in stats.get("test_runs", [])]
-    if lang == 'python' and any(r.get("runner") == "pytest" for r in runners):
-        BASIS += '+pytest-continue-collection-v1'
-        BASIS_NOTE += (' The suite runs with --continue-on-collection-errors: a test module '
-                       'that fails to import is reported (test_runs[].collection_errors) and '
-                       'the others still run.')
+    if lang == "python" and any(r.get("runner") == "pytest" for r in runners):
+        BASIS += "+pytest-continue-collection-v1"
+        BASIS_NOTE += (
+            " The suite runs with --continue-on-collection-errors: a test module "
+            "that fails to import is reported (test_runs[].collection_errors) and "
+            "the others still run."
+        )
         if any(str(r.get("project_addopts", "")).startswith("ignored") for r in runners):
-            BASIS += '+pytest-addopts-ignored-v1'
-            BASIS_NOTE += (' The project\'s pytest addopts were IGNORED (-o addopts=, %s=ignore): '
-                           'options that select, deselect or parametrize tests did not apply.'
-                           % PYTEST_ADDOPTS_ENV)
+            BASIS += "+pytest-addopts-ignored-v1"
+            BASIS_NOTE += (
+                " The project's pytest addopts were IGNORED (-o addopts=, %s=ignore): "
+                "options that select, deselect or parametrize tests did not apply."
+                % PYTEST_ADDOPTS_ENV
+            )
 
     if LITERAL_INPUTS:
-        BASIS += '+' + runtime_backends.LITERAL_INPUTS_BASIS
-        BASIS_NOTE += (' --literal-inputs: string-typed and unannotated parameters also draw '
-                       'strings built from the literals of the function and its file (and '
-                       'integers next to its integer literals); seeded per function, so the '
-                       'same export yields the same inputs.')
+        BASIS += "+" + runtime_backends.LITERAL_INPUTS_BASIS
+        BASIS_NOTE += (
+            " --literal-inputs: string-typed and unannotated parameters also draw "
+            "strings built from the literals of the function and its file (and "
+            "integers next to its integer literals); seeded per function, so the "
+            "same export yields the same inputs."
+        )
 
-    result = {"module": module_tag, "source_root": os.path.abspath(src_root),
-              "sandbox": SANDBOX, "oracle_interpreter": ORACLE_INTERPRETER,
-              "import_errors": dict(sorted(IMPORT_ERRORS.items())[:60]),
-              "import_errors_total": len(IMPORT_ERRORS),
-              "interpreter_fuel": FUEL, "initializer_fuel": FUEL,
-              "ast": os.path.abspath(ast_path), "runtime": runtime,
-              "runtime_version": runtime_version(lang),
-              "measurement_basis": BASIS, "measurement_basis_note": BASIS_NOTE,
-              "language": lang, "language_override": lang_override, "extensions": exts,
-              "backend": runtime, "backend_status": backend_status,
-              "backend_info": backend_info,
-              # Focused functions first, so a `--focus` caller (pr mode) always reads
-              # the reason its own functions were skipped; `backend_skipped` is a
-              # sample (`backend_skipped_sampled`), `backend_skipped_by_reason` counts
-              # every skip (`skip_record`).
-              **skip_record(backend_skipped, focus),
-              # The wasm leg is a SEPARATE ORACLE, reported alongside the Lean
-              # comparison rather than folded into it. `ub_suspected` counts programs
-              # two conforming C compilers disagree about; those are evidence about the
-              # program under test, not about our semantics.
-              "wasm_c_oracle": (C_WASM_REPORT[0] if C_WASM_REPORT else
-                                ({"status": "not requested (pass --wasm)"} if is_c
-                                 else {"status": "n/a: not a C corpus"})),
-              "dialect_expected": want_dialect,
-              "dialect_is_exact": exact,
-              "dialect_note": (None if exact else
-                               "%s uses .cLike control flow with language-specific "
-                               "typed numeric operations." % lang),
-              # PROVENANCE. `functions_covered` is built from tracing the corpus's own
-              # test suite, so it moves when the CHECKOUT moves -- and a coverage number
-              # that silently tracks an unpinned `--depth 1` clone is the same trap as a
-              # metric computed from the artifact it describes. Two runs of this harness
-              # reported 107 and 82 covered functions with identical harness code, an
-              # identical AST and an identical seed; the only free variable was the
-              # checkout. Record it, so the next such gap is a diff and not an argument.
-              "corpus_commit": _corpus_commit(src_root),
-              "functions_total": len(funcs), "functions_hole_free": len(holefree),
-              "functions_covered": len(set(c["name"] for c in cases)),
-              "cases": len(cases), "case_cap": case_cap, "focus": focus_record,
-              "agree": 0, "total": 0, "divergences": 0,
-              "inconclusive": 0, "rate": "n/a", "by_origin": {},
-              "skipped": {k: v for k, v in stats.items() if k.startswith("skip")},
-              "native_deadline_detail": stats.get("native_deadline_detail", []),
-              "native_call_deadline": ({"mode": "SIGALRM", "seconds": 2.0,
-                                         "unsupported": "skip", "recursion_limit": sys.getrecursionlimit()}
-                                        if lang == "python" else None),
-              "skipped_note": "call-event counts, not function counts: a function whose "
-                              "case quota is already full still logs skips for every "
-                              "further call. Bound coverage with `coverage`, never with "
-                              "these.",
-              "test_runs": stats["test_runs"], "divergence_detail": [],
-              "runtime_cases": [],
-              "unencodable_reasons": stats.get("unencodable_reasons", {}),
-              "no_instance_detail": stats.get("no_instance_detail", {}),
-              "param_mismatch_detail": stats.get("param_mismatch_detail", {}),
-              "coverage": {
-                  # `covered_metric` names the field a coverage-bounded claim should
-                  # read. `compared` is the strong one: functions with at least one
-                  # case the oracle actually adjudicated. `exercised` merely means a
-                  # case was built, which an inconclusive outcome does not vindicate.
-                  "population": len(funcs),
-                  "population_kind": "functions in %s" % os.path.basename(ast_path),
-                  "hole_free": len(holefree),
-                  "exercised": len(set(c["name"] for c in cases)),
-                  "compared": 0,
-                  "covered_metric": "compared",
-                  "compared_fraction": 0.0,
-                  "exercised_fraction": (len(set(c["name"] for c in cases))
-                                         / len(funcs)) if funcs else 0.0,
-                  "compared_fraction_of_hole_free": 0.0,
-                  "compared_hole_free": 0, "compared_with_holes": 0,
-                  "by_status": {}, "status_counts": {}}}
+    result = {
+        "module": module_tag,
+        "source_root": os.path.abspath(src_root),
+        "sandbox": SANDBOX,
+        "oracle_interpreter": ORACLE_INTERPRETER,
+        "import_errors": dict(sorted(IMPORT_ERRORS.items())[:60]),
+        "import_errors_total": len(IMPORT_ERRORS),
+        "interpreter_fuel": FUEL,
+        "initializer_fuel": FUEL,
+        "ast": os.path.abspath(ast_path),
+        "runtime": runtime,
+        "runtime_version": runtime_version(lang),
+        "measurement_basis": BASIS,
+        "measurement_basis_note": BASIS_NOTE,
+        "language": lang,
+        "language_override": lang_override,
+        "extensions": exts,
+        "backend": runtime,
+        "backend_status": backend_status,
+        "backend_info": backend_info,
+        # Focused functions first, so a `--focus` caller (pr mode) always reads
+        # the reason its own functions were skipped; `backend_skipped` is a
+        # sample (`backend_skipped_sampled`), `backend_skipped_by_reason` counts
+        # every skip (`skip_record`).
+        **skip_record(backend_skipped, focus),
+        # The wasm leg is a SEPARATE ORACLE, reported alongside the Lean
+        # comparison rather than folded into it. `ub_suspected` counts programs
+        # two conforming C compilers disagree about; those are evidence about the
+        # program under test, not about our semantics.
+        "wasm_c_oracle": (
+            C_WASM_REPORT[0]
+            if C_WASM_REPORT
+            else (
+                {"status": "not requested (pass --wasm)"}
+                if is_c
+                else {"status": "n/a: not a C corpus"}
+            )
+        ),
+        "dialect_expected": want_dialect,
+        "dialect_is_exact": exact,
+        "dialect_note": (
+            None
+            if exact
+            else "%s uses .cLike control flow with language-specific "
+            "typed numeric operations." % lang
+        ),
+        # PROVENANCE. `functions_covered` is built from tracing the corpus's own
+        # test suite, so it moves when the CHECKOUT moves -- and a coverage number
+        # that silently tracks an unpinned `--depth 1` clone is the same trap as a
+        # metric computed from the artifact it describes. Two runs of this harness
+        # reported 107 and 82 covered functions with identical harness code, an
+        # identical AST and an identical seed; the only free variable was the
+        # checkout. Record it, so the next such gap is a diff and not an argument.
+        "corpus_commit": _corpus_commit(src_root),
+        "functions_total": len(funcs),
+        "functions_hole_free": len(holefree),
+        "functions_covered": len(set(c["name"] for c in cases)),
+        "cases": len(cases),
+        "case_cap": case_cap,
+        "focus": focus_record,
+        "agree": 0,
+        "total": 0,
+        "divergences": 0,
+        "inconclusive": 0,
+        "rate": "n/a",
+        "by_origin": {},
+        "skipped": {k: v for k, v in stats.items() if k.startswith("skip")},
+        "native_deadline_detail": stats.get("native_deadline_detail", []),
+        "native_call_deadline": (
+            {
+                "mode": "SIGALRM",
+                "seconds": 2.0,
+                "unsupported": "skip",
+                "recursion_limit": sys.getrecursionlimit(),
+            }
+            if lang == "python"
+            else None
+        ),
+        "skipped_note": "call-event counts, not function counts: a function whose "
+        "case quota is already full still logs skips for every "
+        "further call. Bound coverage with `coverage`, never with "
+        "these.",
+        "test_runs": stats["test_runs"],
+        "divergence_detail": [],
+        "runtime_cases": [],
+        "unencodable_reasons": stats.get("unencodable_reasons", {}),
+        "no_instance_detail": stats.get("no_instance_detail", {}),
+        "param_mismatch_detail": stats.get("param_mismatch_detail", {}),
+        "coverage": {
+            # `covered_metric` names the field a coverage-bounded claim should
+            # read. `compared` is the strong one: functions with at least one
+            # case the oracle actually adjudicated. `exercised` merely means a
+            # case was built, which an inconclusive outcome does not vindicate.
+            "population": len(funcs),
+            "population_kind": "functions in %s" % os.path.basename(ast_path),
+            "hole_free": len(holefree),
+            "exercised": len(set(c["name"] for c in cases)),
+            "compared": 0,
+            "covered_metric": "compared",
+            "compared_fraction": 0.0,
+            "exercised_fraction": (len(set(c["name"] for c in cases)) / len(funcs))
+            if funcs
+            else 0.0,
+            "compared_fraction_of_hole_free": 0.0,
+            "compared_hole_free": 0,
+            "compared_with_holes": 0,
+            "by_status": {},
+            "status_counts": {},
+        },
+    }
 
     if not cases:
-        print("module %s (%s, %s): NO COMPARABLE CASES — %s"
-              % (module_tag, lang, runtime, backend_status))
-        print("functions: %d total, %d hole-free, 0 exercised, 0 COMPARED (0%%). This "
-              "language has no positive runtime evidence." % (len(funcs), len(holefree)))
+        print(
+            "module %s (%s, %s): NO COMPARABLE CASES — %s"
+            % (module_tag, lang, runtime, backend_status)
+        )
+        print(
+            "functions: %d total, %d hole-free, 0 exercised, 0 COMPARED (0%%). This "
+            "language has no positive runtime evidence." % (len(funcs), len(holefree))
+        )
         result["status"] = "INCONCLUSIVE: no runtime comparisons"
         json.dump(result, open("conformance.json", "w"), indent=1)
         return 2
@@ -4875,16 +5710,22 @@ def main():
     # observation it contributes. An oracle that silently re-reported old agreement
     # would be indistinguishable from one that ran.
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    cache_root = (os.path.abspath(cache_dir) if cache_dir
-                  else str(oracle_cache.default_root(repo, lean_mod)))
+    cache_root = (
+        os.path.abspath(cache_dir) if cache_dir else str(oracle_cache.default_root(repo, lean_mod))
+    )
     cache_env = oracle_cache.environment_digests(
-        repo, result["runtime_version"], semantics_fingerprint)
+        repo, result["runtime_version"], semantics_fingerprint
+    )
     cases_by_name = {}
     for i, c in enumerate(cases):
         cases_by_name.setdefault(c["name"], []).append(c)
-    cache_plan = oracle_cache.plan(funcs, cases_by_name, cache_env,
-                                   rendered=generated_module.model_files(generated),
-                                   sources=fingerprints)
+    cache_plan = oracle_cache.plan(
+        funcs,
+        cases_by_name,
+        cache_env,
+        rendered=generated_module.model_files(generated),
+        sources=fingerprints,
+    )
     cached_entries, cache_miss_reason = {}, {}
     for name, planned in sorted(cache_plan.items()):
         if not use_cache:
@@ -4900,29 +5741,41 @@ def main():
     miss_counts = {}
     for why in cache_miss_reason.values():
         miss_counts[why] = miss_counts.get(why, 0) + 1
-    print("oracle cache (%s): %d functions / %d cases reported from cache, %d functions "
-          "/ %d cases to compare now%s"
-          % (cache_root if use_cache else "--no-cache: not consulted",
-             len(cached_entries), len(cached_idx),
-             len(cases_by_name) - len(cached_entries), len(fresh),
-             "" if not miss_counts else " (%s)" % ", ".join(
-                 "%s: %d" % kv for kv in sorted(miss_counts.items(), key=lambda kv: -kv[1]))))
+    print(
+        "oracle cache (%s): %d functions / %d cases reported from cache, %d functions "
+        "/ %d cases to compare now%s"
+        % (
+            cache_root if use_cache else "--no-cache: not consulted",
+            len(cached_entries),
+            len(cached_idx),
+            len(cases_by_name) - len(cached_entries),
+            len(fresh),
+            ""
+            if not miss_counts
+            else " (%s)"
+            % ", ".join("%s: %d" % kv for kv in sorted(miss_counts.items(), key=lambda kv: -kv[1])),
+        )
+    )
     result["cache"] = {
-        "root": cache_root, "consulted": use_cache, "schema": oracle_cache.SCHEMA,
+        "root": cache_root,
+        "consulted": use_cache,
+        "schema": oracle_cache.SCHEMA,
         "functions_compared_now": len(cases_by_name) - len(cached_entries),
         "functions_from_cache": len(cached_entries),
-        "cases_compared_now": len(fresh), "cases_from_cache": len(cached_idx),
+        "cases_compared_now": len(fresh),
+        "cases_from_cache": len(cached_idx),
         "cached_from": sorted({e["computed_at"] for e in cached_entries.values()}),
         "miss_reasons": miss_counts,
         "misses": dict(sorted(cache_miss_reason.items())),
         "environment": cache_env,
         "note": "Verdicts from cache were computed by an earlier run on byte-identical "
-                "inputs (function and its rendered definition, reachable callees, module "
-                "bodies and the rest of the rendered module, semantics, renderer, harness, "
-                "toolchain, runtime version, the runtime source of the function and its "
-                "callees, and recorded cases). They are NOT comparisons "
-                "made by this run; `functions_compared_now` and the COMPARED figure in "
-                "the summary count only those."}
+        "inputs (function and its rendered definition, reachable callees, module "
+        "bodies and the rest of the rendered module, semantics, renderer, harness, "
+        "toolchain, runtime version, the runtime source of the function and its "
+        "callees, and recorded cases). They are NOT comparisons "
+        "made by this run; `functions_compared_now` and the COMPARED figure in "
+        "the summary count only those.",
+    }
 
     # ---- ask Lean for its answer on exactly the cases that need it
     #
@@ -4930,16 +5783,22 @@ def main():
     # Lean interpreter down (a stale generated module, an unimplemented constructor),
     # and losing an entire run to one bad case would be a false negative. Cases we
     # cannot get an answer for are INCONCLUSIVE, never agreement.
-    env = dict(os.environ,
-               PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
+    env = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
     # A stale `.olean` silently answers with the *previous* semantics — which shows up
     # as fictitious divergences. Rebuild the module before trusting anything it says.
     # Nothing to evaluate now means nothing to build: the cached verdicts were produced
     # against artifacts whose digests are part of their keys.
-    b = (subprocess.run(["lake", "build", "Autoform.Generated.%s" % lean_mod,
-                         "Autoform.Lang.Core.Observation"],
-                        capture_output=True, text=True, env=env, cwd=repo)
-         if fresh else None)
+    b = (
+        subprocess.run(
+            ["lake", "build", "Autoform.Generated.%s" % lean_mod, "Autoform.Lang.Core.Observation"],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=repo,
+        )
+        if fresh
+        else None
+    )
     if b is not None and b.returncode != 0:
         result["status"] = "FAILED: Lean build"
         result["build_error"] = (b.stdout + b.stderr)[-4000:]
@@ -4950,15 +5809,17 @@ def main():
     # `scripts/mutate.py` edits the generated module in place and keeps the pristine
     # copy beside it. If that backup exists, the module under test is currently a
     # MUTANT: its divergences are injected faults, not evidence about the semantics.
-    mutating = any(os.path.exists(str(p) + ".mutate-backup")
-                   for p in generated_module.model_files(gen))
+    mutating = any(
+        os.path.exists(str(p) + ".mutate-backup") for p in generated_module.model_files(gen)
+    )
     result["mutation_in_progress"] = mutating
     if mutating:
-        print("WARNING: %s.mutate-backup exists — a mutation run owns this module right "
-              "now, so it is a MUTANT. Any divergence below is an injected fault; this "
-              "run is not conformance evidence." % os.path.basename(gen))
-    has_inits = (os.path.exists(gen)
-                 and "def moduleInits" in open(gen, encoding="utf-8").read())
+        print(
+            "WARNING: %s.mutate-backup exists — a mutation run owns this module right "
+            "now, so it is a MUTANT. Any divergence below is an injected fault; this "
+            "run is not conformance evidence." % os.path.basename(gen)
+        )
+    has_inits = os.path.exists(gen) and "def moduleInits" in open(gen, encoding="utf-8").read()
     inits = "moduleInits" if has_inits else "([] : List Func)"
 
     # Module-level bindings (`Stmt.setGlobal` / `Expr.closure`) only exist after the
@@ -4982,229 +5843,286 @@ def main():
         (`render_lean.py --shard-functions`); a part left out would be loaded from the
         live tree, which is exactly the moving target the snapshot exists to avoid."""
         import shutil
+
         for f in generated_module.build_files(repo, lean_mod):
             if f.exists():
                 dest = os.path.join(snap, os.path.relpath(f, blib))
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copy(f, dest)
+
     lean_env = dict(env)
     isolated = False
     try:
         import shutil
+
         if fresh:
             shutil.rmtree(snap_dir, ignore_errors=True)
             os.makedirs(snap_dir, exist_ok=True)
             blib = os.path.join(repo, ".lake/build/lib/lean")
-            shutil.copytree(os.path.join(blib, "Autoform/Lang"),
-                            os.path.join(snap_dir, "Autoform/Lang"))
+            shutil.copytree(
+                os.path.join(blib, "Autoform/Lang"), os.path.join(snap_dir, "Autoform/Lang")
+            )
             os.makedirs(os.path.join(snap_dir, "Autoform/Generated"), exist_ok=True)
             snapshot_generated(blib, snap_dir)
-            base = subprocess.run(["lake", "env", "printenv", "LEAN_PATH"],
-                                  capture_output=True, text=True, env=env, cwd=repo)
+            base = subprocess.run(
+                ["lake", "env", "printenv", "LEAN_PATH"],
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=repo,
+            )
             if base.returncode != 0 or not base.stdout.strip():
                 # An ignored failure here made LEAN_PATH "<snapshot>:" and every chunk
                 # INCONCLUSIVE with a message about the cases, not about the path.
-                print("could not isolate the build: `lake env printenv LEAN_PATH` failed "
-                      "(rc=%s): %s; evaluating against the live tree"
-                      % (base.returncode, (base.stderr or base.stdout).strip()[:200]))
+                print(
+                    "could not isolate the build: `lake env printenv LEAN_PATH` failed "
+                    "(rc=%s): %s; evaluating against the live tree"
+                    % (base.returncode, (base.stderr or base.stdout).strip()[:200])
+                )
             else:
                 lean_env["LEAN_PATH"] = snap_dir + ":" + base.stdout.strip()
                 isolated = True
-    except (OSError, shutil.Error) as e:                    # noqa: BLE001
+    except (OSError, shutil.Error) as e:  # noqa: BLE001
         print("could not isolate the build (%s); evaluating against the live tree" % e)
         isolated = False
 
-    header = ["import Autoform.Generated.%s" % lean_mod,
-              "import Autoform.Lang.Core.Observation",
-              # Each corpus owns its namespace (`Autoform.Generated.Cachetools.program`,
-              # ...) so that proofs about two codebases can share an import graph. Opening
-              # the parent only was silently fatal here: `program` did not resolve, the
-              # generated harness failed to compile, and EVERY case came back
-              # `lean-no-answer` -- 534 of 534 on cachetools, reported as INCONCLUSIVE
-              # rather than as a broken harness. Conformance is not in CI, so nothing
-              # caught it.
-              "open Autoform.Core Autoform.Generated Autoform.Generated.%s" % lean_mod, "",
-              "private def gp : Heap × Ref := initGlobals program %d %s" % (FUEL, inits),
-              "private def h0 : Heap := gp.1",
-              "private def gref : Ref := gp.2",
-              "private def base : Nat := h0.length",
-              # `builtinBases` must be carried, or `Expr.alloc` cannot know that
-              # `class _HashedTuple(tuple)` has a builtin base and produces a plain
-              # `Val.ref` instead of a `Val.bobj`. The oracle then reports
-              # `representation:value-vs-object` and counts the case INCONCLUSIVE -- the
-              # harness refusing to look at a value Core was fixed to produce correctly,
-              # because the harness dropped the field on the way in.
-              "private def dctx : Ctx := "
-              "{ dialect := program.dialect, table := program.table, globals := gref, "
-              "builtinBases := program.builtinBases, properties := program.properties, "
-              "excClasses := program.excClasses, classDecls := program.classDecls }",
-              "",
-              "private structure DCase where",
-              "  idx  : Nat",
-              "  objs : List Obj",
-              "  fn   : String",
-              "  slf  : Option Val",
-              "  args : List Val",
-              "  chk  : List (Nat × String)",
-              "  expected : EResult",
-              "  post : Option HeapObservation",
-              # Bindings written into the globals frame before the call: a Java class's
-              # static-state holder under `javaStaticKey` (and the simple names that
-              # denote that class). Empty for every other case.
-              "  glob : List (String × Val) := []", "",
-              # A boxed function object (Core section 47) is REPORTED AS THE FUNCTION IT
-              # CARRIES. `wrapper.cache_clear = f` makes `wrapper` a heap object, and Core
-              # returns a `Val.ref` to it where CPython returns the function -- a shape
-              # clash, not a disagreement. This is the same move `unwrap_bobj` makes on the
-              # Python side, and it hides the same thing: object identity and the attributes
-              # written to it. Neither side's test compares those here; if one ever does,
-              # this has to compare them rather than unbox.
-              "private def unboxRes (h : Heap) (r : EResult) : EResult :=",
-              "  match r with",
-              "  | .val (.ref a) => match unboxFn h a with",
-              "                     | some fv => .val fv",
-              "                     | none    => r",
-              "  | _ => r", "",
-              # JavaScript only: a returned array or object literal is a boxed list / dict
-              # (`Dialect.boxesContainers`), and the Node driver reports one by STRUCTURE
-              # (`enc` in runtime_backends.NODE_DRIVER), so the result is read through its
-              # payloads -- to a fixed depth, past which a `.ref` is left and the case is
-              # the `representation:value-vs-object` gap rather than a guess.
-              "private def unboxDeep (h : Heap) : Nat → Val → Val",
-              "  | 0, v => v",
-              "  | n+1, .ref a => match h.payload a with",
-              "      | .list vs  => .list (vs.map (unboxDeep h n))",
-              "      | .dict kvs => .dict (kvs.map (fun kv => (unboxDeep h n kv.1, unboxDeep h n kv.2)))",
-              "      | _ => .ref a",
-              "  | n+1, .list vs  => .list (vs.map (unboxDeep h n))",
-              "  | n+1, .dict kvs => .dict (kvs.map (fun kv => (unboxDeep h n kv.1, unboxDeep h n kv.2)))",
-              "  | _, v => v", "",
-              "private def unboxResult (h : Heap) (r : EResult) : EResult :=",
-              "  match unboxRes h r with",
-              "  | .val v => if program.dialect == .javascript then .val (unboxDeep h 34 v) else .val v",
-              "  | r' => r'", "",
-              # JavaScript only, and only where a heap observation is compared (a Node
-              # instance-method case, `runtime_backends.node_receiver`): every JS Number is
-              # a double, and Core keeps a small one as an exact `.int`, so both sides of
-              # the graph check are read with each `.int` as the double it denotes -- the
-              # same widening the result comparison gives a Node result. Without it a
-              # field Core holds as `.int 1` and Node reports as `1` from `2 * 0.5` would
-              # be a disagreement about representation, not about the program. An identity
-              # for every other dialect.
-              "private def jsWiden : Nat → Val → Val",
-              "  | 0, v => v",
-              "  | _+1, .int i => match (Dialect.javascript.toFConfig).ofInt i with",
-              "                   | .ok x => .float x",
-              "                   | _ => .int i",
-              # A NaN's payload is not a JS-observable value: one NaN, whatever its bits.
-              "  | _+1, .float x => .float (if x.isNaN then Fl.nan x.fmt else x)",
-              "  | n+1, .list vs => .list (vs.map (jsWiden n))",
-              "  | n+1, .tuple vs => .tuple (vs.map (jsWiden n))",
-              "  | n+1, .dict kvs => .dict (kvs.map (fun kv => (jsWiden n kv.1, jsWiden n kv.2)))",
-              "  | _, v => v", "",
-              "private def jsWidenHeap (h : Heap) : Heap :=",
-              "  if program.dialect == .javascript then",
-              "    h.map (fun o => { o with",
-              "      fields := o.fields.map (fun kv => (kv.1, jsWiden 34 kv.2)),",
-              "      payload := match o.payload with",
-              "        | .list vs  => .list (vs.map (jsWiden 34))",
-              "        | .tuple vs => .tuple (vs.map (jsWiden 34))",
-              "        | .dict kvs => .dict (kvs.map (fun kv => (jsWiden 34 kv.1, jsWiden 34 kv.2)))",
-              "        | .none     => .none })",
-              "  else h", "",
-              "private def jsWidenRes (r : EResult) : EResult :=",
-              "  match r with",
-              "  | .val v => if program.dialect == .javascript then .val (jsWiden 34 v) else r",
-              "  | _ => r", "",
-              "private def drun (c : DCase) : Heap × EResult :=",
-              "  let h := c.glob.foldl (fun h kv => h.setField gref kv.1 kv.2) (h0 ++ c.objs)",
-              "  -- the globals frame must survive, and each receiver must land where",
-              "  -- the harness said it would",
-              "  if (h.get gref).map (·.cls) != some \"<globals>\" then",
-              "    (h, .hole \"harness:globals-frame-clobbered\")",
-              "  else if c.chk.any (fun p => (h.get (base + p.1)).map (·.cls) "
-              "!= some p.2) then",
-              "    (h, .hole \"harness:receiver-alias\")",
-              "  else",
-              "    match dctx.resolve c.fn with",
-              '    | none    => (h, .hole s!"entry:{c.fn}")',
-              # `applyFunc` gained a `kws` parameter when Python's calling convention was
-              # modelled. This call site kept five arguments, so `drun` failed to elaborate
-              # -- but the `@@meta@@` line above it only mentions `base`/`gref` and still
-              # printed, so the harness saw a live Lean process and reported every case as
-              # `lean-no-answer`. An arity change silently disabled the only oracle that
-              # compares the semantics to a real runtime.
-              "    | some fn => let r := applyFunc dctx %d h fn c.slf c.args []" % FUEL,
-              "                 (r.1, if c.post.isSome then r.2 else unboxResult r.1 r.2)", ""]
-    footer = ["]", "",
-              '#eval IO.println ("@@meta@@" ++ toString base ++ " " ++ toString gref)',
-              '#eval cases.forM (fun c => do let r := drun c; '
-              'IO.println ("@@" ++ toString c.idx ++ "@@" '
-              '++ (repr r.2).pretty (width := 1000000)); '
-              'match c.post with | none => pure () | some graph => '
-              'IO.println ("@@heap@@" ++ toString c.idx ++ "@@" ++ '
-              '(repr (HeapObservation.compare { graph with heap := jsWidenHeap graph.heap } '
-              '(jsWidenHeap r.1) (jsWidenRes c.expected) (jsWidenRes r.2))).pretty '
-              '(width := 1000000)))']
+    header = [
+        "import Autoform.Generated.%s" % lean_mod,
+        "import Autoform.Lang.Core.Observation",
+        # Each corpus owns its namespace (`Autoform.Generated.Cachetools.program`,
+        # ...) so that proofs about two codebases can share an import graph. Opening
+        # the parent only was silently fatal here: `program` did not resolve, the
+        # generated harness failed to compile, and EVERY case came back
+        # `lean-no-answer` -- 534 of 534 on cachetools, reported as INCONCLUSIVE
+        # rather than as a broken harness. Conformance is not in CI, so nothing
+        # caught it.
+        "open Autoform.Core Autoform.Generated Autoform.Generated.%s" % lean_mod,
+        "",
+        "private def gp : Heap × Ref := initGlobals program %d %s" % (FUEL, inits),
+        "private def h0 : Heap := gp.1",
+        "private def gref : Ref := gp.2",
+        "private def base : Nat := h0.length",
+        # `builtinBases` must be carried, or `Expr.alloc` cannot know that
+        # `class _HashedTuple(tuple)` has a builtin base and produces a plain
+        # `Val.ref` instead of a `Val.bobj`. The oracle then reports
+        # `representation:value-vs-object` and counts the case INCONCLUSIVE -- the
+        # harness refusing to look at a value Core was fixed to produce correctly,
+        # because the harness dropped the field on the way in.
+        "private def dctx : Ctx := "
+        "{ dialect := program.dialect, table := program.table, globals := gref, "
+        "builtinBases := program.builtinBases, properties := program.properties, "
+        "excClasses := program.excClasses, classDecls := program.classDecls }",
+        "",
+        "private structure DCase where",
+        "  idx  : Nat",
+        "  objs : List Obj",
+        "  fn   : String",
+        "  slf  : Option Val",
+        "  args : List Val",
+        "  chk  : List (Nat × String)",
+        "  expected : EResult",
+        "  post : Option HeapObservation",
+        # Bindings written into the globals frame before the call: a Java class's
+        # static-state holder under `javaStaticKey` (and the simple names that
+        # denote that class). Empty for every other case.
+        "  glob : List (String × Val) := []",
+        "",
+        # A boxed function object (Core section 47) is REPORTED AS THE FUNCTION IT
+        # CARRIES. `wrapper.cache_clear = f` makes `wrapper` a heap object, and Core
+        # returns a `Val.ref` to it where CPython returns the function -- a shape
+        # clash, not a disagreement. This is the same move `unwrap_bobj` makes on the
+        # Python side, and it hides the same thing: object identity and the attributes
+        # written to it. Neither side's test compares those here; if one ever does,
+        # this has to compare them rather than unbox.
+        "private def unboxRes (h : Heap) (r : EResult) : EResult :=",
+        "  match r with",
+        "  | .val (.ref a) => match unboxFn h a with",
+        "                     | some fv => .val fv",
+        "                     | none    => r",
+        "  | _ => r",
+        "",
+        # JavaScript only: a returned array or object literal is a boxed list / dict
+        # (`Dialect.boxesContainers`), and the Node driver reports one by STRUCTURE
+        # (`enc` in runtime_backends.NODE_DRIVER), so the result is read through its
+        # payloads -- to a fixed depth, past which a `.ref` is left and the case is
+        # the `representation:value-vs-object` gap rather than a guess.
+        "private def unboxDeep (h : Heap) : Nat → Val → Val",
+        "  | 0, v => v",
+        "  | n+1, .ref a => match h.payload a with",
+        "      | .list vs  => .list (vs.map (unboxDeep h n))",
+        "      | .dict kvs => .dict (kvs.map (fun kv => (unboxDeep h n kv.1, unboxDeep h n kv.2)))",
+        "      | _ => .ref a",
+        "  | n+1, .list vs  => .list (vs.map (unboxDeep h n))",
+        "  | n+1, .dict kvs => .dict (kvs.map (fun kv => (unboxDeep h n kv.1, unboxDeep h n kv.2)))",
+        "  | _, v => v",
+        "",
+        "private def unboxResult (h : Heap) (r : EResult) : EResult :=",
+        "  match unboxRes h r with",
+        "  | .val v => if program.dialect == .javascript then .val (unboxDeep h 34 v) else .val v",
+        "  | r' => r'",
+        "",
+        # JavaScript only, and only where a heap observation is compared (a Node
+        # instance-method case, `runtime_backends.node_receiver`): every JS Number is
+        # a double, and Core keeps a small one as an exact `.int`, so both sides of
+        # the graph check are read with each `.int` as the double it denotes -- the
+        # same widening the result comparison gives a Node result. Without it a
+        # field Core holds as `.int 1` and Node reports as `1` from `2 * 0.5` would
+        # be a disagreement about representation, not about the program. An identity
+        # for every other dialect.
+        "private def jsWiden : Nat → Val → Val",
+        "  | 0, v => v",
+        "  | _+1, .int i => match (Dialect.javascript.toFConfig).ofInt i with",
+        "                   | .ok x => .float x",
+        "                   | _ => .int i",
+        # A NaN's payload is not a JS-observable value: one NaN, whatever its bits.
+        "  | _+1, .float x => .float (if x.isNaN then Fl.nan x.fmt else x)",
+        "  | n+1, .list vs => .list (vs.map (jsWiden n))",
+        "  | n+1, .tuple vs => .tuple (vs.map (jsWiden n))",
+        "  | n+1, .dict kvs => .dict (kvs.map (fun kv => (jsWiden n kv.1, jsWiden n kv.2)))",
+        "  | _, v => v",
+        "",
+        "private def jsWidenHeap (h : Heap) : Heap :=",
+        "  if program.dialect == .javascript then",
+        "    h.map (fun o => { o with",
+        "      fields := o.fields.map (fun kv => (kv.1, jsWiden 34 kv.2)),",
+        "      payload := match o.payload with",
+        "        | .list vs  => .list (vs.map (jsWiden 34))",
+        "        | .tuple vs => .tuple (vs.map (jsWiden 34))",
+        "        | .dict kvs => .dict (kvs.map (fun kv => (jsWiden 34 kv.1, jsWiden 34 kv.2)))",
+        "        | .none     => .none })",
+        "  else h",
+        "",
+        "private def jsWidenRes (r : EResult) : EResult :=",
+        "  match r with",
+        "  | .val v => if program.dialect == .javascript then .val (jsWiden 34 v) else r",
+        "  | _ => r",
+        "",
+        "private def drun (c : DCase) : Heap × EResult :=",
+        "  let h := c.glob.foldl (fun h kv => h.setField gref kv.1 kv.2) (h0 ++ c.objs)",
+        "  -- the globals frame must survive, and each receiver must land where",
+        "  -- the harness said it would",
+        '  if (h.get gref).map (·.cls) != some "<globals>" then',
+        '    (h, .hole "harness:globals-frame-clobbered")',
+        "  else if c.chk.any (fun p => (h.get (base + p.1)).map (·.cls) != some p.2) then",
+        '    (h, .hole "harness:receiver-alias")',
+        "  else",
+        "    match dctx.resolve c.fn with",
+        '    | none    => (h, .hole s!"entry:{c.fn}")',
+        # `applyFunc` gained a `kws` parameter when Python's calling convention was
+        # modelled. This call site kept five arguments, so `drun` failed to elaborate
+        # -- but the `@@meta@@` line above it only mentions `base`/`gref` and still
+        # printed, so the harness saw a live Lean process and reported every case as
+        # `lean-no-answer`. An arity change silently disabled the only oracle that
+        # compares the semantics to a real runtime.
+        "    | some fn => let r := applyFunc dctx %d h fn c.slf c.args []" % FUEL,
+        "                 (r.1, if c.post.isSome then r.2 else unboxResult r.1 r.2)",
+        "",
+    ]
+    footer = [
+        "]",
+        "",
+        '#eval IO.println ("@@meta@@" ++ toString base ++ " " ++ toString gref)',
+        "#eval cases.forM (fun c => do let r := drun c; "
+        'IO.println ("@@" ++ toString c.idx ++ "@@" '
+        "++ (repr r.2).pretty (width := 1000000)); "
+        "match c.post with | none => pure () | some graph => "
+        'IO.println ("@@heap@@" ++ toString c.idx ++ "@@" ++ '
+        "(repr (HeapObservation.compare { graph with heap := jsWidenHeap graph.heap } "
+        "(jsWidenHeap r.1) (jsWidenRes c.expected) (jsWidenRes r.2))).pretty "
+        "(width := 1000000)))",
+    ]
 
     def case_lit(i, c):
         slf = "none" if c["self"] is None else "(some (%s))" % lean_val(c["self"])
-        chk = ", ".join('(%d, %s)' % (k, json.dumps(cls))
-                        for k, cell in enumerate(c["heap"]) for cls in [cell[0]])
-        glob = ", ".join("(%s, %s)" % (json.dumps(k), lean_val(v))
-                         for k, v in c.get("globals", []))
-        return ("  { idx := %d, objs := %s, fn := %s, slf := %s, args := [%s], "
-                "chk := [%s], expected := %s, post := %s%s }"
-                % (i, lean_heap(c["heap"]), json.dumps(c["name"]), slf,
-                   ", ".join(lean_val(a) for a in c["args"]), chk,
-                   outcome_lit(c['outcome']), graph_lit(c),
-                   ", glob := [%s]" % glob if glob else ""))
+        chk = ", ".join(
+            "(%d, %s)" % (k, json.dumps(cls))
+            for k, cell in enumerate(c["heap"])
+            for cls in [cell[0]]
+        )
+        glob = ", ".join("(%s, %s)" % (json.dumps(k), lean_val(v)) for k, v in c.get("globals", []))
+        return (
+            "  { idx := %d, objs := %s, fn := %s, slf := %s, args := [%s], "
+            "chk := [%s], expected := %s, post := %s%s }"
+            % (
+                i,
+                lean_heap(c["heap"]),
+                json.dumps(c["name"]),
+                slf,
+                ", ".join(lean_val(a) for a in c["args"]),
+                chk,
+                outcome_lit(c["outcome"]),
+                graph_lit(c),
+                ", glob := [%s]" % glob if glob else "",
+            )
+        )
 
     graph_answers = {}
     meta = {"base": 0, "gref": 0}
-    chunk_failures = {}           # case index -> why its chunk produced no answer
-    chunk_failure_log = []        # one record per failed chunk, for conformance.json
+    chunk_failures = {}  # case index -> why its chunk produced no answer
+    chunk_failure_log = []  # one record per failed chunk, for conformance.json
     # per-process scratch file: two harness runs (or two agents) sharing /tmp would
     # otherwise clobber each other's generated file mid-bisection
     scratch = os.path.join(WORK, "harness.lean")
 
     def lean_eval(idxs, depth=0, retried=False):
         """idxs -> {idx: repr line}. Missing keys are cases Lean could not answer."""
-        if not idxs: return {}
-        src = header + ["private def cases : List DCase := ["] \
-            + [",\n".join(case_lit(i, cases[i]) for i in idxs)] + footer
+        if not idxs:
+            return {}
+        src = (
+            header
+            + ["private def cases : List DCase := ["]
+            + [",\n".join(case_lit(i, cases[i]) for i in idxs)]
+            + footer
+        )
         open(scratch, "w").write("\n".join(src) + "\n")
-        cmd = ([os.path.expanduser("~/.elan/bin/lean"), scratch] if isolated
-               else ["lake", "env", "lean", scratch])
+        cmd = (
+            [os.path.expanduser("~/.elan/bin/lean"), scratch]
+            if isolated
+            else ["lake", "env", "lean", scratch]
+        )
         try:
-            out = subprocess.run(cmd, capture_output=True, text=True,
-                                 env=lean_env if isolated else env, cwd=repo,
-                                 timeout=LEAN_CHUNK_TIMEOUT)
+            out = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                env=lean_env if isolated else env,
+                cwd=repo,
+                timeout=LEAN_CHUNK_TIMEOUT,
+            )
         except subprocess.TimeoutExpired as e:
             # Unbounded before: one hung chunk hung the whole oracle. The chunk's cases
             # are INCONCLUSIVE with this reason (not `lean-no-answer`, which is what a
             # per-case interpreter failure says), and nothing is bisected.
-            reason = ("lean-chunk-timeout (%d case(s) not answered within %d s; "
-                      "AUTOFORM_LEAN_CHUNK_TIMEOUT)" % (len(idxs), LEAN_CHUNK_TIMEOUT))
+            reason = (
+                "lean-chunk-timeout (%d case(s) not answered within %d s; "
+                "AUTOFORM_LEAN_CHUNK_TIMEOUT)" % (len(idxs), LEAN_CHUNK_TIMEOUT)
+            )
             print("  " + reason)
-            chunk_failure_log.append({"cases": len(idxs), "depth": depth, "reason": reason,
-                                      "stderr_tail": runtime_backends.output_tail(e.stderr, 400)})
+            chunk_failure_log.append(
+                {
+                    "cases": len(idxs),
+                    "depth": depth,
+                    "reason": reason,
+                    "stderr_tail": runtime_backends.output_tail(e.stderr, 400),
+                }
+            )
             for i in idxs:
                 chunk_failures[i] = reason
             return {}
         got = {}
         saw_meta = False
         for l in out.stdout.splitlines():
-            m = re.match(r'@@meta@@(\d+) (\d+)', l)
+            m = re.match(r"@@meta@@(\d+) (\d+)", l)
             if m:
                 meta["base"], meta["gref"] = int(m.group(1)), int(m.group(2))
                 saw_meta = True
                 continue
-            gm = re.match(r'@@heap@@(\d+)@@(.*)', l)
+            gm = re.match(r"@@heap@@(\d+)@@(.*)", l)
             if gm and int(gm.group(1)) in idxs:
-                graph_answers[int(gm.group(1))] = gm.group(2).strip('() ')
-            m = re.match(r'@@(\d+)@@(.*)', l)
-            if m and int(m.group(1)) in idxs: got[int(m.group(1))] = m.group(2)
+                graph_answers[int(gm.group(1))] = gm.group(2).strip("() ")
+            m = re.match(r"@@(\d+)@@(.*)", l)
+            if m and int(m.group(1)) in idxs:
+                got[int(m.group(1))] = m.group(2)
         if not saw_meta:
             # PRINT THE REASON. Without this the whole oracle fails as "534 INCONCLUSIVE
             # (lean-no-answer)", which is indistinguishable from "the semantics could not
@@ -5213,34 +6131,51 @@ def main():
             # while every other gate stayed green.
             first = (out.stderr or out.stdout or "").strip().splitlines()
             if first:
-                print("  lean did not reach the first case (rc=%s): %s"
-                      % (out.returncode, first[0][:200]))
+                print(
+                    "  lean did not reach the first case (rc=%s): %s"
+                    % (out.returncode, first[0][:200])
+                )
         if not saw_meta and not retried:
             # No `@@meta@@` line: the file never reached the first case, so this is a
             # compile or environment failure, not a bad case. That happens for real —
             # another process rebuilding `Semantics.olean` removes it mid-run — so
             # rebuild and try once more before giving up on the whole chunk.
-            rebuild = subprocess.run(["lake", "build", "Autoform.Generated.%s" % lean_mod,
-                                      "Autoform.Lang.Core.Observation"],
-                                     capture_output=True, text=True, env=env, cwd=repo)
+            rebuild = subprocess.run(
+                [
+                    "lake",
+                    "build",
+                    "Autoform.Generated.%s" % lean_mod,
+                    "Autoform.Lang.Core.Observation",
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=repo,
+            )
             # The rebuild's outcome used to be discarded: a failed rebuild then surfaced
             # only as the retry's "lean did not reach the first case", one step removed
             # from its cause. Keep the tail, and say so when it failed.
             meta.setdefault("retry_builds", []).append(
-                {"returncode": rebuild.returncode,
-                 "output_tail": runtime_backends.output_tail(rebuild.stderr + rebuild.stdout)})
+                {
+                    "returncode": rebuild.returncode,
+                    "output_tail": runtime_backends.output_tail(rebuild.stderr + rebuild.stdout),
+                }
+            )
             if rebuild.returncode:
                 last = (rebuild.stderr + rebuild.stdout).strip().splitlines()[-1:]
-                print("  retry `lake build` failed (rc=%s): %s"
-                      % (rebuild.returncode, last[0][:200] if last else ""))
+                print(
+                    "  retry `lake build` failed (rc=%s): %s"
+                    % (rebuild.returncode, last[0][:200] if last else "")
+                )
             if isolated:
                 import shutil
+
                 blib = os.path.join(repo, ".lake/build/lib/lean")
                 shutil.rmtree(os.path.join(snap_dir, "Autoform"), ignore_errors=True)
-                shutil.copytree(os.path.join(blib, "Autoform/Lang"),
-                                os.path.join(snap_dir, "Autoform/Lang"))
-                os.makedirs(os.path.join(snap_dir, "Autoform/Generated"),
-                            exist_ok=True)
+                shutil.copytree(
+                    os.path.join(blib, "Autoform/Lang"), os.path.join(snap_dir, "Autoform/Lang")
+                )
+                os.makedirs(os.path.join(snap_dir, "Autoform/Generated"), exist_ok=True)
                 snapshot_generated(blib, snap_dir)
             return lean_eval(idxs, depth, retried=True)
         if not saw_meta:
@@ -5248,13 +6183,15 @@ def main():
             # answers nothing.
             if depth == 0 or not meta.get("env_reported"):
                 meta["env_reported"] = True
-                print("lean environment failure, not bisecting:",
-                      (out.stdout[:200] + " " + out.stderr[:300]).replace("\n", " ")[:300])
+                print(
+                    "lean environment failure, not bisecting:",
+                    (out.stdout[:200] + " " + out.stderr[:300]).replace("\n", " ")[:300],
+                )
             return got
-        if len(got) < len(idxs) and len(idxs) == 1 and os.environ.get(
-                "AUTOFORM_DIFF_KEEP"):
+        if len(got) < len(idxs) and len(idxs) == 1 and os.environ.get("AUTOFORM_DIFF_KEEP"):
             # debugging aid: keep the exact file the interpreter choked on
             import shutil
+
             keep = os.environ["AUTOFORM_DIFF_KEEP"]
             os.makedirs(keep, exist_ok=True)
             shutil.copy(scratch, os.path.join(keep, "fail_%d.lean" % idxs[0]))
@@ -5263,8 +6200,10 @@ def main():
             got.update(lean_eval(idxs[:mid], depth + 1))
             got.update(lean_eval(idxs[mid:], depth + 1))
         elif len(got) < len(idxs) and depth == 0:
-            print("lean could not evaluate any case:",
-                  (out.stdout[:200] + out.stderr[:400]).replace("\n", " ")[:400])
+            print(
+                "lean could not evaluate any case:",
+                (out.stdout[:200] + out.stderr[:400]).replace("\n", " ")[:400],
+            )
         return got
 
     def olean_fingerprint():
@@ -5276,12 +6215,17 @@ def main():
         (`_DefaultSize.pop` returning 0 instead of 1) that reproduced nowhere
         afterwards. So fingerprint the artifacts and re-run if they moved."""
         import hashlib
+
         h = hashlib.sha256()
         root = snap_dir if isolated else os.path.join(repo, ".lake/build/lib/lean")
-        compiled = [os.path.join(root, os.path.relpath(p, blib_root))
-                    for p in generated_module.build_files(repo, lean_mod, (".olean",))]
-        for p in [os.path.join(root, "Autoform/Lang/Core/Semantics.olean"),
-                  os.path.join(root, "Autoform/Lang/Core/Observation.olean")] + compiled:
+        compiled = [
+            os.path.join(root, os.path.relpath(p, blib_root))
+            for p in generated_module.build_files(repo, lean_mod, (".olean",))
+        ]
+        for p in [
+            os.path.join(root, "Autoform/Lang/Core/Semantics.olean"),
+            os.path.join(root, "Autoform/Lang/Core/Observation.olean"),
+        ] + compiled:
             try:
                 h.update(open(p, "rb").read())
             except OSError:
@@ -5289,18 +6233,21 @@ def main():
         return h.hexdigest()
 
     CHUNK = 20
-    order = list(fresh)           # cached functions never reach the interpreter
+    order = list(fresh)  # cached functions never reach the interpreter
     got, stable = {}, False
     for attempt in range(3):
         before = olean_fingerprint()
         got = {}
         graph_answers.clear()
         for i in range(0, len(order), CHUNK):
-            got.update(lean_eval(order[i:i + CHUNK]))
+            got.update(lean_eval(order[i : i + CHUNK]))
         if olean_fingerprint() == before:
-            stable = True; break
-        print("WARNING: the compiled Lean artifacts changed while the cases were being "
-              "evaluated (a concurrent build). Discarding and re-running.")
+            stable = True
+            break
+        print(
+            "WARNING: the compiled Lean artifacts changed while the cases were being "
+            "evaluated (a concurrent build). Discarding and re-running."
+        )
     result["build_stable"] = stable and not mutating
     if chunk_failure_log:
         result["lean_chunk_failures"] = chunk_failure_log
@@ -5309,42 +6256,52 @@ def main():
     result["provenance"] = {
         "ast_sha256": ast_fingerprint,
         "generated_sha256": generated_module.model_digest(generated),
-        "source_sha256": fingerprints, "semantics_sha256": semantics_fingerprint}
-    moved = [name for name, same in (
-        ("AST", runtime_backends.sha256(ast_path) == ast_fingerprint),
-        ("source tree", runtime_backends.source_fingerprints(src_root, funcs) == fingerprints),
-        ("Autoform/Lang/Core", runtime_backends.semantics_fingerprints() == semantics_fingerprint),
-    ) if not same]
+        "source_sha256": fingerprints,
+        "semantics_sha256": semantics_fingerprint,
+    }
+    moved = [
+        name
+        for name, same in (
+            ("AST", runtime_backends.sha256(ast_path) == ast_fingerprint),
+            ("source tree", runtime_backends.source_fingerprints(src_root, funcs) == fingerprints),
+            (
+                "Autoform/Lang/Core",
+                runtime_backends.semantics_fingerprints() == semantics_fingerprint,
+            ),
+        )
+        if not same
+    ]
     result["build_stable"] = result["build_stable"] and not moved
     if not stable or mutating:
-        print("WARNING: results below were produced against a moving or mutated build "
-              "and must not be treated as conformance evidence (build_stable=false).")
+        print(
+            "WARNING: results below were produced against a moving or mutated build "
+            "and must not be treated as conformance evidence (build_stable=false)."
+        )
     elif moved:
         # Never fail silently: exit 2 with a healthy-looking summary is unreadable.
-        print("WARNING: the %s changed while this run was in progress; the results "
-              "below describe a tree that no longer exists (build_stable=false)."
-              % " and ".join(moved))
+        print(
+            "WARNING: the %s changed while this run was in progress; the results "
+            "below describe a tree that no longer exists (build_stable=false)."
+            % " and ".join(moved)
+        )
     if len(got) < len(fresh):
-        print("lean answered %d/%d cases; the rest are INCONCLUSIVE"
-              % (len(got), len(fresh)))
+        print("lean answered %d/%d cases; the rest are INCONCLUSIVE" % (len(got), len(fresh)))
 
     def adjudicate(c, line, answer):
         """One case's verdict from the interpreter's answer: `agree`, `diverge`, or
         `incon` with the label that says why. Pure in its inputs, so a verdict can be
         stored and replayed when every input it was computed from is unchanged."""
         if line is None:
-            return {"kind": "incon",
-                    "label": "lean-no-answer (interpreter failed on this case)"}
+            return {"kind": "incon", "label": "lean-no-answer (interpreter failed on this case)"}
         try:
             lr = parse_result(line)
-        except Exception:                                  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             print("  unparsable %s: %s" % (c["name"], line[:80]))
             return {"kind": "incon", "label": "unparsable-lean-answer"}
         py = c["outcome"]
         if lr[0] in ("hole", "outOfFuel"):
             # ignorance is never agreement
-            return {"kind": "incon",
-                    "label": lr[1] if lr[0] == "hole" else "outOfFuel"}
+            return {"kind": "incon", "label": lr[1] if lr[0] == "hole" else "outOfFuel"}
         ok = False
         undecidable = None
         if py[0] == "val" and lr[0] == "val":
@@ -5357,15 +6314,27 @@ def main():
                 undecidable = "representation:value-vs-object"
             else:
                 native_value, lean_value = py[1], lr[1]
-                if lang in ("js", "ts") and native_value[0] in ("int", "float") and lean_value[0] in ("int", "float"):
+                if (
+                    lang in ("js", "ts")
+                    and native_value[0] in ("int", "float")
+                    and lean_value[0] in ("int", "float")
+                ):
                     # Core uses ints as an exact representation for small JS Numbers.
-                    native_value = Encoder().enc(float(native_value[1])) if native_value[0] == "int" else native_value
-                    lean_value = Encoder().enc(float(lean_value[1])) if lean_value[0] == "int" else lean_value
+                    native_value = (
+                        Encoder().enc(float(native_value[1]))
+                        if native_value[0] == "int"
+                        else native_value
+                    )
+                    lean_value = (
+                        Encoder().enc(float(lean_value[1]))
+                        if lean_value[0] == "int"
+                        else lean_value
+                    )
                 ok = same(native_value, lean_value, meta["base"])
             desc = "%s=%s lean=%s" % (runtime, show(py[1]), show(lr[1]))
         elif py[0] == "exn" and lr[0] == "exn":
             lname = lr[1][1] if lr[1][0] == "str" else show(lr[1])
-            ok = (lname == py[1])
+            ok = lname == py[1]
             if not ok and lr[1][0] != "str":
                 # Core raised at the same point but carries no name for the class
                 # (`raise NotImplementedError` evaluates a builtin it has no model of).
@@ -5377,8 +6346,8 @@ def main():
         else:
             lname = lr[1][1] if lr[1][0] == "str" else show(lr[1])
             desc = "%s=%s, lean raised %s" % (runtime, show(py[1]), lname)
-        if 'post_heap' in c:
-            desc += '; heap graph=' + str(answer)
+        if "post_heap" in c:
+            desc += "; heap graph=" + str(answer)
             if undecidable is None:
                 # The graph verdict refines an adjudicable result comparison. A case
                 # the result comparison already declined to call (a value-vs-object
@@ -5386,25 +6355,31 @@ def main():
                 # inconclusive: `HeapObservation.compare` answers `some false` for a
                 # `.ref` against a container cell too, and that is the same
                 # representation choice, not a second disagreement.
-                ok = answer == 'some true'
-                undecidable = ('heap-comparison-budget-or-no-answer'
-                               if answer not in ('some true', 'some false') else None)
+                ok = answer == "some true"
+                undecidable = (
+                    "heap-comparison-budget-or-no-answer"
+                    if answer not in ("some true", "some false")
+                    else None
+                )
             else:
                 ok = False
         if undecidable is not None:
-            return {"kind": "incon", "label": undecidable, "desc": desc[:200],
-                    "lean_repr": line[:400]}
-        return {"kind": "agree" if ok else "diverge", "desc": desc[:200],
-                "lean_repr": line[:400]}
+            return {
+                "kind": "incon",
+                "label": undecidable,
+                "desc": desc[:200],
+                "lean_repr": line[:400],
+            }
+        return {"kind": "agree" if ok else "diverge", "desc": desc[:200], "lean_repr": line[:400]}
 
     agree = diverge = incon = 0
-    compared_fns = set()          # functions the oracle actually adjudicated
+    compared_fns = set()  # functions the oracle actually adjudicated
     compared_now, compared_cached = set(), set()
     incon_detail: dict = {}
     per_origin = {}
-    verdicts_by_name = {}         # name -> {case digest: verdict}, for the cache
-    uncacheable = set()           # functions with an interpreter failure this run
-    kinds = {}                    # case index -> verdict kind, for the summary
+    verdicts_by_name = {}  # name -> {case digest: verdict}, for the cache
+    uncacheable = set()  # functions with an interpreter failure this run
+    kinds = {}  # case index -> verdict kind, for the summary
     verdict_kind = kinds.get
     for i, c in enumerate(cases):
         origin = c.get("origin", "?")
@@ -5426,7 +6401,8 @@ def main():
         cached_from = verdict.get("cached_from")
         kinds[i] = verdict["kind"]
         if verdict["kind"] == "incon":
-            incon += 1; bucket["incon"] += 1
+            incon += 1
+            bucket["incon"] += 1
             k = "%s: %s" % (c["name"], verdict["label"])
             incon_detail[k] = incon_detail.get(k, 0) + 1
             continue
@@ -5434,37 +6410,52 @@ def main():
         (compared_cached if cached_from else compared_now).add(c["name"])
         argstr = "(%s)" % ", ".join(show_arg(a, lang) for a in c["args"])
         if verdict["kind"] == "agree":
-            agree += 1; bucket["agree"] += 1
+            agree += 1
+            bucket["agree"] += 1
             observation = {k: c[k] for k in ("name", "heap", "self", "args", "outcome")}
-            if 'post_heap' in c:
-                observation['post_heap'] = c['post_heap']
+            if "post_heap" in c:
+                observation["post_heap"] = c["post_heap"]
             # The JVM planner binds Java/Kotlin statics (and simple class names) to
             # their holder cells via a globals frame (`case['globals']`, built by
             # static_state). The agreeing observation must carry those bindings:
             # a case that executes a static field read cannot replay without them.
-            if 'globals' in c:
-                observation['globals'] = c['globals']
+            if "globals" in c:
+                observation["globals"] = c["globals"]
             observation.update(origin=origin, runtime=runtime, comparison="agree")
             if cached_from:
                 observation["cached_from"] = cached_from
             result["runtime_cases"].append(observation)
         else:
-            diverge += 1; bucket["diverge"] += 1
+            diverge += 1
+            bucket["diverge"] += 1
             msg = "  DIVERGENCE %s%s: %s [%s]%s" % (
-                c["name"], argstr, verdict["desc"], origin,
-                " (cached from %s)" % cached_from if cached_from else "")
+                c["name"],
+                argstr,
+                verdict["desc"],
+                origin,
+                " (cached from %s)" % cached_from if cached_from else "",
+            )
             print(msg[:300])
             result["divergence_detail"].append(
-                {"function": c["name"], "args": argstr[:200], "detail": verdict["desc"],
-                 "origin": origin, "cached_from": cached_from,
-                 # the exact inputs, so a divergence is a reproducible artifact rather
-                 # than a line of prose
-                 "case": {"self": c["self"], "args": c["args"],
-                          "heap": json.loads(json.dumps(c["heap"]))[:6]},
-                 # The compact legacy case above is a display preview. Preserve
-                 # the complete graph and native expectation for exact replay.
-                 "observation": json.loads(json.dumps(c)),
-                 "lean_repr": verdict.get("lean_repr", "")})
+                {
+                    "function": c["name"],
+                    "args": argstr[:200],
+                    "detail": verdict["desc"],
+                    "origin": origin,
+                    "cached_from": cached_from,
+                    # the exact inputs, so a divergence is a reproducible artifact rather
+                    # than a line of prose
+                    "case": {
+                        "self": c["self"],
+                        "args": c["args"],
+                        "heap": json.loads(json.dumps(c["heap"]))[:6],
+                    },
+                    # The compact legacy case above is a display preview. Preserve
+                    # the complete graph and native expectation for exact replay.
+                    "observation": json.loads(json.dumps(c)),
+                    "lean_repr": verdict.get("lean_repr", ""),
+                }
+            )
 
     # Record this run's verdicts for the next one -- only verdicts the interpreter
     # actually produced, against artifacts that held still. A mutant module, a tree
@@ -5476,16 +6467,17 @@ def main():
             if name in uncacheable or name not in cache_plan:
                 continue
             try:
-                oracle_cache.store(cache_root, name, cache_plan[name], verdicts,
-                                   module=lean_mod)
+                oracle_cache.store(cache_root, name, cache_plan[name], verdicts, module=lean_mod)
                 stored += 1
             except OSError as e:
                 print("  oracle cache: could not store %s (%s)" % (name, e))
                 break
-    result["cache"].update(functions_stored=stored,
-                           not_stored=sorted(uncacheable),
-                           functions_adjudicated_now=len(compared_now),
-                           functions_adjudicated_from_cache=len(compared_cached))
+    result["cache"].update(
+        functions_stored=stored,
+        not_stored=sorted(uncacheable),
+        functions_adjudicated_now=len(compared_now),
+        functions_adjudicated_from_cache=len(compared_cached),
+    )
 
     # ---- change coverage (`--changed-lines`, Python): did any COMPARED case execute the
     # changed statements and both outcomes of a changed condition? A pass on inputs that
@@ -5505,13 +6497,20 @@ def main():
                 # the random integers, the literal-derived strings).
                 origins = origin_of.get(f["name"], [])
                 record["covered_by_origin"] = {
-                    o: change_coverage(f, src_root, changed_lines[f["file"]],
-                                       [x for x, y in zip(seen, origins) if y == o]).get("covered")
-                    for o in sorted(set(origins))}
+                    o: change_coverage(
+                        f,
+                        src_root,
+                        changed_lines[f["file"]],
+                        [x for x, y in zip(seen, origins) if y == o],
+                    ).get("covered")
+                    for o in sorted(set(origins))
+                }
                 coverage_out[f["name"]] = record
             elif focus is not None and f["name"] in focus and f.get("file") in changed_lines:
-                coverage_out[f["name"]] = {"covered": None, "note": "change coverage is "
-                                           "measured for Python only (%s)" % lang}
+                coverage_out[f["name"]] = {
+                    "covered": None,
+                    "note": "change coverage is measured for Python only (%s)" % lang,
+                }
         result["change_coverage"] = coverage_out
 
     total = agree + diverge
@@ -5520,8 +6519,11 @@ def main():
     # adjudicated, which it merely touched, and why the rest were out of reach.
     status = {}
     for f in funcs:
-        status[f["name"]] = ("not-translated-fully (holes): no native case built"
-                             if has_hole(f["body"]) else "hole-free, no case built")
+        status[f["name"]] = (
+            "not-translated-fully (holes): no native case built"
+            if has_hole(f["body"])
+            else "hole-free, no case built"
+        )
     for c in cases:
         status[c["name"]] = "cases built, all inconclusive"
     for n in compared_fns:
@@ -5534,39 +6536,58 @@ def main():
             status[n] += ": cached from %s" % entry["computed_at"]
     for n, why in stats.get("no_instance_detail", {}).items():
         for f in funcs:
-            if f["name"].endswith("." + n) and status.get(f["name"], "").startswith(
-                    "hole-free"):
+            if f["name"].endswith("." + n) and status.get(f["name"], "").startswith("hole-free"):
                 status[f["name"]] = "hole-free, no case built: " + why
     if IMPORT_ERRORS and lang == "python":
         for f in funcs:
             c = classify(f)
-            if c and c[0] in IMPORT_ERRORS and status.get(f["name"]) in (
-                    "hole-free, no case built", "not-translated-fully (holes): no native case built"):
+            if (
+                c
+                and c[0] in IMPORT_ERRORS
+                and status.get(f["name"])
+                in (
+                    "hole-free, no case built",
+                    "not-translated-fully (holes): no native case built",
+                )
+            ):
                 status[f["name"]] += ": module failed to import: " + IMPORT_ERRORS[c[0]]
     # why each un-compared function is un-compared, split into the two categories that
     # matter for a coverage-bounded claim: gaps the project intends to close, and gaps
     # in the oracle's own value model that no amount of semantics work removes.
-    VALUE_MODEL = ("float", "set", "opaque", "complex", "bytes", "frozenset",
-                   "container-subclass", "object-as-dict-key", "wide",
-                   "self-not-object", "representation")
+    VALUE_MODEL = (
+        "float",
+        "set",
+        "opaque",
+        "complex",
+        "bytes",
+        "frozenset",
+        "container-subclass",
+        "object-as-dict-key",
+        "wide",
+        "self-not-object",
+        "representation",
+    )
     labels = {}
     for k, v in incon_detail.items():
         fn, lab = k.split(": ", 1)
         labels.setdefault(fn, set()).add(lab.split(":")[0])
     for f in funcs:
         n = f["name"]
-        if n in compared_fns or has_hole(f["body"]): continue
+        if n in compared_fns or has_hole(f["body"]):
+            continue
         labs = labels.get(n, set())
         if labs and labs <= {"representation", "exception-payload-unmodelled"}:
             status[n] = "blocked (value model): " + ", ".join(sorted(labs))
         elif labs:
-            status[n] = "blocked (semantics/transpiler): runtime holes " + \
-                        ", ".join(sorted(labs))
+            status[n] = "blocked (semantics/transpiler): runtime holes " + ", ".join(sorted(labs))
         else:
             why = status.get(n, "")
             hit = [w for w in VALUE_MODEL if w in why]
-            status[n] = ("blocked (value model): " + hit[0] if hit
-                         else "blocked (unexercised): " + why.split(": ", 1)[-1])
+            status[n] = (
+                "blocked (value model): " + hit[0]
+                if hit
+                else "blocked (unexercised): " + why.split(": ", 1)[-1]
+            )
     counts = {}
     for v in status.values():
         k = v.split(":")[0]
@@ -5586,12 +6607,19 @@ def main():
         "reachable_in_principle": len(funcs) - perm,
         "reachable_fraction": (len(funcs) - perm) / len(funcs) if funcs else 0.0,
         "note": "Blocked-by-value-model functions need a Core value the interpreter "
-                "does not have (floats, sets, opaque C objects) — no transpiler work "
-                "reaches them. Everything else is blocked by holes, either in the AST "
-                "or hit at runtime, and becomes reachable as those close."}
+        "does not have (floats, sets, opaque C objects) — no transpiler work "
+        "reaches them. Everything else is blocked by holes, either in the AST "
+        "or hit at runtime, and becomes reachable as those close.",
+    }
     result["inconclusive_detail"] = incon_detail
-    result.update(agree=agree, total=total, divergences=diverge, inconclusive=incon,
-                  rate=rate, by_origin=per_origin)
+    result.update(
+        agree=agree,
+        total=total,
+        divergences=diverge,
+        inconclusive=incon,
+        rate=rate,
+        by_origin=per_origin,
+    )
     print("\nmodule %s (%s, %s)" % (module_tag, os.path.abspath(src_root), runtime))
     print("measurement basis: %s" % BASIS)
     # The COMPARED figure is what the "Conformance oracle is alive" CI step reads. It
@@ -5600,52 +6628,93 @@ def main():
     # warm cache can never make a run that compared nothing look alive.
     if cached_entries:
         stamps = result["cache"]["cached_from"]
-        print("functions: %d total, %d hole-free, %d exercised, %d COMPARED now, %d "
-              "cached from %s (%d adjudicated in all: %.0f%% of all, %.0f%% of hole-free)"
-              % (len(funcs), len(holefree), result["functions_covered"],
-                 len(compared_now), len(compared_cached),
-                 stamps[0] if len(stamps) == 1 else "%s .. %s" % (stamps[0], stamps[-1]),
-                 len(compared_fns), 100 * result["coverage"]["compared_fraction"],
-                 100 * result["coverage"]["compared_fraction_of_hole_free"]))
+        print(
+            "functions: %d total, %d hole-free, %d exercised, %d COMPARED now, %d "
+            "cached from %s (%d adjudicated in all: %.0f%% of all, %.0f%% of hole-free)"
+            % (
+                len(funcs),
+                len(holefree),
+                result["functions_covered"],
+                len(compared_now),
+                len(compared_cached),
+                stamps[0] if len(stamps) == 1 else "%s .. %s" % (stamps[0], stamps[-1]),
+                len(compared_fns),
+                100 * result["coverage"]["compared_fraction"],
+                100 * result["coverage"]["compared_fraction_of_hole_free"],
+            )
+        )
     else:
-        print("functions: %d total, %d hole-free, %d exercised, %d COMPARED (%.0f%% of "
-              "all, %.0f%% of hole-free)"
-              % (len(funcs), len(holefree), result["functions_covered"],
-                 len(compared_fns), 100 * result["coverage"]["compared_fraction"],
-                 100 * result["coverage"]["compared_fraction_of_hole_free"]))
+        print(
+            "functions: %d total, %d hole-free, %d exercised, %d COMPARED (%.0f%% of "
+            "all, %.0f%% of hole-free)"
+            % (
+                len(funcs),
+                len(holefree),
+                result["functions_covered"],
+                len(compared_fns),
+                100 * result["coverage"]["compared_fraction"],
+                100 * result["coverage"]["compared_fraction_of_hole_free"],
+            )
+        )
     dropped = case_cap.get("dropped", 0)
     dropped_c = case_cap.get("dropped_c_plan", 0)
-    print("conformance: %d/%d agree (%s) vs %s, %d divergences, %d INCONCLUSIVE "
-          "(hole / outOfFuel / unrepresentable)%s%s%s"
-          % (agree, total, rate, runtime, diverge, incon,
-             "" if not dropped else
-             " [%d cases dropped by the case cap, not compared: see conformance.json case_cap]"
-             % dropped,
-             "" if not dropped_c else
-             " [%d planned C calls past the case cap never executed, %d function(s) lost "
-             "whole: see conformance.json case_cap]"
-             % (dropped_c, len(case_cap.get("functions_dropped_c_plan", []))),
-             "" if not cached_entries else
-             " [%d cases compared now, %d replayed from cache]"
-             % (sum(1 for i in fresh if verdict_kind(i) != "incon"),
-                sum(1 for i in cached_idx if verdict_kind(i) != "incon"))))
-    print("oracle cache: %d functions stored under %s%s"
-          % (stored, cache_root,
-             "" if not uncacheable else "; not stored (no interpreter answer): %d"
-             % len(uncacheable)))
+    print(
+        "conformance: %d/%d agree (%s) vs %s, %d divergences, %d INCONCLUSIVE "
+        "(hole / outOfFuel / unrepresentable)%s%s%s"
+        % (
+            agree,
+            total,
+            rate,
+            runtime,
+            diverge,
+            incon,
+            ""
+            if not dropped
+            else " [%d cases dropped by the case cap, not compared: see conformance.json case_cap]"
+            % dropped,
+            ""
+            if not dropped_c
+            else " [%d planned C calls past the case cap never executed, %d function(s) lost "
+            "whole: see conformance.json case_cap]"
+            % (dropped_c, len(case_cap.get("functions_dropped_c_plan", []))),
+            ""
+            if not cached_entries
+            else " [%d cases compared now, %d replayed from cache]"
+            % (
+                sum(1 for i in fresh if verdict_kind(i) != "incon"),
+                sum(1 for i in cached_idx if verdict_kind(i) != "incon"),
+            ),
+        )
+    )
+    print(
+        "oracle cache: %d functions stored under %s%s"
+        % (
+            stored,
+            cache_root,
+            ""
+            if not uncacheable
+            else "; not stored (no interpreter answer): %d" % len(uncacheable),
+        )
+    )
     for k, v in sorted(incon_detail.items(), key=lambda kv: -kv[1])[:10]:
         print("  INCONCLUSIVE x%-3d %s" % (v, k))
     for o, b in sorted(per_origin.items()):
-        print("  by origin %-11s agree %d, diverge %d, inconclusive %d"
-              % (o, b["agree"], b["diverge"], b["incon"]))
+        print(
+            "  by origin %-11s agree %d, diverge %d, inconclusive %d"
+            % (o, b["agree"], b["diverge"], b["incon"])
+        )
     if stats["skip_no_instance"]:
-        print("  skipped %d hole-free methods: no instance reached by the test suite"
-              % stats["skip_no_instance"])
+        print(
+            "  skipped %d hole-free methods: no instance reached by the test suite"
+            % stats["skip_no_instance"]
+        )
     for k, v in result["skipped"].items():
-        if v: print("  skipped %s: %d" % (k, v))
+        if v:
+            print("  skipped %s: %d" % (k, v))
     json.dump(result, open("conformance.json", "w"), indent=1)
     if isolated:
         import shutil
+
         shutil.rmtree(snap_dir, ignore_errors=True)
     return 1 if diverge else (2 if not total or not result["build_stable"] else 0)
 

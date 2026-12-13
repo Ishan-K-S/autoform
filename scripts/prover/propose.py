@@ -33,6 +33,7 @@ being reachable — and with the openai backend, should not silently spend money
 source-derived goals to a third party. That second point is the important one: goals
 contain fragments of the user's code. Enabling this backend exports them.
 """
+
 import json
 import os
 import sys
@@ -50,10 +51,15 @@ backend = os.environ.get("AUTOFORM_NEURAL_BACKEND", "ollama").lower()
 # is the `api` backend; the other remote one is not an autoform backend, so any policy refuses
 # it. Local ollama sends nothing off the machine (unless OLLAMA_HOST points elsewhere).
 _allowed = os.environ.get("AUTOFORM_LLM_ALLOWED_BACKENDS")
-if _allowed is not None and backend != "ollama" and (
-        backend != "anthropic" or "api" not in [n.strip().lower() for n in _allowed.split(",")]):
-    print("# refused (%s): AUTOFORM_LLM_ALLOWED_BACKENDS=%s does not allow it; nothing was sent"
-          % (backend, _allowed))
+if (
+    _allowed is not None
+    and backend != "ollama"
+    and (backend != "anthropic" or "api" not in [n.strip().lower() for n in _allowed.split(",")])
+):
+    print(
+        "# refused (%s): AUTOFORM_LLM_ALLOWED_BACKENDS=%s does not allow it; nothing was sent"
+        % (backend, _allowed)
+    )
     sys.exit(0)
 
 PROMPT = """You are proving a theorem in Lean 4 (core + Batteries only; Mathlib and aesop are NOT available).
@@ -71,9 +77,11 @@ DEFAULT_MODEL = {"ollama": "qwen2.5:7b", "anthropic": "claude-opus-5-5", "openai
 
 def neural_model(backend_name: str) -> str:
     """AUTOFORM_NEURAL_MODEL_<BACKEND>, else AUTOFORM_NEURAL_MODEL, else the backend default."""
-    return (os.environ.get("AUTOFORM_NEURAL_MODEL_" + backend_name.upper())
-            or os.environ.get("AUTOFORM_NEURAL_MODEL")
-            or DEFAULT_MODEL[backend_name])
+    return (
+        os.environ.get("AUTOFORM_NEURAL_MODEL_" + backend_name.upper())
+        or os.environ.get("AUTOFORM_NEURAL_MODEL")
+        or DEFAULT_MODEL[backend_name]
+    )
 
 
 def ask_ollama(prompt: str) -> str:
@@ -83,9 +91,16 @@ def ask_ollama(prompt: str) -> str:
         host = "http://" + host
     req = urllib.request.Request(
         host.rstrip("/") + "/api/generate",
-        data=json.dumps({"model": model, "prompt": prompt, "stream": False,
-                         "options": {"temperature": 0.6, "num_predict": 400}}).encode(),
-        headers={"Content-Type": "application/json"})
+        data=json.dumps(
+            {
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": 0.6, "num_predict": 400},
+            }
+        ).encode(),
+        headers={"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read().decode()).get("response", "")
 
@@ -130,11 +145,11 @@ def ask_openai(prompt: str) -> str:
     model = neural_model("openai")
     req = urllib.request.Request(
         os.environ.get("OPENAI_BASE", "https://api.openai.com/v1") + "/chat/completions",
-        data=json.dumps({"model": model,
-                         "messages": [{"role": "user", "content": prompt}],
-                         "temperature": 0.6}).encode(),
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + key})
+        data=json.dumps(
+            {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.6}
+        ).encode(),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+    )
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             body = json.loads(r.read().decode())

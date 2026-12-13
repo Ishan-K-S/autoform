@@ -1,5 +1,7 @@
 """Source closure of a Joern script and its relative `using file` directives."""
+
 from pathlib import Path
+
 _USING_FILE = "//> using file"
 
 
@@ -17,12 +19,15 @@ def source_files(entry):
         identity = (path.resolve(), path.parent.resolve())
         if identity in seen:
             continue
-        text = path.read_text(encoding='utf-8')
+        text = path.read_text(encoding="utf-8")
         seen.add(identity)
         result.append(path)
         # Match Joern's loader: trim the line, remove the exact prefix, then
         # trim its raw suffix. Tabs/multiple spaces after `file` are accepted.
-        names = [line.strip()[len(_USING_FILE):].strip()
-                 for line in text.splitlines() if line.strip().startswith(_USING_FILE)]
+        names = [
+            line.strip()[len(_USING_FILE) :].strip()
+            for line in text.splitlines()
+            if line.strip().startswith(_USING_FILE)
+        ]
         pending.extend(reversed([path.parent / name for name in names]))
     return result

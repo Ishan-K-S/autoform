@@ -110,9 +110,7 @@ def locate_local(path: Path) -> Path:
         )
         if hits:
             return hits[0]
-    raise SystemExit(
-        f"--path {path} contains no benchmark JSONL.\n\n{FETCH_HELP}"
-    )
+    raise SystemExit(f"--path {path} contains no benchmark JSONL.\n\n{FETCH_HELP}")
 
 
 def try_clone(dest: Path) -> Path | None:
@@ -345,7 +343,7 @@ def split_top(text: str, marker: str) -> tuple[str, str] | None:
             if marker == ":" and i and text[i - 1] == ":":
                 i += 1
                 continue
-            return text[:i], text[i + len(marker):]
+            return text[:i], text[i + len(marker) :]
         i += 1
     return None
 
@@ -392,7 +390,7 @@ BINDER_RE = re.compile(r"[(\[{⦃]")
 def parse_binders(head: str) -> tuple[list[tuple[str, str]], str]:
     """Parse a theorem header `name (a : T) {b : U} : Stmt` into ([(names, type)], stmt)."""
     m = NAMED_DECL.match(head)
-    rest = head[m.end():] if m else head
+    rest = head[m.end() :] if m else head
     sep = split_top(rest, ":")
     if sep is None:
         return [], ""
@@ -684,9 +682,7 @@ def analyze_theorem(
         for nm in names.split():
             binder_types[nm] = ty
         t = norm(ty)
-        if t and (
-            re.search(r"[=<>≤≥∈≠∧∨¬↔]", t) or t in ("True", "False") or t.startswith("¬")
-        ):
+        if t and (re.search(r"[=<>≤≥∈≠∧∨¬↔]", t) or t in ("True", "False") or t.startswith("¬")):
             hyps.append(ty)
     hyps.extend(arrow_hyps)
 
@@ -741,9 +737,7 @@ def analyze_theorem(
 
     # --- hypothesis satisfiability ----------------------------------------------------
     for d in hypothesis_unsat(hyps, binder_types):
-        v.findings.append(
-            {"check": "unsatisfiable_hypotheses", "severity": "high", "detail": d}
-        )
+        v.findings.append({"check": "unsatisfiable_hypotheses", "severity": "high", "detail": d})
     for d in empty_quantification(binders, hyps):
         v.findings.append({"check": "empty_quantification", "severity": "high", "detail": d})
 
@@ -810,14 +804,10 @@ def analyze_problem(p: Problem) -> ProblemVerdict:
         impl_names = collect_defined_names(p.impl)
         impl_stubs = collect_stub_names(p.impl)
         decls = split_decls(spec)
-        spec_axioms = {
-            n.split(".")[-1] for kw, n, _ in decls if kw in ("axiom", "opaque")
-        }
+        spec_axioms = {n.split(".")[-1] for kw, n, _ in decls if kw in ("axiom", "opaque")}
         # names defined *inside* the spec also count as subjects for dep-vacuity, since
         # a spec may inline the function under test.
-        spec_defs = {
-            n.split(".")[-1] for kw, n, _ in decls if kw in ("def", "abbrev")
-        }
+        spec_defs = {n.split(".")[-1] for kw, n, _ in decls if kw in ("def", "abbrev")}
         subjects = impl_names | spec_defs
         thms = [
             analyze_theorem(n, b, subjects, impl_stubs, spec_axioms)
@@ -882,9 +872,7 @@ def aggregate(verdicts: Iterable[dict]) -> dict:
             agg["problems_clean_static"] += 1
         claim = v["dataset_claims_invokes_impl"]
         if claim is not None:
-            ours = not any(
-                t["analyzed"] and not t["mentions_impl"] for t in v["theorems"]
-            )
+            ours = not any(t["analyzed"] and not t["mentions_impl"] for t in v["theorems"])
             agg["dataset_invokes_agreement"][f"dataset={claim},gate={ours}"] += 1
     for k in ("checks_fired", "theorem_checks_fired", "dataset_invokes_agreement"):
         agg[k] = dict(agg[k])
@@ -910,7 +898,9 @@ def render_summary(report: dict) -> str:
     L.append("")
     L.append("-- coverage (what was actually looked at) ------------------------------")
     L.append(f"problems read              : {a['problems_seen']}")
-    L.append(f"  analyzed                 : {a['problems_analyzed']} ({pct(a['problems_analyzed'], a['problems_seen'])})")
+    L.append(
+        f"  analyzed                 : {a['problems_analyzed']} ({pct(a['problems_analyzed'], a['problems_seen'])})"
+    )
     L.append(f"  NOT analyzed             : {a['problems_not_analyzed']}  <- not 'passed'")
     L.append(f"theorems found             : {a['theorems_seen']}")
     L.append(f"  analyzed                 : {a['theorems_analyzed']}")
@@ -991,9 +981,7 @@ def main(argv: list[str] | None = None) -> int:
         help="local FVSpec checkout, data dir, or train.jsonl (skips all network access)",
     )
     ap.add_argument("--limit", type=int, default=None, help="analyze at most N problems")
-    ap.add_argument(
-        "--out", type=Path, default=Path("fvspec-report.json"), help="JSON report path"
-    )
+    ap.add_argument("--out", type=Path, default=Path("fvspec-report.json"), help="JSON report path")
     ap.add_argument(
         "--cache",
         type=Path,
@@ -1036,9 +1024,7 @@ def main(argv: list[str] | None = None) -> int:
         v2 = dict(v)
         if not args.per_theorem:
             v2["theorems"] = [
-                t
-                for t in v["theorems"]
-                if t["status"] in ("flagged", "not_analyzed")
+                t for t in v["theorems"] if t["status"] in ("flagged", "not_analyzed")
             ]
         slim.append(v2)
 

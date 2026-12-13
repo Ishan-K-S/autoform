@@ -29,16 +29,41 @@ This rewrites a COPY. Never point it at a source tree you care about.
 
 Usage: scripts/strip_kernel_attrs.py <staging-dir>
 """
+
 from __future__ import annotations
 import glob, os, re, sys
 
-ATTRS = ['__init', '__exit', '__initdata', '__initconst', '__exitdata', '__ref', '__cold',
-         '__must_check', '__weak', '__maybe_unused', '__always_inline', '__pure', '__used',
-         '__read_mostly', '__attribute_const__', '__noreturn', '__visible', '__force',
-         '__user', '__kernel', '__iomem', '__percpu', '__rcu', '__private']
-BARE = re.compile(r'(?<![A-Za-z0-9_])(' + '|'.join(map(re.escape, ATTRS)) + r')(?![A-Za-z0-9_])')
-PARAM = re.compile(r'(?<![A-Za-z0-9_])(__printf|__scanf|__section|__alias|__aligned'
-                   r'|__attribute__)\s*\(\(?[^()]*\)?\)')
+ATTRS = [
+    "__init",
+    "__exit",
+    "__initdata",
+    "__initconst",
+    "__exitdata",
+    "__ref",
+    "__cold",
+    "__must_check",
+    "__weak",
+    "__maybe_unused",
+    "__always_inline",
+    "__pure",
+    "__used",
+    "__read_mostly",
+    "__attribute_const__",
+    "__noreturn",
+    "__visible",
+    "__force",
+    "__user",
+    "__kernel",
+    "__iomem",
+    "__percpu",
+    "__rcu",
+    "__private",
+]
+BARE = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(map(re.escape, ATTRS)) + r")(?![A-Za-z0-9_])")
+PARAM = re.compile(
+    r"(?<![A-Za-z0-9_])(__printf|__scanf|__section|__alias|__aligned"
+    r"|__attribute__)\s*\(\(?[^()]*\)?\)"
+)
 
 
 def main() -> int:
@@ -50,18 +75,22 @@ def main() -> int:
         print(f"strip_kernel_attrs: {root} is not a directory", file=sys.stderr)
         return 2
     n = files = 0
-    for f in glob.glob(os.path.join(root, "**", "*.c"), recursive=True) + \
-             glob.glob(os.path.join(root, "**", "*.h"), recursive=True):
+    for f in glob.glob(os.path.join(root, "**", "*.c"), recursive=True) + glob.glob(
+        os.path.join(root, "**", "*.h"), recursive=True
+    ):
         s = open(f, errors="replace").read()
         t = BARE.sub(" ", PARAM.sub(" ", s))
         if t != s:
             open(f, "w").write(t)
             files += 1
             n += len(BARE.findall(s)) + len(PARAM.findall(s))
-    print(f"strip_kernel_attrs: removed {n} attribute occurrence(s) from {files} file(s) "
-          f"under {root}")
-    print("  Provenance: any AST exported from this tree is from ATTRIBUTE-STRIPPED "
-          "sources. Record that alongside the Joern version.")
+    print(
+        f"strip_kernel_attrs: removed {n} attribute occurrence(s) from {files} file(s) under {root}"
+    )
+    print(
+        "  Provenance: any AST exported from this tree is from ATTRIBUTE-STRIPPED "
+        "sources. Record that alongside the Joern version."
+    )
     return 0
 
 

@@ -31,6 +31,7 @@ Usage:  scripts/check_specs.py [Module ...]      (default: every Autoform/SpecsG
         scripts/check_specs.py --quick            (skip modules over --max-lines)
 Exit:   0 every module elaborated; 1 a module failed; 2 there was nothing to check.
 """
+
 from __future__ import annotations
 import argparse, os, re, subprocess, sys, time
 
@@ -52,8 +53,11 @@ def theorem_count(path):
     A split module (`synth_specs.py --split-gb`) is counted over the parts its umbrella
     imports, since the umbrella itself states nothing."""
     import generated_module
-    return sum(len(re.findall(r'^\s*theorem ', open(p).read(), re.M))
-               for p in generated_module.spec_files(path))
+
+    return sum(
+        len(re.findall(r"^\s*theorem ", open(p).read(), re.M))
+        for p in generated_module.spec_files(path)
+    )
 
 
 def elaborate(mod, timeout):
@@ -65,11 +69,24 @@ def elaborate(mod, timeout):
     env["PATH"] = os.path.expanduser("~/.elan/bin") + os.pathsep + env.get("PATH", "")
     t0 = time.time()
     try:
-        r = subprocess.run(["lake", "env", "lean", path], capture_output=True, text=True,
-                           cwd=ROOT, env=env, timeout=timeout)
+        r = subprocess.run(
+            ["lake", "env", "lean", path],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            env=env,
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired:
-        return "TIMEOUT", n, ("did not finish in %ds -- this is not a pass; raise "
-                              "--timeout or split the module" % timeout), time.time() - t0
+        return (
+            "TIMEOUT",
+            n,
+            (
+                "did not finish in %ds -- this is not a pass; raise "
+                "--timeout or split the module" % timeout
+            ),
+            time.time() - t0,
+        )
     dt = time.time() - t0
     if r.returncode == 0:
         return "OK", n, "", dt
@@ -80,11 +97,15 @@ def elaborate(mod, timeout):
     leaks = [l for l in errs if "TRUSTED-CODE LEAK" in l]
     real = [l for l in errs if "TRUSTED-CODE LEAK" not in l]
     why = "%d elaboration error(s)%s\n      first: %s" % (
-        len(real), " and %d downstream sorryAx leak(s)" % len(leaks) if leaks else "",
-        (real or leaks or ["(no error line parsed -- see the raw output)"])[0][:200])
+        len(real),
+        " and %d downstream sorryAx leak(s)" % len(leaks) if leaks else "",
+        (real or leaks or ["(no error line parsed -- see the raw output)"])[0][:200],
+    )
     if not real and not leaks:
         why = "lean exited %d with no parseable error line: %s" % (
-            r.returncode, (r.stdout + r.stderr)[-300:].replace("\n", " "))
+            r.returncode,
+            (r.stdout + r.stderr)[-300:].replace("\n", " "),
+        )
     return "FAIL", n, why, dt
 
 
@@ -92,39 +113,52 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("modules", nargs="*")
     ap.add_argument("--timeout", type=int, default=5400)
-    ap.add_argument("--quick", action="store_true",
-                    help="skip modules over --max-lines; the skip is REPORTED and the "
-                         "exit code says the run was partial")
+    ap.add_argument(
+        "--quick",
+        action="store_true",
+        help="skip modules over --max-lines; the skip is REPORTED and the "
+        "exit code says the run was partial",
+    )
     ap.add_argument("--max-lines", type=int, default=1000)
     a = ap.parse_args()
 
     mods = modules(a.modules)
     if not mods:
-        print("check_specs: nothing to check -- %s holds no .lean module. If the "
-              "specification modules were removed, that is a regression, not a pass."
-              % SPECS)
+        print(
+            "check_specs: nothing to check -- %s holds no .lean module. If the "
+            "specification modules were removed, that is a regression, not a pass." % SPECS
+        )
         return 2
 
     rows, bad, skipped = [], 0, []
     for m in mods:
         p = os.path.join(SPECS, m + ".lean")
         if a.quick and os.path.exists(p) and sum(1 for _ in open(p)) > a.max_lines:
-            skipped.append(m); continue
+            skipped.append(m)
+            continue
         st, n, why, dt = elaborate(m, a.timeout)
         rows.append((m, st, n, why, dt))
-        if st != "OK": bad += 1
-        print("%-8s %-16s %4d theorems  %5.0fs%s"
-              % (st, m, n, dt, ("\n      " + why) if why else ""))
+        if st != "OK":
+            bad += 1
+        print(
+            "%-8s %-16s %4d theorems  %5.0fs%s" % (st, m, n, dt, ("\n      " + why) if why else "")
+        )
 
     total = sum(n for _, st, n, _, _ in rows if st == "OK")
-    print("\ncheck_specs: %d/%d module(s) elaborated; %d theorem(s) are in modules that "
-          "actually proved." % (len(rows) - bad, len(rows), total))
+    print(
+        "\ncheck_specs: %d/%d module(s) elaborated; %d theorem(s) are in modules that "
+        "actually proved." % (len(rows) - bad, len(rows), total)
+    )
     if skipped:
-        print("PARTIAL: %d module(s) skipped by --quick (%s). A skipped module is "
-              "UNCHECKED, not passing." % (len(skipped), ", ".join(skipped)))
+        print(
+            "PARTIAL: %d module(s) skipped by --quick (%s). A skipped module is "
+            "UNCHECKED, not passing." % (len(skipped), ", ".join(skipped))
+        )
     if bad:
-        print("A module that does not elaborate states no theorems, whatever `grep -c "
-              "theorem` says about it.")
+        print(
+            "A module that does not elaborate states no theorems, whatever `grep -c "
+            "theorem` says about it."
+        )
     return 1 if (bad or skipped) else 0
 
 

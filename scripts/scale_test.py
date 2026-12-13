@@ -26,6 +26,7 @@ Usage:
         --target Requests /path/to/requests
     scripts/scale_test.py --report results.json     # re-print the table
 """
+
 from __future__ import annotations
 
 import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
@@ -35,13 +36,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JOERN = os.path.join(os.environ.get("JOERN_HOME", os.path.expanduser("~/joern")), "joern-cli")
 
 # Generous, and recorded: a timeout is a result, but only if the limit is stated.
-TIMEOUTS = {"deps": 5400, "parse": 3600, "graph": 3600, "export": 3600, "render": 900,
-            "build": 5400, "ledger": 3600}
+TIMEOUTS = {
+    "deps": 5400,
+    "parse": 3600,
+    "graph": 3600,
+    "export": 3600,
+    "render": 900,
+    "build": 5400,
+    "ledger": 3600,
+}
 
 
 # ---------------------------------------------------------------------------
 # running a stage
 # ---------------------------------------------------------------------------
+
 
 def _time_cmd(cmd: list[str]) -> list[str]:
     """Wrap a command in /usr/bin/time so we get peak RSS of the whole child tree."""
@@ -52,7 +61,7 @@ def _time_cmd(cmd: list[str]) -> list[str]:
 
 
 _RSS_PATTERNS = [
-    re.compile(r"(\d+)\s+maximum resident set size"),       # BSD/macOS: bytes
+    re.compile(r"(\d+)\s+maximum resident set size"),  # BSD/macOS: bytes
     re.compile(r"Maximum resident set size[^:]*:\s*(\d+)"),  # GNU: kbytes
 ]
 
@@ -72,8 +81,14 @@ def run_stage(name: str, cmd: list[str], cwd: str, timeout: int) -> dict:
     env = dict(os.environ)
     env["PATH"] = os.path.expanduser("~/.elan/bin") + os.pathsep + env.get("PATH", "")
     try:
-        p = subprocess.run(_time_cmd(cmd), cwd=cwd, env=env, timeout=timeout,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p = subprocess.run(
+            _time_cmd(cmd),
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
         elapsed, rc, out, err = time.time() - t0, p.returncode, p.stdout, p.stderr
         timed_out = False
     except subprocess.TimeoutExpired as e:
@@ -81,22 +96,30 @@ def run_stage(name: str, cmd: list[str], cwd: str, timeout: int) -> dict:
         out, err = e.stdout or b"", e.stderr or b""
     o = out.decode("utf-8", "replace")
     e = err.decode("utf-8", "replace")
-    rec = {"stage": name, "seconds": round(elapsed, 1), "returncode": rc,
-           "timed_out": timed_out, "timeout_limit": timeout,
-           "peak_rss_mb": _peak_rss_mb(e),
-           "ok": (rc == 0 and not timed_out),
-           "stdout_tail": o[-6000:]}
+    rec = {
+        "stage": name,
+        "seconds": round(elapsed, 1),
+        "returncode": rc,
+        "timed_out": timed_out,
+        "timeout_limit": timeout,
+        "peak_rss_mb": _peak_rss_mb(e),
+        "ok": (rc == 0 and not timed_out),
+        "stdout_tail": o[-6000:],
+    }
     if not rec["ok"]:
         rec["stderr_tail"] = e[-4000:]
     status = "ok" if rec["ok"] else ("TIMEOUT" if timed_out else f"FAIL rc={rc}")
-    print(f"    {name:<8} {rec['seconds']:>8.1f}s  rss="
-          f"{rec['peak_rss_mb'] or '?':>8}MB  {status}", flush=True)
+    print(
+        f"    {name:<8} {rec['seconds']:>8.1f}s  rss={rec['peak_rss_mb'] or '?':>8}MB  {status}",
+        flush=True,
+    )
     return rec
 
 
 # ---------------------------------------------------------------------------
 # measuring the inputs and the artifacts
 # ---------------------------------------------------------------------------
+
 
 def source_size(src: str) -> dict:
     files = lines = 0
@@ -145,10 +168,14 @@ def ast_stats(path: str) -> dict:
         n, d = walk(f.get("body", {}))
         total_nodes += n
         max_depth = max(max_depth, d)
-    holes = sum(n.get('k') in ('hole', 'holeS') for n in deep_json.dict_nodes(funcs))
-    return {"ast_functions": len(funcs), "ast_nodes": total_nodes,
-            "ast_max_depth": max_depth, "ast_holes_raw": holes,
-            "ast_bytes": os.path.getsize(path)}
+    holes = sum(n.get("k") in ("hole", "holeS") for n in deep_json.dict_nodes(funcs))
+    return {
+        "ast_functions": len(funcs),
+        "ast_nodes": total_nodes,
+        "ast_max_depth": max_depth,
+        "ast_holes_raw": holes,
+        "ast_bytes": os.path.getsize(path),
+    }
 
 
 def lean_stats(path: str) -> dict:
@@ -157,8 +184,11 @@ def lean_stats(path: str) -> dict:
     with open(path, "rb") as fh:
         data = fh.read()
     lines = data.split(b"\n")
-    return {"lean_bytes": len(data), "lean_lines": len(lines),
-            "lean_longest_line": max((len(x) for x in lines), default=0)}
+    return {
+        "lean_bytes": len(data),
+        "lean_lines": len(lines),
+        "lean_longest_line": max((len(x) for x in lines), default=0),
+    }
 
 
 LEDGER_KEYS = ["functions", "holeFree", "callClosed", "holes"]
@@ -208,8 +238,10 @@ sys.exit(1 if err else 0)
 # one target, end to end
 # ---------------------------------------------------------------------------
 
-def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
-               mrd: int = 0) -> dict:
+
+def run_target(
+    name: str, src: str, scratch: str, keep: bool, rlimit: int = 0, mrd: int = 0
+) -> dict:
     print(f"\n== {name}  ({src})", flush=True)
     work = os.path.join(scratch, name)
     os.makedirs(work, exist_ok=True)
@@ -233,18 +265,35 @@ def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
         r["cpg_bytes"] = os.path.getsize(cpg)
 
     # 2. Cartographer. Output goes to scratch: the repo copy belongs to the cachetools run.
-    stage("graph", [os.path.join(JOERN, "joern"), "--script",
-                    os.path.join(ROOT, "cartographer", "formalization_graph.sc"),
-                    "--param", f"cpgPath={cpg}",
-                    "--param", f"out={os.path.join(work, 'formalization-graph.json')}"])
+    stage(
+        "graph",
+        [
+            os.path.join(JOERN, "joern"),
+            "--script",
+            os.path.join(ROOT, "cartographer", "formalization_graph.sc"),
+            "--param",
+            f"cpgPath={cpg}",
+            "--param",
+            f"out={os.path.join(work, 'formalization-graph.json')}",
+        ],
+    )
     fg = os.path.join(work, "formalization-graph.json")
     if os.path.exists(fg):
         r["graph_bytes"] = os.path.getsize(fg)
 
     # 3. Export the neutral AST.
-    if not stage("export", [os.path.join(JOERN, "joern"), "--script",
-                            os.path.join(ROOT, "cartographer", "export_ast.sc"),
-                            "--param", f"cpgPath={cpg}", "--param", f"out={ast}"]):
+    if not stage(
+        "export",
+        [
+            os.path.join(JOERN, "joern"),
+            "--script",
+            os.path.join(ROOT, "cartographer", "export_ast.sc"),
+            "--param",
+            f"cpgPath={cpg}",
+            "--param",
+            f"out={ast}",
+        ],
+    ):
         return r
     if os.path.exists(ast):
         try:
@@ -257,13 +306,25 @@ def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
     #    renderer itself is not modified: `--recursion-limit` runs it through a shim
     #    that raises the limit and gives it a big thread stack, so the run can go on to
     #    measure what breaks *after* the renderer.
-    render_cmd = [sys.executable,
-                  os.path.join(ROOT, "cartographer", "render_lean.py"), ast, gen, name]
+    render_cmd = [
+        sys.executable,
+        os.path.join(ROOT, "cartographer", "render_lean.py"),
+        ast,
+        gen,
+        name,
+    ]
     if rlimit:
         r["render_recursion_limit"] = rlimit
-        render_cmd = [sys.executable, "-c", _RENDER_SHIM, str(rlimit),
-                      os.path.join(ROOT, "cartographer", "render_lean.py"),
-                      ast, gen, name]
+        render_cmd = [
+            sys.executable,
+            "-c",
+            _RENDER_SHIM,
+            str(rlimit),
+            os.path.join(ROOT, "cartographer", "render_lean.py"),
+            ast,
+            gen,
+            name,
+        ]
     if not stage("render", render_cmd):
         return r
     r.update(lean_stats(gen))
@@ -272,16 +333,28 @@ def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
     #    `--max-rec-depth` does not edit the generated file or the pipeline: it passes
     #    `-DmaxRecDepth` to `lean` directly, which is how far past Lean's own default
     #    recursion limit the module has to be pushed before it elaborates at all.
-    olean = os.path.join(ROOT, ".lake", "build", "lib", "lean", "Autoform",
-                         "Generated", f"{name}.olean")
+    olean = os.path.join(
+        ROOT, ".lake", "build", "lib", "lean", "Autoform", "Generated", f"{name}.olean"
+    )
     if mrd:
         r["max_rec_depth"] = mrd
         os.makedirs(os.path.dirname(olean), exist_ok=True)
         # Raw `lean` does not build dependencies; the imports must already have oleans.
-        stage("deps", ["lake", "build", "Autoform.Lang.Core.Semantics"], cwd=ROOT,
-              to=TIMEOUTS["build"])
-        build_cmd = ["lake", "env", "lean", f"-DmaxRecDepth={mrd}",
-                     os.path.relpath(gen, ROOT), "-o", olean]
+        stage(
+            "deps",
+            ["lake", "build", "Autoform.Lang.Core.Semantics"],
+            cwd=ROOT,
+            to=TIMEOUTS["build"],
+        )
+        build_cmd = [
+            "lake",
+            "env",
+            "lean",
+            f"-DmaxRecDepth={mrd}",
+            os.path.relpath(gen, ROOT),
+            "-o",
+            olean,
+        ]
     else:
         build_cmd = ["lake", "build", f"Autoform.Generated.{name}"]
     try:
@@ -297,8 +370,7 @@ def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
             # Must run from the project root for `lake env` to find the search path.
             # The template writes `ledger-<mod>.json` into the CWD, so it is moved to
             # scratch immediately: a scale run leaves no artifact in the repo.
-            lcmd = ["lake", "env", "lean"] + ([f"-DmaxRecDepth={mrd}"] if mrd else []) \
-                + [lpath]
+            lcmd = ["lake", "env", "lean"] + ([f"-DmaxRecDepth={mrd}"] if mrd else []) + [lpath]
             rec = run_stage("ledger", lcmd, ROOT, TIMEOUTS["ledger"])
             stray_ledger = os.path.join(ROOT, f"ledger-{name}.json")
             if os.path.exists(stray_ledger):
@@ -321,6 +393,7 @@ def run_target(name: str, src: str, scratch: str, keep: bool, rlimit: int = 0,
 # reporting
 # ---------------------------------------------------------------------------
 
+
 def fmt_table(results: list[dict]) -> str:
     def sec(r, s):
         for st in r["stages"]:
@@ -330,36 +403,67 @@ def fmt_table(results: list[dict]) -> str:
                 return f"{st['seconds']:.0f}" if st["ok"] else "FAIL"
         return "—"
 
-    hdr = ("| target | src lines | funcs | AST MB | Lean MB | parse | export | render "
-           "| build | ledger | peak RSS |")
+    hdr = (
+        "| target | src lines | funcs | AST MB | Lean MB | parse | export | render "
+        "| build | ledger | peak RSS |"
+    )
     rows = [hdr, "|" + "---|" * 11]
     for r in results:
         rss = max((st.get("peak_rss_mb") or 0 for st in r["stages"]), default=0)
-        rows.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
-            r["target"], r.get("source_lines", "?"), r.get("ast_functions", "?"),
-            round(r.get("ast_bytes", 0) / 1e6, 1), round(r.get("lean_bytes", 0) / 1e6, 1),
-            sec(r, "parse"), sec(r, "export"), sec(r, "render"),
-            sec(r, "build"), sec(r, "ledger"), f"{rss:.0f}"))
+        rows.append(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+                r["target"],
+                r.get("source_lines", "?"),
+                r.get("ast_functions", "?"),
+                round(r.get("ast_bytes", 0) / 1e6, 1),
+                round(r.get("lean_bytes", 0) / 1e6, 1),
+                sec(r, "parse"),
+                sec(r, "export"),
+                sec(r, "render"),
+                sec(r, "build"),
+                sec(r, "ledger"),
+                f"{rss:.0f}",
+            )
+        )
     return "\n".join(rows)
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target", nargs=2, action="append", metavar=("NAME", "SRC"),
-                    default=[], help="module name and source directory; repeatable")
-    ap.add_argument("--scratch", default=tempfile.gettempdir(),
-                    help="where CPGs, ASTs and Joern's workspace/ go")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--target",
+        nargs=2,
+        action="append",
+        metavar=("NAME", "SRC"),
+        default=[],
+        help="module name and source directory; repeatable",
+    )
+    ap.add_argument(
+        "--scratch",
+        default=tempfile.gettempdir(),
+        help="where CPGs, ASTs and Joern's workspace/ go",
+    )
     ap.add_argument("--out", default="scale-results.json")
-    ap.add_argument("--keep", action="store_true",
-                    help="keep Autoform/Generated/<Name>.lean after the run")
-    ap.add_argument("--recursion-limit", type=int, default=0,
-                    help="run the renderer under a raised recursion limit and a large "
-                         "thread stack, WITHOUT modifying it — used to see what breaks "
-                         "downstream of the renderer's own stack overflow")
-    ap.add_argument("--max-rec-depth", type=int, default=0,
-                    help="elaborate with `lean -DmaxRecDepth=N` instead of `lake build`, "
-                         "to measure how deep a term Lean is being handed")
+    ap.add_argument(
+        "--keep", action="store_true", help="keep Autoform/Generated/<Name>.lean after the run"
+    )
+    ap.add_argument(
+        "--recursion-limit",
+        type=int,
+        default=0,
+        help="run the renderer under a raised recursion limit and a large "
+        "thread stack, WITHOUT modifying it — used to see what breaks "
+        "downstream of the renderer's own stack overflow",
+    )
+    ap.add_argument(
+        "--max-rec-depth",
+        type=int,
+        default=0,
+        help="elaborate with `lean -DmaxRecDepth=N` instead of `lake build`, "
+        "to measure how deep a term Lean is being handed",
+    )
     ap.add_argument("--report", help="print the table for an existing results file")
     args = ap.parse_args()
 
@@ -372,8 +476,16 @@ def main() -> int:
     os.makedirs(args.scratch, exist_ok=True)
     results = []
     for name, src in args.target:
-        results.append(run_target(name, os.path.abspath(src), args.scratch, args.keep,
-                                  args.recursion_limit, args.max_rec_depth))
+        results.append(
+            run_target(
+                name,
+                os.path.abspath(src),
+                args.scratch,
+                args.keep,
+                args.recursion_limit,
+                args.max_rec_depth,
+            )
+        )
         with open(args.out, "w") as fh:
             json.dump({"results": results}, fh, indent=2)
     # Joern drops a workspace/ wherever it is invoked from; the repo must stay clean.

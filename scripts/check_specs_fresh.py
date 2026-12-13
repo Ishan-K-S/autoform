@@ -53,6 +53,7 @@ Usage:  scripts/check_specs_fresh.py [--record] [--corpus Module ...]
 Exit:   0 all specs current; 1 at least one stale; 2 nothing checkable;
         3 all checkable specs current, but a tracked spec module has no verifiable corpus.
 """
+
 from __future__ import annotations
 import argparse, hashlib, json, os, subprocess, sys
 
@@ -136,8 +137,13 @@ def corpus_hash(man: dict, corpus: str) -> tuple[str | None, str]:
 def git_tracked(rel: str) -> bool | None:
     """Is anything under `rel` tracked in git? None if git cannot answer."""
     try:
-        p = subprocess.run(["git", "ls-files", "-z", "--", rel], cwd=ROOT,
-                           capture_output=True, text=True, timeout=60)
+        p = subprocess.run(
+            ["git", "ls-files", "-z", "--", rel],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if p.returncode != 0:
@@ -147,24 +153,35 @@ def git_tracked(rel: str) -> bool | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--record", action="store_true",
-                    help="pin the current corpus hashes (only after re-generating)")
-    ap.add_argument("--corpus", action="append", choices=sorted(set(SPECS.values())),
-                    help="check or record only specifications for this corpus; repeatable")
+    ap.add_argument(
+        "--record",
+        action="store_true",
+        help="pin the current corpus hashes (only after re-generating)",
+    )
+    ap.add_argument(
+        "--corpus",
+        action="append",
+        choices=sorted(set(SPECS.values())),
+        help="check or record only specifications for this corpus; repeatable",
+    )
     a = ap.parse_args()
     man = json.load(open(MANIFEST))
     specs = man.setdefault("specs", {})
     stale, unchecked, unverifiable, skipped, ok = [], [], [], [], 0
     seen_corpora = set()
     if a.corpus:
-        print("SCOPE  selected corpora only: " + ", ".join(sorted(set(a.corpus))) +
-              ". Other specification pins are unchanged and unchecked.")
+        print(
+            "SCOPE  selected corpora only: "
+            + ", ".join(sorted(set(a.corpus)))
+            + ". Other specification pins are unchanged and unchecked."
+        )
 
     for spec, corpus in SPECS.items():
         if a.corpus and corpus not in a.corpus:
             continue
-        if not os.path.exists(os.path.join(ROOT, "Autoform", spec + ".lean")) and \
-           not os.path.isdir(os.path.join(ROOT, "Autoform", spec)):
+        if not os.path.exists(os.path.join(ROOT, "Autoform", spec + ".lean")) and not os.path.isdir(
+            os.path.join(ROOT, "Autoform", spec)
+        ):
             continue
         seen_corpora.add(corpus)
         cur, src = corpus_hash(man, corpus)
@@ -173,14 +190,14 @@ def main() -> int:
             # depends on whether the SPECS are tracked: a tracked theorem pinned to an
             # invisible corpus is unverifiable and must not pass; an untracked spec
             # module is a local build product and legitimately absent in a fresh clone.
-            answers = [git_tracked(f"Autoform/{spec}.lean"),
-                       git_tracked(f"Autoform/{spec}")]
-            tracked = True if True in answers else (
-                None if None in answers else False)
+            answers = [git_tracked(f"Autoform/{spec}.lean"), git_tracked(f"Autoform/{spec}")]
+            tracked = True if True in answers else (None if None in answers else False)
             rec = specs.get(spec, {}).get("corpus_ast_sha256")
             if tracked is False and not a.corpus:
-                skipped.append(f"{spec}: corpus {corpus} — {src}; spec module is not "
-                               f"tracked in git, so nothing in the repository depends on it")
+                skipped.append(
+                    f"{spec}: corpus {corpus} — {src}; spec module is not "
+                    f"tracked in git, so nothing in the repository depends on it"
+                )
             else:
                 how = "tracked in git" if tracked else "of unknown git status"
                 unverifiable.append(
@@ -188,7 +205,8 @@ def main() -> int:
                     f"{(rec or 'never pinned')[:12]}, but {src}.\n"
                     f"    The corpus cannot be recomputed from this tree, so the pin "
                     f"cannot be checked by anything. Re-export the corpus AST, or stop "
-                    f"tracking specs whose corpus is not tracked.")
+                    f"tracking specs whose corpus is not tracked."
+                )
             continue
         rec = specs.get(spec, {}).get("corpus_ast_sha256")
         if a.record:
@@ -200,28 +218,36 @@ def main() -> int:
         if rec is None:
             unchecked.append(f"{spec}: never pinned — run --record after generating")
         elif rec != cur:
-            stale.append(f"{spec}: generated against corpus {corpus} @ {rec[:12]}, "
-                         f"tree now has {cur[:12]} ({src}).\n"
-                         f"    The laws describe a different program. RE-GENERATE the specs; "
-                         f"do not re-record the hash.")
+            stale.append(
+                f"{spec}: generated against corpus {corpus} @ {rec[:12]}, "
+                f"tree now has {cur[:12]} ({src}).\n"
+                f"    The laws describe a different program. RE-GENERATE the specs; "
+                f"do not re-record the hash."
+            )
         else:
             ok += 1
 
     missing_selected = set(a.corpus or []) - seen_corpora
     if missing_selected:
-        print("check_specs_fresh: selected corpora have no specification modules: " +
-              ", ".join(sorted(missing_selected)), file=sys.stderr)
+        print(
+            "check_specs_fresh: selected corpora have no specification modules: "
+            + ", ".join(sorted(missing_selected)),
+            file=sys.stderr,
+        )
         return 2
     if a.record:
         if a.corpus and (not ok or unverifiable):
             for u in unverifiable:
                 print(f"UNVERIFIABLE {u}", file=sys.stderr)
-            print("check_specs_fresh: selected specification pins not recorded; "
-                  "missing specification or corpus evidence.", file=sys.stderr)
+            print(
+                "check_specs_fresh: selected specification pins not recorded; "
+                "missing specification or corpus evidence.",
+                file=sys.stderr,
+            )
             return 2
         with open(MANIFEST, "w") as fh:
             json.dump(man, fh, indent=1, sort_keys=True)
-            fh.write("\n")      # the tracked file ends in a newline; a re-pin must not diff on that
+            fh.write("\n")  # the tracked file ends in a newline; a re-pin must not diff on that
         print(f"check_specs_fresh: pinned {ok} spec module(s)")
         return 0
     for k in skipped:
@@ -233,8 +259,11 @@ def main() -> int:
     for s in stale:
         print(f"STALE    {s}", file=sys.stderr)
     if stale:
-        print(f"\ncheck_specs_fresh: {len(stale)} spec module(s) describe a corpus that has "
-              f"changed under them.", file=sys.stderr)
+        print(
+            f"\ncheck_specs_fresh: {len(stale)} spec module(s) describe a corpus that has "
+            f"changed under them.",
+            file=sys.stderr,
+        )
         return 1
     if not ok and (unchecked or unverifiable):
         print("\ncheck_specs_fresh: nothing could be checked.", file=sys.stderr)
@@ -243,12 +272,17 @@ def main() -> int:
         print("check_specs_fresh: no selected specification could be checked.", file=sys.stderr)
         return 2
     if unverifiable:
-        print(f"\ncheck_specs_fresh: {ok} spec module(s) match their corpus, but "
-              f"{len(unverifiable)} tracked spec module(s) are pinned to a corpus this tree "
-              f"cannot produce. This check does not speak for them.", file=sys.stderr)
+        print(
+            f"\ncheck_specs_fresh: {ok} spec module(s) match their corpus, but "
+            f"{len(unverifiable)} tracked spec module(s) are pinned to a corpus this tree "
+            f"cannot produce. This check does not speak for them.",
+            file=sys.stderr,
+        )
         return 3
-    print(f"check_specs_fresh: {ok} spec module(s) match the corpus they were generated from"
-          + (f"; {len(skipped)} untracked spec module(s) skipped" if skipped else ""))
+    print(
+        f"check_specs_fresh: {ok} spec module(s) match the corpus they were generated from"
+        + (f"; {len(skipped)} untracked spec module(s) skipped" if skipped else "")
+    )
     return 0
 
 

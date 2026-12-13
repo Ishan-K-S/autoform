@@ -3,6 +3,7 @@
 These consume exported function identities, never translate source to a second AST.
 Drivers run in private copies, leaving the codebase under test untouched.
 """
+
 from pathlib import Path
 import collections
 import json
@@ -18,17 +19,41 @@ import sandbox
 
 # The language of a source file, by extension, for every backend `differential.py`
 # dispatches to (its `detect_language`); an extension not in it is refused, never defaulted.
-LANG_BY_EXT = {".py": "python", ".pyi": "python",
-               ".c": "c", ".h": "c",
-               ".cpp": "c", ".cc": "c", ".cxx": "c", ".hh": "c", ".hpp": "c",
-               ".java": "java", ".go": "go",
-               ".js": "js", ".mjs": "js", ".cjs": "js", ".jsx": "js",
-               ".ts": "ts", ".tsx": "ts", ".mts": "ts", ".cts": "ts",
-               ".kt": "kotlin", ".kts": "kotlin"}
+LANG_BY_EXT = {
+    ".py": "python",
+    ".pyi": "python",
+    ".c": "c",
+    ".h": "c",
+    ".cpp": "c",
+    ".cc": "c",
+    ".cxx": "c",
+    ".hh": "c",
+    ".hpp": "c",
+    ".java": "java",
+    ".go": "go",
+    ".js": "js",
+    ".mjs": "js",
+    ".cjs": "js",
+    ".jsx": "js",
+    ".ts": "ts",
+    ".tsx": "ts",
+    ".mts": "ts",
+    ".cts": "ts",
+    ".kt": "kotlin",
+    ".kts": "kotlin",
+}
 
 # The executables each language's runtime backend needs on PATH (Kotlin: `kotlin_toolchain`).
-TOOLCHAIN = {"python": [], "c": ["cc"], "cpp": ["c++"], "java": ["javac", "java"], "go": ["go"],
-             "js": ["node"], "ts": ["node"], "kotlin": ["kotlinc"]}
+TOOLCHAIN = {
+    "python": [],
+    "c": ["cc"],
+    "cpp": ["c++"],
+    "java": ["javac", "java"],
+    "go": ["go"],
+    "js": ["node"],
+    "ts": ["node"],
+    "kotlin": ["kotlinc"],
+}
 
 # Languages whose backend `pr` mode's cross-revision comparison (`pr_mode.py` `run_behaviour`)
 # may run: the base revision's model against the head revision's runtime. A backend belongs
@@ -56,7 +81,9 @@ CROSS_REVISION_INPUTS = {
 def missing_toolchain(lang):
     """The tools `lang`'s backend needs that are not on PATH (empty when it can run)."""
     if lang == "kotlin":
-        return [] if kotlin_toolchain() and shutil.which("javac") else ["Kotlin JVM compiler and JDK"]
+        return (
+            [] if kotlin_toolchain() and shutil.which("javac") else ["Kotlin JVM compiler and JDK"]
+        )
     return [tool for tool in TOOLCHAIN.get(lang, []) if not shutil.which(tool)]
 
 
@@ -64,19 +91,30 @@ def cross_revision_unavailable(lang):
     """None when the cross-revision comparison can run `lang` on this machine (a backend in
     CROSS_REVISION_INPUTS and its toolchain on PATH), else the reason it cannot."""
     if lang not in CROSS_REVISION_INPUTS:
-        return ("no cross-revision runtime backend for %s (the comparison covers %s)"
-                % ("this language" if lang in (None, "other") else lang + " functions",
-                   ", ".join(sorted(CROSS_REVISION_INPUTS))))
+        return "no cross-revision runtime backend for %s (the comparison covers %s)" % (
+            "this language" if lang in (None, "other") else lang + " functions",
+            ", ".join(sorted(CROSS_REVISION_INPUTS)),
+        )
     missing = missing_toolchain(lang)
     if missing:
-        return ("%s function: %s not on PATH, so its runtime backend cannot run"
-                % (lang, ", ".join(missing)))
+        return "%s function: %s not on PATH, so its runtime backend cannot run" % (
+            lang,
+            ", ".join(missing),
+        )
     return None
 
 
 # String arguments shared by the JVM and Node drivers.
-STRING_POOL = ["", "0", "11", "1.8.0_281", "17.0.1", "java.lang.String",
-               "android.os.Bundle", "com.example.Foo"]
+STRING_POOL = [
+    "",
+    "0",
+    "11",
+    "1.8.0_281",
+    "17.0.1",
+    "java.lang.String",
+    "android.os.Bundle",
+    "com.example.Foo",
+]
 
 # `--literal-inputs` (differential.py): string and integer inputs mined from the code under
 # test. A fixed pool and small random integers cannot reach a branch that tests a string
@@ -89,8 +127,8 @@ STRING_POOL = ["", "0", "11", "1.8.0_281", "17.0.1", "java.lang.String",
 LITERAL_INPUTS_BASIS = "literal-inputs-v1"
 MAX_MINED_LITERALS = 16
 MAX_STRING_INPUTS = 64
-GO_DRIVER_TIMEOUT = 180     # seconds for one `go test` driver run (per package)
-NODE_DRIVER_TIMEOUT = 120   # seconds for one node driver run over every candidate
+GO_DRIVER_TIMEOUT = 180  # seconds for one `go test` driver run (per package)
+NODE_DRIVER_TIMEOUT = 120  # seconds for one node driver run over every candidate
 
 
 def output_tail(data, limit=2000):
@@ -121,12 +159,15 @@ def _mined(node, strings, ints):
                 handler, parts = n.get("handler"), [n.get("body")]
                 while isinstance(handler, dict) and handler.get("k") == "ifte":
                     test = handler.get("c") or {}
-                    if not (test.get("k") == "inOp" and (test.get("a") or {}).get("v") == n.get("x")):
+                    if not (
+                        test.get("k") == "inOp" and (test.get("a") or {}).get("v") == n.get("x")
+                    ):
                         break
                     parts.append(handler.get("t"))
                     handler = handler.get("e")
-                parts += [handler] + [v for key, v in n.items()
-                                      if key not in ("k", "body", "handler", "x")]
+                parts += [handler] + [
+                    v for key, v in n.items() if key not in ("k", "body", "handler", "x")
+                ]
                 stack.extend(reversed(parts))
                 continue
             if k == "str" and isinstance(n.get("v"), str):
@@ -178,7 +219,9 @@ def mined_literals(f, funcs=(), extra=(), stats=None):
     short = [s for s in dict.fromkeys(strings) if len(s) <= 64]
     keep = [s for s in short if utf8_encodable(s)]
     if stats is not None:
-        stats["literals_unencodable"] = stats.get("literals_unencodable", 0) + len(short) - len(keep)
+        stats["literals_unencodable"] = (
+            stats.get("literals_unencodable", 0) + len(short) - len(keep)
+        )
     return keep[:MAX_MINED_LITERALS], list(dict.fromkeys(ints))[:MAX_MINED_LITERALS]
 
 
@@ -219,17 +262,22 @@ def source_fingerprints(root, funcs):
 
 def semantics_fingerprints():
     root = Path(__file__).resolve().parents[1]
-    return {str(p.relative_to(root)): sha256(p) for p in sorted((root / "Autoform/Lang/Core").rglob("*.lean"))}
+    return {
+        str(p.relative_to(root)): sha256(p)
+        for p in sorted((root / "Autoform/Lang/Core").rglob("*.lean"))
+    }
 
 
 def load_observations(report_path, ast_path, source_root, module, generated):
     """Accept runtime evidence only for these exact source/model artifacts."""
     report = deep_json.load(report_path)
     funcs = deep_json.load(ast_path)
-    expected = dict(ast_sha256=sha256(ast_path),
-                    generated_sha256=generated_module.model_digest(generated),
-                    source_sha256=source_fingerprints(source_root, funcs),
-                    semantics_sha256=semantics_fingerprints())
+    expected = dict(
+        ast_sha256=sha256(ast_path),
+        generated_sha256=generated_module.model_digest(generated),
+        source_sha256=source_fingerprints(source_root, funcs),
+        semantics_sha256=semantics_fingerprints(),
+    )
     if report.get("module") != module or report.get("provenance") != expected:
         raise ValueError("runtime evidence does not match the current source, AST and Lean module")
     for path, digest in report.get("backend_info", {}).get("dependencies_sha256", {}).items():
@@ -244,6 +292,7 @@ def load_observations(report_path, ast_path, source_root, module, generated):
     if any(r.get("name") not in names or r.get("comparison") != "agree" for r in rows):
         raise ValueError("unattributed or non-agreeing runtime observation")
     from native_heap import validate_records
+
     validate_records(rows, report, funcs)
     return rows, report
 
@@ -257,8 +306,12 @@ def kotlin_toolchain():
         # `kotlin.jvm.internal.Intrinsics` (any non-null reference parameter) failed
         # with NoClassDefFoundError.
         home = Path(compiler).resolve().parent.parent
-        jars = sorted(str(p) for libs in (home / "lib", home / "libexec" / "lib")
-                      for p in libs.glob("kotlin-stdlib*.jar") if not p.name.endswith("-sources.jar"))
+        jars = sorted(
+            str(p)
+            for libs in (home / "lib", home / "libexec" / "lib")
+            for p in libs.glob("kotlin-stdlib*.jar")
+            if not p.name.endswith("-sources.jar")
+        )
         return [compiler], [], os.pathsep.join(jars)
     joern = Path(os.environ.get("JOERN_HOME", str(Path.home() / "joern")))
     if (joern / "joern-cli").is_dir():
@@ -266,10 +319,14 @@ def kotlin_toolchain():
     libs = joern / "frontends/kotlin2cpg/lib"
     if not shutil.which("java") or not list(libs.glob("*kotlin-compiler-embeddable*.jar")):
         return None
-    runtime = os.pathsep.join(str(p) for p in sorted(libs.glob("*kotlin-stdlib*.jar"))
-                             if "common" not in p.name)
-    return (["java", "-cp", str(libs / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"],
-            ["-no-stdlib", "-no-reflect", "-classpath", runtime], runtime)
+    runtime = os.pathsep.join(
+        str(p) for p in sorted(libs.glob("*kotlin-stdlib*.jar")) if "common" not in p.name
+    )
+    return (
+        ["java", "-cp", str(libs / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"],
+        ["-no-stdlib", "-no-reflect", "-classpath", runtime],
+        runtime,
+    )
 
 
 def is_test_source(rel):
@@ -288,8 +345,9 @@ def is_test_source(rel):
     return bool(re.search(r"Tests?\.kt$", parts[-1])) if parts else False
 
 
-KOTLINC_ERROR = re.compile(r"^(?P<path>\S[^:\n]*\.(?:kt|kts|java)):\d+:\d+: error: (?P<msg>.*)$",
-                           re.MULTILINE)
+KOTLINC_ERROR = re.compile(
+    r"^(?P<path>\S[^:\n]*\.(?:kt|kts|java)):\d+:\d+: error: (?P<msg>.*)$", re.MULTILINE
+)
 
 
 def kotlinc_errors(output, root, cwd=None):
@@ -327,7 +385,8 @@ _KT_TOP_DECL = re.compile(
     r"(?m)^(?:(?:public|internal|private|protected|abstract|open|sealed|data|enum|annotation|"
     r"inline|value|const|lateinit|suspend|tailrec|operator|infix|external|expect|actual|fun)\s+)*"
     r"(?:class|interface|object|typealias|fun|val|var)\s+(?:<[^>\n]*>\s*)?"
-    r"(?:[\w.]+(?:<[^>\n]*>)?\??\.)?(\w+)")
+    r"(?:[\w.]+(?:<[^>\n]*>)?\??\.)?(\w+)"
+)
 _KT_WORD = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -347,7 +406,7 @@ def kotlin_reference_closure(seeds, pool):
     seeds = [Path(p) for p in seeds]
     files = list(dict.fromkeys(seeds + [Path(p) for p in pool]))
     text, package = {}, {}
-    declares = collections.defaultdict(set)    # (package, name) -> files
+    declares = collections.defaultdict(set)  # (package, name) -> files
     by_package = collections.defaultdict(set)
     for path in files:
         try:
@@ -372,7 +431,7 @@ def kotlin_reference_closure(seeds, pool):
                 found |= by_package.get(name, set())
                 continue
             parts = name.split(".")
-            for i in range(len(parts) - 1, 0, -1):   # `p.N` or `p.N.Inner`
+            for i in range(len(parts) - 1, 0, -1):  # `p.N` or `p.N.Inner`
                 hit = declares.get((".".join(parts[:i]), parts[i]))
                 if hit:
                     found |= hit
@@ -424,8 +483,16 @@ def compile_kotlin(src_root, candidates, work, info=None):
     classes.mkdir(exist_ok=True)
     names, skipped = {}, {}
     thunked = []
-    kt_type = dict(byte="Byte", short="Short", int="Int", long="Long", char="Char",
-                   boolean="Boolean", float="Float", double="Double")
+    kt_type = dict(
+        byte="Byte",
+        short="Short",
+        int="Int",
+        long="Long",
+        char="Char",
+        boolean="Boolean",
+        float="Float",
+        double="Double",
+    )
     kt_type["java.lang.String"] = "String"
     for i, (f, m, args, path) in enumerate(candidates):
         target = dest / Path(path).resolve().relative_to(source)
@@ -456,10 +523,23 @@ def compile_kotlin(src_root, candidates, work, info=None):
         # A top-level extension function (`fun T.f(..)`): Joern lists its receiver as the
         # first parameter, `this`, and the first argument type; the thunk calls it on a0.
         extension = f["params"][0:1] == ["this"]
-        call = (vals[0] + "." + short + "(" + ", ".join(vals[1:]) + ")" if extension
-                else short + "(" + ", ".join(vals) + ")")
-        target.write_text(code + "\nobject " + cls + " {\n @JvmStatic fun invoke(" + params +
-                          "): " + kt_type[m.group("ret")] + " = " + call + "\n}\n")
+        call = (
+            vals[0] + "." + short + "(" + ", ".join(vals[1:]) + ")"
+            if extension
+            else short + "(" + ", ".join(vals) + ")"
+        )
+        target.write_text(
+            code
+            + "\nobject "
+            + cls
+            + " {\n @JvmStatic fun invoke("
+            + params
+            + "): "
+            + kt_type[m.group("ret")]
+            + " = "
+            + call
+            + "\n}\n"
+        )
         names[f["name"]] = prefix + cls + ".invoke:" + m.group("ret") + "(" + ",".join(args) + ")"
         if target not in thunked:
             thunked.append(target)
@@ -474,12 +554,21 @@ def compile_kotlin(src_root, candidates, work, info=None):
         else:
             flags = list(flags) + ["-classpath", dependencies]
         runtime = runtime + os.pathsep + dependencies if runtime else dependencies
-    others = sorted(p for p in dest.rglob("*") if p.suffix in (".kt", ".java") and p.is_file()
-                    and p not in thunked and not is_test_source(p.relative_to(dest)))
+    others = sorted(
+        p
+        for p in dest.rglob("*")
+        if p.suffix in (".kt", ".java")
+        and p.is_file()
+        and p not in thunked
+        and not is_test_source(p.relative_to(dest))
+    )
 
     def attempt(scope, files):
-        launch = sandbox.sandboxed(compiler + flags + [str(p) for p in files] + ["-d", str(classes)],
-                                   cwd=str(work), work=work)
+        launch = sandbox.sandboxed(
+            compiler + flags + [str(p) for p in files] + ["-d", str(classes)],
+            cwd=str(work),
+            work=work,
+        )
         try:
             p = launch.run(capture_output=True, text=True, timeout=180, start_new_session=True)
             output, failed = p.stderr + p.stdout, p.returncode != 0
@@ -489,7 +578,9 @@ def compile_kotlin(src_root, candidates, work, info=None):
         info["kotlin_compile_attempts"].append(record)
         if not failed:
             return []
-        errors = kotlinc_errors(output, dest, work) or [("?", output.strip()[:1500] or "kotlinc failed")]
+        errors = kotlinc_errors(output, dest, work) or [
+            ("?", output.strip()[:1500] or "kotlinc failed")
+        ]
         # The HEAD of the output: kotlinc reports in file order and the first error is
         # usually the cause; the tail showed only the last file's follow-on errors.
         record["first_errors"] = ["%s: %s" % e for e in errors[:10]]
@@ -504,8 +595,13 @@ def compile_kotlin(src_root, candidates, work, info=None):
     scopes = [("candidate files with the project's non-test sources", thunked + others)]
     closure = kotlin_reference_closure(thunked, others) if others else list(thunked)
     if others and len(thunked) < len(closure) < len(thunked) + len(others):
-        scopes.append(("candidate files with the %d same-repo file(s) they reference"
-                       % (len(closure) - len(thunked)), closure))
+        scopes.append(
+            (
+                "candidate files with the %d same-repo file(s) they reference"
+                % (len(closure) - len(thunked)),
+                closure,
+            )
+        )
     if others:
         scopes.append(("candidate files alone", thunked))
     for scope, files in scopes:
@@ -523,8 +619,13 @@ def compile_kotlin(src_root, candidates, work, info=None):
         for target in thunked:
             label = "candidate file " + str(target.relative_to(dest))
             own = kotlin_reference_closure([target], others) if others else [target]
-            errors = (attempt(label + " with the %d same-repo file(s) it references" % (len(own) - 1), own)
-                      if len(own) > 1 else None)
+            errors = (
+                attempt(
+                    label + " with the %d same-repo file(s) it references" % (len(own) - 1), own
+                )
+                if len(own) > 1
+                else None
+            )
             if errors is None or errors:
                 errors = attempt(label, [target])
             if errors:
@@ -536,20 +637,25 @@ def compile_kotlin(src_root, candidates, work, info=None):
         for path, message in errors:
             first.setdefault(path, message)
     info["compile_failing_files"] = dict(sorted(first.items())[:40])
-    info["compile_failure_causes"] = dict(collections.Counter(
-        kotlinc_failure_category(m) for m in first.values()).most_common())
+    info["compile_failure_causes"] = dict(
+        collections.Counter(kotlinc_failure_category(m) for m in first.values()).most_common()
+    )
     for f, m, args, path in candidates:
         target = dest / Path(path).resolve().relative_to(source)
         if f["name"] in names and target in failed_files:
             del names[f["name"]]
-            skipped[f["name"]] = ("kotlinc failed: " + " | ".join(
-                "%s: %s" % e for e in failed_files[target][:3]))[:1000]
+            skipped[f["name"]] = (
+                "kotlinc failed: " + " | ".join("%s: %s" % e for e in failed_files[target][:3])
+            )[:1000]
     return names, skipped, runtime
 
 
 def copy_sources(source, destination, node_ancestors=False):
-    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(
-        ".git", ".lake", ".venv", "node_modules", "__pycache__"))
+    shutil.copytree(
+        source,
+        destination,
+        ignore=shutil.ignore_patterns(".git", ".lake", ".venv", "node_modules", "__pycache__"),
+    )
     # Resolve installed packages without copying potentially gigabytes of dependencies.
     for modules in Path(source).rglob("node_modules"):
         rel = modules.relative_to(source)
@@ -596,21 +702,21 @@ def records(rows, candidates, origin="native"):
             args = [value(v) for v in row["args"]]
             if "this" in f["params"]:
                 args.insert(f["params"].index("this"), ("unit",))
-            outcome = (("exn", row["exception"]) if "exception" in row
-                       else ("val", value(row["result"])))
+            outcome = (
+                ("exn", row["exception"]) if "exception" in row else ("val", value(row["result"]))
+            )
             heap, glob = node_globals([(n, value(v)) for n, v in row.get("globals", [])])
         except (ValueError, KeyError) as e:
             skipped[f["name"]] = str(e)
             continue
-        case = dict(name=f["name"], heap=heap, self=None, args=args,
-                    outcome=outcome, origin=origin)
+        case = dict(name=f["name"], heap=heap, self=None, args=args, outcome=outcome, origin=origin)
         if glob:
             case["globals"] = glob
         cases.append(case)
     return cases, skipped
 
 
-GO_DRIVER = r'''
+GO_DRIVER = r"""
 import (
   "encoding/json"
   "fmt"
@@ -684,7 +790,7 @@ func TestAutoformRuntime(t *testing.T) {
   if err != nil { t.Fatal(err) }
   fmt.Println("@@RESULT@@" + string(b))
 }
-'''
+"""
 
 
 def go_backend(src_root, funcs, ncases, work):
@@ -710,8 +816,11 @@ def go_backend(src_root, funcs, ncases, work):
         # named `<package path>.<Type>.<method>`; calling it by its bare name would fail
         # to compile and take every other function of the package down with it.
         receiver = (f.get("paramTypes") or [""])[0].strip("*")
-        if "this" in f["params"] or re.search(r"\([^)]*\)\.", f["name"]) or (
-                f["params"] and receiver and f["name"] == receiver + "." + short):
+        if (
+            "this" in f["params"]
+            or re.search(r"\([^)]*\)\.", f["name"])
+            or (f["params"] and receiver and f["name"] == receiver + "." + short)
+        ):
             skipped[f["name"]] = "receiver fixture required"
             continue
         groups.setdefault(source.parent, []).append((f, short))
@@ -722,37 +831,56 @@ def go_backend(src_root, funcs, ncases, work):
         package = re.search(r"(?m)^\s*package\s+(\w+)", source.read_text()).group(1)
         calls = "\n".join(
             f"for i := 0; i < {max(1, ncases)}; i++ {{ rows = append(rows, autoformCall({idx}, {name}, i)) }}"
-            for idx, (_, name) in enumerate(entries))
+            for idx, (_, name) in enumerate(entries)
+        )
         (target / "autoform_runtime_test.go").write_text(
-            "package " + package + "\n" + GO_DRIVER.replace("__CALLS__", calls))
+            "package " + package + "\n" + GO_DRIVER.replace("__CALLS__", calls)
+        )
         env = dict(os.environ)
         # The build cache is forced into the work tree: a user GOCACHE outside it is not writable
         # under the sandbox, and go then fails without a usable message. No network inside the
         # sandbox either: a toolchain the go.mod asks for must already be local.
         env["GOCACHE"] = str(Path(work) / "go-cache")
         env["GOTOOLCHAIN"] = "local"
-        launch = sandbox.sandboxed(["go", "test", "-run", "^TestAutoformRuntime$", "-v", "-count=1", "-timeout=30s", "."],
-                                   cwd=str(target), env=env, work=work)
+        launch = sandbox.sandboxed(
+            ["go", "test", "-run", "^TestAutoformRuntime$", "-v", "-count=1", "-timeout=30s", "."],
+            cwd=str(target),
+            env=env,
+            work=work,
+        )
         package_name = str(directory.relative_to(module)) or "."
         try:
-            r = launch.run(capture_output=True, text=True, timeout=GO_DRIVER_TIMEOUT,
-                           start_new_session=True)
+            r = launch.run(
+                capture_output=True, text=True, timeout=GO_DRIVER_TIMEOUT, start_new_session=True
+            )
         except subprocess.TimeoutExpired as e:
             # Mirrors the Kotlin compile step: a hung driver is a recorded failure of
             # this package's calls, not a traceback that loses the whole run.
             reason = "driver timed out after %d s" % GO_DRIVER_TIMEOUT
             for f, _ in entries:
                 skipped[f["name"]] = reason
-            driver_failures.append({"package": package_name, "returncode": None,
-                                    "timed_out_after_s": GO_DRIVER_TIMEOUT,
-                                    "stderr_tail": output_tail(e.stderr)})
+            driver_failures.append(
+                {
+                    "package": package_name,
+                    "returncode": None,
+                    "timed_out_after_s": GO_DRIVER_TIMEOUT,
+                    "stderr_tail": output_tail(e.stderr),
+                }
+            )
             continue
-        lines = [l[len("@@RESULT@@"):] for l in r.stdout.splitlines() if l.startswith("@@RESULT@@")]
+        lines = [
+            l[len("@@RESULT@@") :] for l in r.stdout.splitlines() if l.startswith("@@RESULT@@")
+        ]
         if r.returncode or not lines:
             for f, _ in entries:
                 skipped[f["name"]] = "go test failed: " + (r.stderr + r.stdout)[-2000:]
-            driver_failures.append({"package": package_name, "returncode": r.returncode,
-                                    "stderr_tail": output_tail(r.stderr)})
+            driver_failures.append(
+                {
+                    "package": package_name,
+                    "returncode": r.returncode,
+                    "stderr_tail": output_tail(r.stderr),
+                }
+            )
             continue
         found, refused = records(json.loads(lines[-1]), [f for f, _ in entries])
         cases.extend(found)
@@ -763,7 +891,7 @@ def go_backend(src_root, funcs, ncases, work):
     return cases, info, skipped
 
 
-NODE_DRIVER = r'''
+NODE_DRIVER = r"""
 import {pathToFileURL} from 'node:url';
 const targets = JSON.parse(process.argv[2]);
 const rows = [];
@@ -984,7 +1112,7 @@ for (const target of targets) {
   }
 }
 console.log('@@RESULT@@' + JSON.stringify(rows));
-'''
+"""
 
 
 # Node: what a module needs from `node_modules`, and the imports tsc would not emit.
@@ -1020,17 +1148,27 @@ for (const f of files) {
 }
 writeFileSync(out, JSON.stringify(result));
 """
-_DECL = re.compile(r"""import(?![\w$])\s*(?:(?P<clause>[^'"`;()]*?)\s*from\s*)?(?P<q>['"])(?P<spec>[^'"\n]+)(?P=q)[ \t]*;?""")
+_DECL = re.compile(
+    r"""import(?![\w$])\s*(?:(?P<clause>[^'"`;()]*?)\s*from\s*)?(?P<q>['"])(?P<spec>[^'"\n]+)(?P=q)[ \t]*;?"""
+)
 _TRIVIA = re.compile(r"""(?:\s+|//[^\n]*|/\*.*?\*/|^\#![^\n]*|(['"])use strict\1;?)*""", re.S)
-_SPECIFIERS = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)(['"])([^'"\n]+)\1""", re.M)
-_KEEPS_IMPORTS = re.compile(r'"(?:verbatimModuleSyntax|preserveValueImports|emitDecoratorMetadata)"\s*:\s*true'
-                            r'|"importsNotUsedAsValues"\s*:\s*"(?:preserve|error)"')
+_SPECIFIERS = re.compile(
+    r"""(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)(['"])([^'"\n]+)\1""", re.M
+)
+_KEEPS_IMPORTS = re.compile(
+    r'"(?:verbatimModuleSyntax|preserveValueImports|emitDecoratorMetadata)"\s*:\s*true'
+    r'|"importsNotUsedAsValues"\s*:\s*"(?:preserve|error)"'
+)
 
 
 def package_name(spec):
     """`@scope/pkg/sub` -> `@scope/pkg`; `pkg/sub` -> `pkg`; None for a relative, absolute,
     `#import` or URL specifier, which no `node_modules` provides."""
-    if spec.startswith((".", "/", "#")) or re.match(r"[a-z]+:", spec) and not spec.startswith("node:"):
+    if (
+        spec.startswith((".", "/", "#"))
+        or re.match(r"[a-z]+:", spec)
+        and not spec.startswith("node:")
+    ):
         return None
     parts = spec.split("/")
     return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
@@ -1047,7 +1185,11 @@ def _bindings(clause):
     """Local names an import clause binds, or None when it is not one this reads."""
     clause = clause.strip()
     names = []
-    m = re.fullmatch(r"(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\*\s*as\s+([A-Za-z_$][\w$]*)|\{([^{}]*)\})?", clause, re.S)
+    m = re.fullmatch(
+        r"(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\*\s*as\s+([A-Za-z_$][\w$]*)|\{([^{}]*)\})?",
+        clause,
+        re.S,
+    )
     if not clause or not m:
         return None
     if m.group(1):
@@ -1059,7 +1201,9 @@ def _bindings(clause):
             words = entry.split()
             if not words:
                 continue
-            if not re.fullmatch(r"[A-Za-z_$][\w$]*", words[-1]) or (len(words) > 1 and words[-2] != "as"):
+            if not re.fullmatch(r"[A-Za-z_$][\w$]*", words[-1]) or (
+                len(words) > 1 and words[-2] != "as"
+            ):
                 return None
             names.append(words[-1])
     return names or None
@@ -1080,10 +1224,10 @@ def _tsconfig_keeps_imports(path, stop):
                 base = re.search(r'"extends"\s*:\s*"([^"]+)"', text)
                 if not base:
                     return False
-                parent = (config.parent / base.group(1))
+                parent = config.parent / base.group(1)
                 parent = parent if parent.suffix == ".json" else parent.with_suffix(".json")
                 if not base.group(1).startswith(".") or not parent.is_file():
-                    return True      # a package's base config we cannot read
+                    return True  # a package's base config we cannot read
                 config = parent
             return True
         if directory == stop:
@@ -1092,10 +1236,13 @@ def _tsconfig_keeps_imports(path, stop):
 
 
 def _resolve_local(path, spec):
-    base = (Path(path).parent / spec)
+    base = Path(path).parent / spec
     stem = base.with_suffix("") if base.suffix in (".js", ".mjs", ".cjs", ".jsx") else base
-    for candidate in [base, *[Path(str(stem) + s) for s in NODE_SUFFIXES],
-                      *[base / ("index" + s) for s in NODE_SUFFIXES]]:
+    for candidate in [
+        base,
+        *[Path(str(stem) + s) for s in NODE_SUFFIXES],
+        *[base / ("index" + s) for s in NODE_SUFFIXES],
+    ]:
         if candidate.is_file():
             return candidate
     return None
@@ -1106,8 +1253,13 @@ def prepare_node_imports(dest, work, launch_record=None):
     above) and return `(missing, info)`: `missing` maps every module file to the packages
     it or a module it imports still needs and no `node_modules` provides."""
     dest = Path(dest)
-    files = sorted(p for p in dest.rglob("*") if p.suffix in NODE_SUFFIXES and p.is_file()
-                   and "node_modules" not in p.relative_to(dest).parts)
+    files = sorted(
+        p
+        for p in dest.rglob("*")
+        if p.suffix in NODE_SUFFIXES
+        and p.is_file()
+        and "node_modules" not in p.relative_to(dest).parts
+    )
     info = {"type_only_imports_elided": 0}
     if not files:
         return {}, info
@@ -1117,8 +1269,9 @@ def prepare_node_imports(dest, work, launch_record=None):
     script.write_text(NODE_STRIP)
     stripped = {"builtins": [], "files": {}}
     try:
-        r = sandbox.sandboxed(["node", str(script), str(listing), str(out)], cwd=str(work), work=work).run(
-            capture_output=True, text=True, timeout=120, start_new_session=True)
+        r = sandbox.sandboxed(
+            ["node", str(script), str(listing), str(out)], cwd=str(work), work=work
+        ).run(capture_output=True, text=True, timeout=120, start_new_session=True)
         if r.returncode == 0 and out.is_file():
             stripped = json.loads(out.read_text())
         else:
@@ -1144,8 +1297,11 @@ def prepare_node_imports(dest, work, launch_record=None):
                         imports.add(target)
             elif not (spec.startswith("node:") or name in builtins or _installed(path, name)):
                 needs.add(name)
-        keeps = (_tsconfig_keeps_imports(path, dest) if path.suffix in TS_SUFFIXES
-                 and "code" in entry else True)
+        keeps = (
+            _tsconfig_keeps_imports(path, dest)
+            if path.suffix in TS_SUFFIXES and "code" in entry
+            else True
+        )
         if needs and keeps is False and len(code) == len(text):
             edits, at = [], 0
             while True:
@@ -1154,11 +1310,18 @@ def prepare_node_imports(dest, work, launch_record=None):
                 if not m:
                     break
                 name = package_name(m.group("spec"))
-                names = _bindings(m.group("clause") or "") if m.group("clause") is not None else None
-                rest = code[:m.start()] + code[m.end():]
-                if (name in needs and names and text[m.start():m.start() + 6] == "import"
-                        and not any(re.search(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])", rest)
-                                    for n in names)):
+                names = (
+                    _bindings(m.group("clause") or "") if m.group("clause") is not None else None
+                )
+                rest = code[: m.start()] + code[m.end() :]
+                if (
+                    name in needs
+                    and names
+                    and text[m.start() : m.start() + 6] == "import"
+                    and not any(
+                        re.search(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])", rest) for n in names
+                    )
+                ):
                     edits.append((m.start(), m.end(), name))
                 at = m.end()
             for start, end, name in reversed(edits):
@@ -1170,7 +1333,9 @@ def prepare_node_imports(dest, work, launch_record=None):
                 needs = set()
                 for _, spec in _SPECIFIERS.findall(code):
                     name = package_name(spec)
-                    if name and not (spec.startswith("node:") or name in builtins or _installed(path, name)):
+                    if name and not (
+                        spec.startswith("node:") or name in builtins or _installed(path, name)
+                    ):
                         needs.add(name)
         # A relative specifier without its extension (`'./b'`, `'../config'`) is resolved
         # by tsc's module resolution to `b.ts` / `config/index.ts` and emitted as such; Node
@@ -1183,12 +1348,16 @@ def prepare_node_imports(dest, work, launch_record=None):
                     target = _resolve_local(path, spec)
                     if target is not None:
                         rel = os.path.relpath(target, path.parent).replace(os.sep, "/")
-                        spelled.append((m.start(2), m.end(2), rel if rel.startswith(".") else "./" + rel))
+                        spelled.append(
+                            (m.start(2), m.end(2), rel if rel.startswith(".") else "./" + rel)
+                        )
             for start, end, new in reversed(spelled):
                 text = text[:start] + new + text[end:]
             if spelled:
                 path.write_text(text)
-                info["relative_specifiers_resolved"] = info.get("relative_specifiers_resolved", 0) + len(spelled)
+                info["relative_specifiers_resolved"] = info.get(
+                    "relative_specifiers_resolved", 0
+                ) + len(spelled)
         direct[path], local[path] = needs, imports
     missing = {}
     for path in files:
@@ -1217,10 +1386,12 @@ def missing_packages_reason(packages, error=""):
     found = re.findall(r"Cannot find (?:package|module) '([^']+)'", error)
     names = list(dict.fromkeys([package_name(n) or n for n in found] + list(packages)))
     shown = ", ".join(names[:6]) + (" (+%d more)" % (len(names) - 6) if len(names) > 6 else "")
-    return ("module load failed: %d package(s) not installed, run `npm ci` in the repository "
-            "(or set %s to an installed node_modules) and re-run: %s; no node_modules in the "
-            "checkout or its ancestors provides them, for this module or one it imports"
-            % (len(names), NODE_MODULES_ENV, shown or "?"))
+    return (
+        "module load failed: %d package(s) not installed, run `npm ci` in the repository "
+        "(or set %s to an installed node_modules) and re-run: %s; no node_modules in the "
+        "checkout or its ancestors provides them, for this module or one it imports"
+        % (len(names), NODE_MODULES_ENV, shown or "?")
+    )
 
 
 def string_literals(node):
@@ -1245,8 +1416,11 @@ def node_callee(f):
     member is static is only known at runtime; the driver refuses non-static ones.
     """
     full = f["name"]
-    path = (full.split("::program:", 1)[1].split(":") if "::program:" in full
-            else [f.get("sourceName", full.split(":")[-1])])
+    path = (
+        full.split("::program:", 1)[1].split(":")
+        if "::program:" in full
+        else [f.get("sourceName", full.split(":")[-1])]
+    )
     ident = r"[A-Za-z_$][\w$]*"
     if len(path) == 1 and re.fullmatch(ident, path[0]):
         return dict(binding=path[0]), None
@@ -1265,8 +1439,7 @@ def node_pools(f, extra=()):
     if len(types) != len(params):  # misaligned types say nothing; do not guess
         types = [""] * len(params)
     strings = list(dict.fromkeys(string_literals(f.get("body")) + list(extra) + STRING_POOL))
-    return [strings if t == "__ecma.String" else None
-            for p, t in zip(params, types) if p != "this"]
+    return [strings if t == "__ecma.String" else None for p, t in zip(params, types) if p != "this"]
 
 
 JS_IDENT = re.compile(r"[A-Za-z_$][\w$]*")
@@ -1310,8 +1483,9 @@ def node_reads(f, by_name):
         _scan(g.get("body"), reads, binds, calls)
         free |= reads - binds - set(g.get("params") or [])
         todo.extend(calls)
-    return sorted(n for n in free
-                  if JS_IDENT.fullmatch(n) and n not in ("this", "exports", "undefined"))
+    return sorted(
+        n for n in free if JS_IDENT.fullmatch(n) and n not in ("this", "exports", "undefined")
+    )
 
 
 def node_members(f, by_name, by_member):
@@ -1335,8 +1509,13 @@ def node_members(f, by_name, by_member):
             n = stack.pop()
             if isinstance(n, dict):
                 k = n.get("k")
-                member = (n.get("f") if k in ("field", "setField") else
-                          n.get("m") if k == "mcall" else None)
+                member = (
+                    n.get("f")
+                    if k in ("field", "setField")
+                    else n.get("m")
+                    if k == "mcall"
+                    else None
+                )
                 if isinstance(member, str):
                     if member.startswith("#"):
                         return True, [], []
@@ -1372,6 +1551,7 @@ def node_globals(pairs):
             heap.append(("dict", [], ("dict", items)))
             return ("ref", len(heap) - 1)
         return v
+
     return heap, [(name, box(v)) for name, v in pairs]
 
 
@@ -1427,16 +1607,26 @@ def node_receiver(row, f, args):
     glob = [(n, walk(w, pre)) for n, w in row.get("globals", [])]
     heap = cells(pre, 0, [(cls, fields, None)])
     if len(heap) != 1 + npre:
-        raise ValueError("receiver state: the containers reported after the call are not "
-                         "the ones named before it")
+        raise ValueError(
+            "receiver state: the containers reported after the call are not "
+            "the ones named before it"
+        )
     post = {}
-    outcome = (("exn", row["exception"]) if "exception" in row
-               else ("val", walk(row["result"], post)))
+    outcome = (
+        ("exn", row["exception"]) if "exception" in row else ("val", walk(row["result"], post))
+    )
     post_fields = [(k, walk(w, post)) for k, w in recv["post"]]
     post_heap = [(cls, post_fields, None)] + [cell(w, post) for w in recv["cells"]]
     post_heap = cells(post, npre, post_heap)
-    case = dict(name=f["name"], heap=heap, self=("ref", 0), args=args,
-                outcome=outcome, origin="constructed", post_heap=post_heap)
+    case = dict(
+        name=f["name"],
+        heap=heap,
+        self=("ref", 0),
+        args=args,
+        outcome=outcome,
+        origin="constructed",
+        post_heap=post_heap,
+    )
     if glob:
         case["globals"] = glob
     return case
@@ -1453,11 +1643,15 @@ def node_backend(src_root, funcs, ncases, lang, work, literals=None, universe=No
     linked = None
     if extra_modules and not (dest / "node_modules").exists():
         if Path(extra_modules).is_dir():
-            (dest / "node_modules").symlink_to(Path(extra_modules).resolve(), target_is_directory=True)
+            (dest / "node_modules").symlink_to(
+                Path(extra_modules).resolve(), target_is_directory=True
+            )
             linked = str(Path(extra_modules).resolve())
         else:
             linked = "%s names a missing directory: %s" % (NODE_MODULES_ENV, extra_modules)
-    missing, import_info = prepare_node_imports(dest, work) if lang == "ts" or lang == "js" else ({}, {})
+    missing, import_info = (
+        prepare_node_imports(dest, work) if lang == "ts" or lang == "js" else ({}, {})
+    )
     if linked:
         import_info["node_modules_from_env"] = linked
     groups, skipped, candidates = {}, {}, []
@@ -1480,21 +1674,34 @@ def node_backend(src_root, funcs, ncases, lang, work, literals=None, universe=No
         # Only a class member can turn out to be an instance method (the driver decides).
         # Its module reads, should it be one, also cover the methods it calls on `self`.
         reads = node_reads(f, by_name)
-        private, own, reached = (node_members(f, every, by_member) if "member" in call
-                                 else (False, [], []))
+        private, own, reached = (
+            node_members(f, every, by_member) if "member" in call else (False, [], [])
+        )
         inst_reads = sorted(set(reads).union(*(node_reads(every[n], every) for n in reached)))
-        groups.setdefault(path, []).append(dict(call, id=idx, count=max(1, ncases),
-                                                pools=node_pools(f, literals(f) if literals else ()),
-                                                unitThis="this" in f["params"],
-                                                private=private, selfProps=own,
-                                                instReads=inst_reads, reads=reads))
+        groups.setdefault(path, []).append(
+            dict(
+                call,
+                id=idx,
+                count=max(1, ncases),
+                pools=node_pools(f, literals(f) if literals else ()),
+                unitThis="this" in f["params"],
+                private=private,
+                selfProps=own,
+                instReads=inst_reads,
+                reads=reads,
+            )
+        )
     targets = []
     for path, calls in groups.items():
         target = dest / path.relative_to(root)
-        bindings = ",".join(json.dumps(b) + ": typeof " + b + " === 'undefined' ? undefined : " + b
-                            for b in dict.fromkeys(c["binding"] for c in calls))
-        readers = ",".join(json.dumps(n) + ": () => typeof " + n + " === 'undefined' ? undefined : " + n
-                           for n in dict.fromkeys(n for c in calls for n in c["reads"] + c["instReads"]))
+        bindings = ",".join(
+            json.dumps(b) + ": typeof " + b + " === 'undefined' ? undefined : " + b
+            for b in dict.fromkeys(c["binding"] for c in calls)
+        )
+        readers = ",".join(
+            json.dumps(n) + ": () => typeof " + n + " === 'undefined' ? undefined : " + n
+            for n in dict.fromkeys(n for c in calls for n in c["reads"] + c["instReads"])
+        )
         with target.open("a") as stream:
             stream.write("\n;globalThis[Symbol.for('autoform.runtime')] = {" + bindings + "};\n")
             stream.write(";globalThis[Symbol.for('autoform.reads')] = {" + readers + "};\n")
@@ -1504,21 +1711,40 @@ def node_backend(src_root, funcs, ncases, lang, work, literals=None, universe=No
     cmd = ["node"] + (["--experimental-strip-types"] if lang == "ts" else [])
     launch = sandbox.sandboxed(cmd + [str(driver), json.dumps(targets)], cwd=str(work), work=work)
     try:
-        r = launch.run(capture_output=True, text=True, timeout=NODE_DRIVER_TIMEOUT,
-                       start_new_session=True)
+        r = launch.run(
+            capture_output=True, text=True, timeout=NODE_DRIVER_TIMEOUT, start_new_session=True
+        )
     except subprocess.TimeoutExpired as e:
         # Mirrors the Kotlin compile step: every candidate is a recorded skip with the
         # reason, and the run goes on to write conformance.json.
         reason = "driver timed out after %d s" % NODE_DRIVER_TIMEOUT
         skipped.update({f["name"]: reason for f in candidates})
-        return [], {"cases_built": 0, "sandbox": launch.record, "driver_returncode": None,
-                    "driver_timed_out_after_s": NODE_DRIVER_TIMEOUT,
-                    "driver_stderr_tail": output_tail(e.stderr)}, skipped
-    lines = [l[len("@@RESULT@@"):] for l in r.stdout.splitlines() if l.startswith("@@RESULT@@")]
+        return (
+            [],
+            {
+                "cases_built": 0,
+                "sandbox": launch.record,
+                "driver_returncode": None,
+                "driver_timed_out_after_s": NODE_DRIVER_TIMEOUT,
+                "driver_stderr_tail": output_tail(e.stderr),
+            },
+            skipped,
+        )
+    lines = [l[len("@@RESULT@@") :] for l in r.stdout.splitlines() if l.startswith("@@RESULT@@")]
     if r.returncode or not lines:
-        skipped.update({f["name"]: "node driver failed: " + (r.stderr + r.stdout)[-2000:] for f in candidates})
-        return [], {"cases_built": 0, "sandbox": launch.record, "driver_returncode": r.returncode,
-                    "driver_stderr_tail": output_tail(r.stderr)}, skipped
+        skipped.update(
+            {f["name"]: "node driver failed: " + (r.stderr + r.stdout)[-2000:] for f in candidates}
+        )
+        return (
+            [],
+            {
+                "cases_built": 0,
+                "sandbox": launch.record,
+                "driver_returncode": r.returncode,
+                "driver_stderr_tail": output_tail(r.stderr),
+            },
+            skipped,
+        )
     rows = json.loads(lines[-1])
     for row in rows:
         # A module that cannot load for want of a package says which, and how to fix it.
@@ -1543,6 +1769,14 @@ def node_backend(src_root, funcs, ncases, lang, work, literals=None, universe=No
         found, refused = records([row], candidates)
         cases.extend(found)
         skipped.update(refused)
-    return cases, {"files": len(groups), "cases_built": len(cases), "sandbox": launch.record,
-                   "instance_cases": sum(1 for c in cases if c.get("origin") == "constructed"),
-                   **({"imports": import_info} if import_info else {})}, skipped
+    return (
+        cases,
+        {
+            "files": len(groups),
+            "cases_built": len(cases),
+            "sandbox": launch.record,
+            "instance_cases": sum(1 for c in cases if c.get("origin") == "constructed"),
+            **({"imports": import_info} if import_info else {}),
+        },
+        skipped,
+    )

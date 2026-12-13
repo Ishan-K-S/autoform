@@ -5,6 +5,7 @@ Every resume runs the same fuel-bounded, kernel-reducible Core semantics as othe
 The source body remains available for coverage analysis; frame helper functions are
 auxiliary definitions, excluded from the population of source functions.
 """
+
 if __package__:
     from .ast_tools import rewrite_json, walk
 else:
@@ -47,8 +48,7 @@ def compare(a, b):
 
 
 def raise_class(value):
-    return node("raise", e=node("unop", op="py:exception:" + value,
-                               a=node("tupleE", items=[])))
+    return node("raise", e=node("unop", op="py:exception:" + value, a=node("tupleE", items=[])))
 
 
 def transform(value, rewrite):
@@ -99,7 +99,9 @@ class FrameCompiler:
     def expression(self, value):
         def rewrite(item):
             if item.get("k") == "name" and item["v"] in self.locals:
-                result = node("mcall", recv=name("self"), m="__read_local__", args=[string(item["v"])])
+                result = node(
+                    "mcall", recv=name("self"), m="__read_local__", args=[string(item["v"])]
+                )
                 if "pythonTruthCache" in item:
                     result["pythonTruthCache"] = item["pythonTruthCache"]
                 return result
@@ -108,14 +110,17 @@ class FrameCompiler:
             if item.get("k") in ("yieldS", "yieldFromS"):
                 raise UnsupportedGenerator("generator:yield-expression-shape")
             return item
+
         return transform(value, rewrite)
 
     def statement(self, value):
         if value["k"] == "assign":
             return self.local_set(value["x"], self.expression(value["e"]))
         if value["k"] == "del" and value["x"] in self.locals:
-            return seq(node("exprS", e=self.expression(name(value["x"]))),
-                       node("delIndex", a=field("<locals>"), i=string(value["x"])))
+            return seq(
+                node("exprS", e=self.expression(name(value["x"]))),
+                node("delIndex", a=field("<locals>"), i=string(value["x"])),
+            )
         return self.expression(value)
 
     def reserve(self):
@@ -129,9 +134,12 @@ class FrameCompiler:
 
     def put(self, body, exceptional, index=None):
         index = self.reserve() if index is None else index
-        self.nodes[index] = node("tryCatch", body=body, x="<caught>",
-                                 handler=seq(set_field("<exception>", name("<caught>")),
-                                             self.goto(exceptional)))
+        self.nodes[index] = node(
+            "tryCatch",
+            body=body,
+            x="<caught>",
+            handler=seq(set_field("<exception>", name("<caught>")), self.goto(exceptional)),
+        )
         return index
 
     def compile(self, statement, normal, breaking, continuing, returning, exceptional):
@@ -139,7 +147,9 @@ class FrameCompiler:
         try:
             if self.depth > 128:
                 raise UnsupportedGenerator("generator:control-graph-depth")
-            return self.compile_node(statement, normal, breaking, continuing, returning, exceptional)
+            return self.compile_node(
+                statement, normal, breaking, continuing, returning, exceptional
+            )
         finally:
             self.depth -= 1
 
@@ -162,67 +172,131 @@ class FrameCompiler:
         if kind == "ifte":
             yes = self.compile(statement["t"], normal, breaking, continuing, returning, exceptional)
             no = self.compile(statement["e"], normal, breaking, continuing, returning, exceptional)
-            return self.put(node("ifte", c=self.expression(statement["c"]),
-                                 t=self.goto(yes), e=self.goto(no)), exceptional)
+            return self.put(
+                node("ifte", c=self.expression(statement["c"]), t=self.goto(yes), e=self.goto(no)),
+                exceptional,
+            )
         if kind == "loop":
             head = self.reserve()
             body = self.compile(statement["body"], head, normal, head, returning, exceptional)
-            return self.put(node("ifte", c=self.expression(statement["c"]),
-                                 t=self.goto(body), e=self.goto(normal)), exceptional, head)
+            return self.put(
+                node(
+                    "ifte",
+                    c=self.expression(statement["c"]),
+                    t=self.goto(body),
+                    e=self.goto(normal),
+                ),
+                exceptional,
+                head,
+            )
         if kind == "brk":
             return breaking
         if kind == "cont":
             return continuing
         if kind == "ret":
-            return self.put(seq(set_field("<return>", self.expression(statement["e"])),
-                                self.goto(returning)), exceptional)
+            return self.put(
+                seq(set_field("<return>", self.expression(statement["e"])), self.goto(returning)),
+                exceptional,
+            )
         if kind == "yieldS":
             resume = normal
             if statement.get("target"):
-                resume = self.put(seq(self.local_set(statement["target"], field("<sent>")),
-                                      self.goto(normal)), exceptional)
+                resume = self.put(
+                    seq(self.local_set(statement["target"], field("<sent>")), self.goto(normal)),
+                    exceptional,
+                )
             # Evaluate the yielded value before changing the saved continuation.
-            return self.put(seq(node("assign", x="<yielded>", e=self.expression(statement["e"])),
-                                self.goto(resume), set_field("<handler>", integer(exceptional)),
-                                set_field("<state>", integer(1)), node("ret", e=name("<yielded>"))), exceptional)
+            return self.put(
+                seq(
+                    node("assign", x="<yielded>", e=self.expression(statement["e"])),
+                    self.goto(resume),
+                    set_field("<handler>", integer(exceptional)),
+                    set_field("<state>", integer(1)),
+                    node("ret", e=name("<yielded>")),
+                ),
+                exceptional,
+            )
         if kind == "tryCatch":
-            handler = self.compile(statement["handler"], normal, breaking, continuing, returning, exceptional)
-            bind = self.put(seq(self.local_set(statement["x"], field("<exception>")), self.goto(handler)), exceptional)
+            handler = self.compile(
+                statement["handler"], normal, breaking, continuing, returning, exceptional
+            )
+            bind = self.put(
+                seq(self.local_set(statement["x"], field("<exception>")), self.goto(handler)),
+                exceptional,
+            )
             return self.compile(statement["body"], normal, breaking, continuing, returning, bind)
         if kind == "tryFinally":
             final = statement["fin"]
+
             def cleanup(target):
                 return self.compile(final, target, breaking, continuing, returning, exceptional)
+
             saved = self.fresh_local()
-            restore = self.put(seq(set_field("<exception>", self.expression(name(saved))),
-                                   self.goto(exceptional)), exceptional)
+            restore = self.put(
+                seq(set_field("<exception>", self.expression(name(saved))), self.goto(exceptional)),
+                exceptional,
+            )
             unwind = cleanup(restore)
-            exceptional_final = self.put(seq(self.local_set(saved, field("<exception>")),
-                                              self.goto(unwind)), exceptional)
-            return self.compile(statement["body"], cleanup(normal), cleanup(breaking),
-                                cleanup(continuing), cleanup(returning), exceptional_final)
+            exceptional_final = self.put(
+                seq(self.local_set(saved, field("<exception>")), self.goto(unwind)), exceptional
+            )
+            return self.compile(
+                statement["body"],
+                cleanup(normal),
+                cleanup(breaking),
+                cleanup(continuing),
+                cleanup(returning),
+                exceptional_final,
+            )
         if kind == "forIn":
             iterator = self.fresh_local()
             head = self.reserve()
             body = self.compile(statement["body"], head, normal, head, returning, exceptional)
-            exhausted = self.put(node("ifte", c=compare(field("<exception>"), string("StopIteration")),
-                                      t=self.goto(normal), e=self.goto(exceptional)), exceptional)
-            self.put(seq(self.local_set(statement["x"], node("call", f="<python-next>", args=[self.expression(name(iterator))])),
-                         self.goto(body)), exhausted, head)
+            exhausted = self.put(
+                node(
+                    "ifte",
+                    c=compare(field("<exception>"), string("StopIteration")),
+                    t=self.goto(normal),
+                    e=self.goto(exceptional),
+                ),
+                exceptional,
+            )
+            self.put(
+                seq(
+                    self.local_set(
+                        statement["x"],
+                        node("call", f="<python-next>", args=[self.expression(name(iterator))]),
+                    ),
+                    self.goto(body),
+                ),
+                exhausted,
+                head,
+            )
             source = self.expression(statement["e"])
-            initial = source if statement.get("iteratorReady") else node("call", f="<python-iter>", args=[source])
-            return self.put(seq(self.local_set(iterator, initial),
-                                self.goto(head)), exceptional)
+            initial = (
+                source
+                if statement.get("iteratorReady")
+                else node("call", f="<python-iter>", args=[source])
+            )
+            return self.put(seq(self.local_set(iterator, initial), self.goto(head)), exceptional)
         if kind in ("yieldFromS", "breakBlock"):
             raise UnsupportedGenerator("generator:" + kind)
         return self.put(seq(self.statement(statement), self.goto(normal)), exceptional)
 
     def helper(self, method, body, parameters=(), vararg=None, kwarg=None):
-        value = {"name": "<autoform>." + self.cls + "." + method,
-                 "file": "", "sourceOwner": "<generator-runtime>",
-                 "params": list(parameters), "body": body,
-                 "pythonSignature": {"isMethod": True, "positionalOnly": list(parameters),
-                                     "keywordOnly": [], "required": list(parameters)}}
+        value = {
+            "name": "<autoform>." + self.cls + "." + method,
+            "file": "",
+            "sourceOwner": "<generator-runtime>",
+            "params": list(parameters),
+            "body": body,
+            "pythonSignature": {
+                "isMethod": True,
+                "positionalOnly": list(parameters),
+                "keywordOnly": [],
+                "required": list(parameters),
+            },
+        }
         if vararg:
             value["vararg"] = vararg
             value["params"].append(vararg)
@@ -236,60 +310,135 @@ class FrameCompiler:
         entry = self.compile(self.source_body, completed, escaped, escaped, completed, failed)
         # Terminals are outside the per-instruction catches. An unexpected
         # StopIteration from the body becomes RuntimeError (PEP 479).
-        complete = seq(set_field("<state>", integer(3)),
-                       node("ifte", c=compare(field("<return>"), node("unit")),
-                            t=raise_class("StopIteration"),
-                            e=node("holeS", label="generator:return-value")))
-        fail = seq(set_field("<state>", integer(3)),
-                   node("ifte", c=compare(field("<exception>"), string("StopIteration")),
-                        t=raise_class("RuntimeError"), e=node("raise", e=field("<exception>"))))
-        terminal = node("ifte", c=compare(field("<pc>"), integer(completed)), t=complete,
-                        e=node("ifte", c=compare(field("<pc>"), integer(failed)), t=fail,
-                               e=node("holeS", label="generator:invalid-continuation")))
+        complete = seq(
+            set_field("<state>", integer(3)),
+            node(
+                "ifte",
+                c=compare(field("<return>"), node("unit")),
+                t=raise_class("StopIteration"),
+                e=node("holeS", label="generator:return-value"),
+            ),
+        )
+        fail = seq(
+            set_field("<state>", integer(3)),
+            node(
+                "ifte",
+                c=compare(field("<exception>"), string("StopIteration")),
+                t=raise_class("RuntimeError"),
+                e=node("raise", e=field("<exception>")),
+            ),
+        )
+        terminal = node(
+            "ifte",
+            c=compare(field("<pc>"), integer(completed)),
+            t=complete,
+            e=node(
+                "ifte",
+                c=compare(field("<pc>"), integer(failed)),
+                t=fail,
+                e=node("holeS", label="generator:invalid-continuation"),
+            ),
+        )
         dispatch = terminal
         for index in sorted(self.nodes, reverse=True):
-            dispatch = node("ifte", c=compare(field("<pc>"), integer(index)), t=self.nodes[index], e=dispatch)
-        run = seq(set_field("<sent>", name("value")), set_field("<state>", integer(2)),
-                  node("loop", c=node("bool", v=True), body=dispatch))
-        resume = node("ifte", c=compare(field("<state>"), integer(3)), t=raise_class("StopIteration"),
-                      e=node("ifte", c=compare(field("<state>"), integer(2)), t=raise_class("ValueError"),
-                             e=node("ifte", c=node("binop", op="&&", a=compare(field("<state>"), integer(0)),
-                                                   b=node("binop", op="!=", a=name("value"), b=node("unit"))),
-                                    t=raise_class("TypeError"), e=run)))
-        read_local = node("tryCatch", body=node("ret", e=node("index", a=field("<locals>"), b=name("key"))),
-                          x="<lookup-error>", handler=node("ifte", c=compare(name("<lookup-error>"), string("KeyError")),
-                              t=raise_class("UnboundLocalError"), e=node("raise", e=name("<lookup-error>"))))
+            dispatch = node(
+                "ifte", c=compare(field("<pc>"), integer(index)), t=self.nodes[index], e=dispatch
+            )
+        run = seq(
+            set_field("<sent>", name("value")),
+            set_field("<state>", integer(2)),
+            node("loop", c=node("bool", v=True), body=dispatch),
+        )
+        resume = node(
+            "ifte",
+            c=compare(field("<state>"), integer(3)),
+            t=raise_class("StopIteration"),
+            e=node(
+                "ifte",
+                c=compare(field("<state>"), integer(2)),
+                t=raise_class("ValueError"),
+                e=node(
+                    "ifte",
+                    c=node(
+                        "binop",
+                        op="&&",
+                        a=compare(field("<state>"), integer(0)),
+                        b=node("binop", op="!=", a=name("value"), b=node("unit")),
+                    ),
+                    t=raise_class("TypeError"),
+                    e=run,
+                ),
+            ),
+        )
+        read_local = node(
+            "tryCatch",
+            body=node("ret", e=node("index", a=field("<locals>"), b=name("key"))),
+            x="<lookup-error>",
+            handler=node(
+                "ifte",
+                c=compare(name("<lookup-error>"), string("KeyError")),
+                t=raise_class("UnboundLocalError"),
+                e=node("raise", e=name("<lookup-error>")),
+            ),
+        )
         # Share protocol methods across all frames. Duplicating them per source
         # function makes the interpreter's method lookup and kernel proofs quadratic
         # in the number of generators. Only the resume body is function-specific.
         resume_function = self.helper("<resume>", resume, ("self", "value"))
         resume_function.update(name=self.resume_name, sourceOwner=self.function["name"])
         resume_function["pythonSignature"]["isMethod"] = False
-        helpers = [self.helper("__init__", node("skip")), self.helper("__iter__", node("ret", e=name("self"))),
-                   self.helper("__read_local__", read_local, ("key",)),
-                   self.helper("__next__", node("ret", e=node("callV", f=field("<resume>"), args=[name("self"), node("unit")]))),
-                   self.helper("send", node("ret", e=node("callV", f=field("<resume>"), args=[name("self"), name("value")])), ("value",)),
-                   self.helper("close", node("holeS", label="generator:close")),
-                   self.helper("throw", node("holeS", label="generator:throw"), vararg="args", kwarg="kwargs"),
-                   resume_function]
+        helpers = [
+            self.helper("__init__", node("skip")),
+            self.helper("__iter__", node("ret", e=name("self"))),
+            self.helper("__read_local__", read_local, ("key",)),
+            self.helper(
+                "__next__",
+                node(
+                    "ret", e=node("callV", f=field("<resume>"), args=[name("self"), node("unit")])
+                ),
+            ),
+            self.helper(
+                "send",
+                node(
+                    "ret", e=node("callV", f=field("<resume>"), args=[name("self"), name("value")])
+                ),
+                ("value",),
+            ),
+            self.helper("close", node("holeS", label="generator:close")),
+            self.helper(
+                "throw", node("holeS", label="generator:throw"), vararg="args", kwarg="kwargs"
+            ),
+            resume_function,
+        ]
         frame = "<generator-frame>"
+
         def initialize(key, value):
             return node("setField", r=name(frame), f=key, v=value)
+
         initial_names = sorted(set(self.parameters + self.captures))
-        self.function["body"] = seq(node("assign", x=frame, e=node("alloc", cls=self.cls, args=[])),
-            initialize("<locals>", node("dictE", pairs=[[string(key), name(key)] for key in initial_names])),
+        self.function["body"] = seq(
+            node("assign", x=frame, e=node("alloc", cls=self.cls, args=[])),
+            initialize(
+                "<locals>", node("dictE", pairs=[[string(key), name(key)] for key in initial_names])
+            ),
             initialize("<resume>", node("fnref", v=self.resume_name)),
-            initialize("<pc>", integer(entry)), initialize("<state>", integer(0)),
-            initialize("<return>", node("unit")), node("ret", e=name(frame)))
+            initialize("<pc>", integer(entry)),
+            initialize("<state>", integer(0)),
+            initialize("<return>", node("unit")),
+            node("ret", e=name(frame)),
+        )
         self.function["generatorHelpers"] = helpers
+
         # This source view is used only for coverage, never to execute a yield as a return.
         def source_view(value):
             if value.get("k") == "yieldS":
                 return node("exprS", e=value["e"])
             if value.get("k") == "ret" and value["e"].get("k") != "unit":
-                return seq(node("exprS", e=value["e"]),
-                           node("holeS", label="generator:return-value"))
+                return seq(
+                    node("exprS", e=value["e"]), node("holeS", label="generator:return-value")
+                )
             return value
+
         self.function["analysisBody"] = transform(self.source_body, source_view)
         return self.function
 
@@ -322,10 +471,13 @@ def lower_expressions(function):
         def suspend(item):
             nonlocal yields
             expression = item.get("e", {})
-            if (item.get("k") == "exprS" and expression.get("k") == "mcall"
-                    and expression.get("m") == "append"
-                    and expression.get("recv") == name(sink)
-                    and len(expression.get("args", [])) == 1):
+            if (
+                item.get("k") == "exprS"
+                and expression.get("k") == "mcall"
+                and expression.get("m") == "append"
+                and expression.get("recv") == name(sink)
+                and len(expression.get("args", [])) == 1
+            ):
                 yields += 1
                 return node("yieldS", e=expression["args"][0])
             return item
@@ -336,11 +488,20 @@ def lower_expressions(function):
         iterator = "<genexpr-iterator>"
         body.update(e=name(iterator), iteratorReady=True)
         factory_name = function["name"] + ".<genexpr>" + str(len(factories))
-        factory = {"name": factory_name, "file": function.get("file", ""),
-                   "sourceOwner": function["name"], "params": [iterator],
-                   "body": body, "generator": {**metadata, "parameters": [iterator]},
-                   "pythonSignature": {"isMethod": False, "positionalOnly": [iterator],
-                                       "keywordOnly": [], "required": [iterator]}}
+        factory = {
+            "name": factory_name,
+            "file": function.get("file", ""),
+            "sourceOwner": function["name"],
+            "params": [iterator],
+            "body": body,
+            "generator": {**metadata, "parameters": [iterator]},
+            "pythonSignature": {
+                "isMethod": False,
+                "positionalOnly": [iterator],
+                "keywordOnly": [],
+                "required": [iterator],
+            },
+        }
         try:
             compiled = FrameCompiler(factory).finish()
         except UnsupportedGenerator as error:
@@ -348,8 +509,9 @@ def lower_expressions(function):
         factories.extend(compiled.pop("generatorHelpers"))
         factories.append(compiled)
         analysis.append(compiled["analysisBody"])
-        return node("call", f=factory_name,
-                    args=[node("call", f="<python-iter>", args=[source["e"]])])
+        return node(
+            "call", f=factory_name, args=[node("call", f="<python-iter>", args=[source["e"]])]
+        )
 
     if not any(item.get("k") == "genExpr" for item in walk(function["body"])):
         return function, [], []
@@ -383,8 +545,12 @@ def lower_generators(functions):
                     raise ValueError("conflicting generator helper: " + helper["name"])
             function["generatorHelpers"] = unique_helpers
         if expression_analysis:
-            function = {**function, "analysisBody": seq(
-                function.get("analysisBody", function["body"]), *expression_analysis)}
+            function = {
+                **function,
+                "analysisBody": seq(
+                    function.get("analysisBody", function["body"]), *expression_analysis
+                ),
+            }
         lowered.append(function)
     return lowered
 
@@ -396,5 +562,7 @@ def analysis_functions(functions):
     lowering refusals and suspended body operations remain visible to coverage tools.
     This view is for analysis and source-runtime sampling, never execution/rendering.
     """
-    return [{**function, "body": function.get("analysisBody", function["body"])}
-            for function in lower_generators(functions)]
+    return [
+        {**function, "body": function.get("analysisBody", function["body"])}
+        for function in lower_generators(functions)
+    ]
