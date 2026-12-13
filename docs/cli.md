@@ -11,7 +11,8 @@ autoform <git-url> [Module] [--ref REF] [--subdir PATH]      # shorthand for `as
 ```
 
 `--workspace` (default `.autoform-work`) names the writable directory; two commands
-may not share one workspace at the same time (a lock refuses the second). Start with
+may not share one workspace at the same time (a lock refuses the second). `--version`
+prints the package version with the pinned Lean and Joern versions. Start with
 `autoform doctor`.
 
 ## Subcommands
@@ -184,7 +185,59 @@ See `docs/evidence-levels.md`.
 
 ### `autoformalize`, `formalize`, `machine`
 
-Each owns its flags; `autoform <cmd> --help` is the reference.
+Each owns its flags; `autoform <cmd> --help` is the reference. The flags are listed
+here so that `scripts/check_cli_docs.py` can fail when this page and the parsers
+(`src/autoform/nl/pipeline.py`, `src/autoform/harness/cli.py`,
+`scripts/formalize_machine.py`) disagree.
+
+```
+autoform autoformalize SRC [Module] [--deep | --deep-too] [--no-second] [--repairs N]
+                [--parallel N] [--functions F...] [--no-prove] [--no-runtime]
+                [--budget-usd USD] [--judge JUDGE] [--max-properties-per-function N]
+                [--repair-rounds N] [--domain-size N] [--out DIR] [--lean-root DIR]
+                [--ref REF] [--subdir PATH] [--no-resume] [--tests DIR]
+                [--no-emit] [--emit-dir DIR] [--skip-preflight]
+```
+
+`--deep` and `--deep-too` exclude each other. `--repairs` (default 3) and
+`--repair-rounds` (default 2) bound model repair per function and per refuted property;
+`--domain-size` (default 64) is the points per bounded check; `--tests` is repeatable;
+`--judge` is `auto` (default), `semif`, `heuristic`, `replay:PATH` or `none`;
+`--out` defaults to `./artifacts/nl/<Module>`; `--skip-preflight` skips the environment
+check that otherwise exits `2` on an error.
+
+```
+autoform formalize Module [--root DIR | --workspace DIR] [--source DIR] [--ast FILE] [--out DIR]
+                [--judge semif|heuristic|replay:FILE] [--judge-temperature FILE]
+                [--generators template,llm] [--environment FILE] [--function F]
+                [--top-k N] [--max-refinements N] [--fuel N] [--timeout SECONDS]
+                [--deep-proofs] [--build] [--cache DIR] [--no-cache] [--no-native]
+                [--prover none|claude] [--prover-parallel N] [--baseline FILE]
+autoform formalize prove FILE [--theorem NAME] [--root DIR] [--parallel N] [--attempts N]
+                [--work DIR] [--dry-run] [--budget-usd USD] [--cache DIR] [--no-cache]
+autoform formalize diff OLD NEW [--json]
+autoform formalize bench fit-temperature FILE... --out FILE
+```
+
+`--root` and `--workspace` are one option (the Lean project root, default `.`);
+`--function` is repeatable; `--top-k` (default 8), `--max-refinements` (5), `--fuel`
+(1000) and `--timeout` (900 s per Lean run) have those defaults. `prove` fills `sorry`s
+(or re-proves each `--theorem`) and writes back only kernel-accepted proofs, `--dry-run`
+leaves the file untouched; `diff` exits `1` when a result was lost.
+
+```
+autoform machine INPUT [Module] [--list-languages] [--language ID] [--format auto|raw|elf|pe|mach-o]
+                [--base ADDR] [--entry ADDR] [--context NAME=VALUE] [--space-word-size SPACE=BYTES]
+                [--max-instructions N] [--out DIR] [--emit-only] [--assemble CLANG_TARGET]
+                [--register NAME=VALUE] [--memory SPACE:ADDRESS:BYTES=VALUE] [--stop ADDR]
+                [--expect REGISTER=VALUE] [--fuel N]
+```
+
+`--language` (a SLEIGH language ID) is mandatory for raw bytes; `--emit-only` writes an
+UNCHECKED model without running Lean; `--assemble` assembles `.s`/`.S` with `clang` for
+that explicit target; `--context`, `--space-word-size`, `--register`, `--memory`,
+`--stop` and `--expect` are repeatable.
+
 `autoformalize` writes a language model's Lean model of each function and validates it
 against real executions and a second translation (`--deep` uses the Joern translation
 instead; `--deep-too` proves the two equal). It needs a model backend
