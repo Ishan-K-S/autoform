@@ -1,0 +1,3 @@
+# Modules and scripts that nothing imports or references, on purpose. One per line; a reason after # is mandatory by convention.
+# An entry that stops being an orphan is itself an error (see scripts/check_wiring.py), so this list cannot go stale.
+Autoform.NLModel.TestFixturePython  # test-only stand-in for an AI-written model; imported by the Lean test run in tests/test_nl_refine.py, not by any library module
