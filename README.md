@@ -406,7 +406,7 @@ An existing workspace is accepted only if its manifest matches and every package
 
 ![Guard rails added around the codebase](docs/diagrams/21-guards.svg)
 
-All but the provenance row are new in this PR; highlighted rows are the ones that run automatically. On the real tree `check_wiring.py` still exits 1 for one module, `Autoform.NLModel.TestFixturePython`, which is test-only by design. `CharLiteralSpec` and `VariadicSpec` are now imported by `Autoform.lean` and `Autoform/CI.lean`, so they are built and audited.
+All but the provenance row are new in this PR; highlighted rows are the ones that run automatically. `Autoform.NLModel.TestFixturePython` is test-only by design and is listed, with its reason, in `scripts/wiring_allowlist.txt`, so `check_wiring.py` exits 0 on the real tree. `CharLiteralSpec` and `VariadicSpec` are now imported by `Autoform.lean` and `Autoform/CI.lean`, so they are built and audited.
 
 <sub>Code: `scripts/check_wiring.py`; `check_cli_docs.py`; `conformance_coverage.py`; `tcb_size.py`; `docs/trusted-base.md`</sub>
 
