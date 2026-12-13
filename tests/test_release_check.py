@@ -1,4 +1,5 @@
 """scripts/release_check.sh fails closed, with gh, curl and git's remote stubbed."""
+
 import os
 import shutil
 import subprocess
@@ -16,14 +17,25 @@ def _repo(tmp_path, *, version="9.9.9", changelog="9.9.9", init="9.9.9"):
     (repo / "scripts").mkdir(parents=True)
     (repo / "src/autoform").mkdir(parents=True)
     shutil.copy(SCRIPT, repo / "scripts/release_check.sh")
-    (repo / "pyproject.toml").write_text(f'[project]\nname = "autoform-lean"\nversion = "{version}"\n')
+    (repo / "pyproject.toml").write_text(
+        f'[project]\nname = "autoform-lean"\nversion = "{version}"\n'
+    )
     (repo / "src/autoform/__init__.py").write_text(f'__version__ = "{init}"\n')
     (repo / "lakefile.toml").write_text(f'name = "autoform"\nversion = "{version}"\n')
     (repo / "CHANGELOG.md").write_text(f"# Changelog\n\n## [{changelog}] - x\n")
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@t"}
-    for cmd in (["git", "init", "-q"], ["git", "add", "."], ["git", "commit", "-qm", "x"],
-                ["git", "remote", "add", "origin", str(repo)]):
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+    for cmd in (
+        ["git", "init", "-q"],
+        ["git", "add", "."],
+        ["git", "commit", "-qm", "x"],
+        ["git", "remote", "add", "origin", str(repo)],
+    ):
         subprocess.run(cmd, cwd=repo, check=True, env=env)
     return repo
 
@@ -42,8 +54,9 @@ def _stubs(tmp_path, *, ci="success", pypi="404"):
 
 def _run(repo, bin_dir):
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-    return subprocess.run(["bash", "scripts/release_check.sh"], cwd=repo, env=env,
-                          capture_output=True, text=True)
+    return subprocess.run(
+        ["bash", "scripts/release_check.sh"], cwd=repo, env=env, capture_output=True, text=True
+    )
 
 
 def test_ready_prints_commands_and_runs_none(tmp_path):

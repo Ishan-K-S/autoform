@@ -226,6 +226,17 @@ def load_json(path):
         return None
 
 
+def guarantee_disagreement(g1_status, guarantee_status):
+    """Why guarantee.json (scripts/guarantee.py) and this case's G1 disagree, or None."""
+    if guarantee_status == "verified_scoped" and g1_status != SUPPORTED:
+        return (f"guarantee.json says verified_scoped (a scoped conformance guarantee) but "
+                f"G1 is {g1_status}; the two verdicts are not the same claim and disagree")
+    if g1_status == SUPPORTED and guarantee_status != "verified_scoped":
+        return (f"G1 is SUPPORTED but guarantee.json status is {guarantee_status!r}, "
+                f"not verified_scoped")
+    return None
+
+
 def sha256(path):
     try:
         with open(path, "rb") as fh:
@@ -988,6 +999,25 @@ def build_case(module, root):
             node["blockers"] = blockers
             break
 
+    # ---- Cross-check against guarantee.json (only when it exists) -----------
+    guarantee_meta = None
+    gpath = os.path.join(root, "guarantee.json")
+    if os.path.exists(gpath):
+        g = load_json(gpath)
+        gstatus = g.get("status") if isinstance(g, dict) else None
+        if not isinstance(gstatus, str):
+            gstatus = None
+        why = (guarantee_disagreement(top_status, gstatus) if gstatus is not None else
+               "guarantee.json exists but is unreadable or has no string status")
+        guarantee_meta = {"status": gstatus, "consistent": why is None}
+        if why is not None:
+            guarantee_meta["disagreement"] = why
+            c.assume("A.guarantee", f"The reader takes guarantee.json "
+                     f"(status {gstatus!r}) and this case's G1 ({top_status}) as separate "
+                     f"verdicts; neither is derived from the other.")
+            c.claim("D.guarantee", f"Defeater: {why}.", status=UNSUPPORTED)
+            c.link("D.guarantee", top, "COUNTERS")
+
     # ---- Population context from the formalization graph -------------------
     graph = art["graph"]
     if graph is not None:
@@ -1016,6 +1046,8 @@ def build_case(module, root):
         "subClaimStatus": sub_status,
         "topStatus": top_status,
     }
+    if guarantee_meta is not None:
+        meta["guarantee"] = guarantee_meta
     return c, meta, paths, present
 
 
@@ -1132,6 +1164,12 @@ def render_markdown(c, meta):
            if n["status"] == UNDEVELOPED and n["id"] != "G1"]
     bad = [n["id"] for n in c.claims
            if n["status"] in (UNSUPPORTED, DEFEATED) and n["id"] != "G1"]
+    gm = meta.get("guarantee")
+    if gm is not None and not gm["consistent"]:
+        L.append("## guarantee.json disagreement\n")
+        L.append(f"- (defeater) D.guarantee: {gm['disagreement']}.")
+        L.append("- (assumption) A.guarantee: the two verdicts are reported separately; "
+                 "no status above was changed.\n")
     L.append("## Trust boundary\n")
     L.append(f"- Verifiable core: **{meta['counts']['holeFree']}/"
              f"{meta['counts']['functions']}** functions hole-free.")

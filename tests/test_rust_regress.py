@@ -9,6 +9,7 @@ a translated function, a change in a hole function, a refactor, a changed signat
 and an added function). It is gated exactly like tests/test_rust_aeneas.py: it SKIPS without
 the pinned toolchain, Aeneas and the scratch Lake project, unless AUTOFORM_RUST_REQUIRED=1.
 """
+
 import json
 import os
 import shutil
@@ -69,14 +70,24 @@ def test_signatures_table_matches_the_oracle_encodings():
 
 
 def _git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
-                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
-                            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid"))
+    subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        env=dict(
+            os.environ,
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@example.invalid",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@example.invalid",
+        ),
+    )
 
 
 def test_regress_auto_detects_a_cargo_library_at_the_base_commit(tmp_path):
     sys.path.insert(0, str(ROOT / "src"))
     from autoform.cli import _cargo_library_at
+
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
@@ -88,8 +99,8 @@ def test_regress_auto_detects_a_cargo_library_at_the_base_commit(tmp_path):
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "crate")
     assert _cargo_library_at(repo, "HEAD", "sub")
-    assert not _cargo_library_at(repo, "HEAD")            # the root is not a package
-    assert not _cargo_library_at(repo, "HEAD~1", "sub")   # judged at the base commit, not the tree
+    assert not _cargo_library_at(repo, "HEAD")  # the root is not a package
+    assert not _cargo_library_at(repo, "HEAD~1", "sub")  # judged at the base commit, not the tree
 
 
 def test_regress_on_a_crate_takes_the_rust_leg_with_both_checkouts(tmp_path, monkeypatch):
@@ -97,25 +108,42 @@ def test_regress_on_a_crate_takes_the_rust_leg_with_both_checkouts(tmp_path, mon
     the bundled scripts/rust_regress.py (stubbed at `_run_command`), and nothing is left behind."""
     monkeypatch.syspath_prepend(str(ROOT / "src"))
     import autoform.cli as cli
+
     repo = tmp_path / "repo"
     shutil.copytree(CRATE, repo, ignore=shutil.ignore_patterns("recorded", "target"))
     _git(repo, "init", "-q")
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "base")
     _git(repo, "tag", "base")
-    (repo / "src" / "lib.rs").write_text((repo / "src" / "lib.rs").read_text() + "\npub fn one() -> u8 { 1 }\n")
+    (repo / "src" / "lib.rs").write_text(
+        (repo / "src" / "lib.rs").read_text() + "\npub fn one() -> u8 { 1 }\n"
+    )
     _git(repo, "commit", "-qam", "head")
     seen = {}
 
     def fake(command, *, env, timeout=None, **_):
         seen["command"] = command
         args = dict(zip(command[2::2], command[3::2]))
-        seen["trees"] = {k: (Path(args[k]) / "src" / "lib.rs").read_text() for k in ("--base", "--head")}
+        seen["trees"] = {
+            k: (Path(args[k]) / "src" / "lib.rs").read_text() for k in ("--base", "--head")
+        }
         return 1
+
     monkeypatch.setattr(cli, "_run_command", fake)
     ws = tmp_path / "ws"
-    code = cli.main(["--workspace", str(ws), "regress", str(repo), "Proto", "--base", "base",
-                     "--rust-lean-project", str(tmp_path / "lp")])
+    code = cli.main(
+        [
+            "--workspace",
+            str(ws),
+            "regress",
+            str(repo),
+            "Proto",
+            "--base",
+            "base",
+            "--rust-lean-project",
+            str(tmp_path / "lp"),
+        ]
+    )
     assert code == 1
     cmd = seen["command"]
     assert cmd[1] == str(ws.resolve() / "scripts" / "rust_regress.py")
@@ -128,8 +156,12 @@ def test_regress_on_a_crate_takes_the_rust_leg_with_both_checkouts(tmp_path, mon
     assert not sources.exists() or not any(sources.iterdir())
     # --lang joern keeps the source pipeline (autoform.sh) even on a crate
     seen.clear()
-    monkeypatch.setattr(cli, "_run_command", lambda command, **_: seen.setdefault("command", command) and 2)
-    cli.main(["--workspace", str(ws), "regress", str(repo), "Proto", "--base", "base", "--lang", "joern"])
+    monkeypatch.setattr(
+        cli, "_run_command", lambda command, **_: seen.setdefault("command", command) and 2
+    )
+    cli.main(
+        ["--workspace", str(ws), "regress", str(repo), "Proto", "--base", "base", "--lang", "joern"]
+    )
     assert seen["command"][1].endswith("autoform.sh")
 
 
@@ -138,9 +170,14 @@ def test_a_rustc_that_ignores_plus_toolchain_is_not_the_pin(tmp_path):
     rejects `+toolchain`: neither the Rust path nor doctor may take that for the pin."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for name, body in (("rustc", 'echo "rustc 1.97.1 (8bab26f4f 2026-07-14) (Homebrew)"'),
-                       ("cargo", 'case "$1" in +*) echo "error: no such command: \\`$1\\`" >&2; exit 101;; esac\n'
-                                 'echo "cargo 1.97.1 (Homebrew)"')):
+    for name, body in (
+        ("rustc", 'echo "rustc 1.97.1 (8bab26f4f 2026-07-14) (Homebrew)"'),
+        (
+            "cargo",
+            'case "$1" in +*) echo "error: no such command: \\`$1\\`" >&2; exit 101;; esac\n'
+            'echo "cargo 1.97.1 (Homebrew)"',
+        ),
+    ):
         p = bin_ / name
         p.write_text("#!/bin/sh\n" + body + "\n")
         p.chmod(p.stat().st_mode | stat.S_IXUSR)
@@ -148,10 +185,19 @@ def test_a_rustc_that_ignores_plus_toolchain_is_not_the_pin(tmp_path):
     pin = json.loads((ROOT / "rust-pins.json").read_text())["rust_toolchain"]
     assert not R.toolchain_present(pin, env)
     (bin_ / "home").mkdir()
-    r = subprocess.run([sys.executable, "-m", "autoform", "doctor", "--json"], cwd=ROOT,
-                       env=dict(env, HOME=str(bin_ / "home"), PYTHONPATH=str(ROOT / "src"),
-                                JOERN_HOME=str(tmp_path / "nojoern")),
-                       capture_output=True, text=True, timeout=180)
+    r = subprocess.run(
+        [sys.executable, "-m", "autoform", "doctor", "--json"],
+        cwd=ROOT,
+        env=dict(
+            env,
+            HOME=str(bin_ / "home"),
+            PYTHONPATH=str(ROOT / "src"),
+            JOERN_HOME=str(tmp_path / "nojoern"),
+        ),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
     assert json.loads(r.stdout)["tools"]["rust-toolchain"]["status"] == "missing"
 
 
@@ -164,7 +210,10 @@ REQUIRED = os.environ.get("AUTOFORM_RUST_REQUIRED") == "1"
 def _skip_reason():
     gone = R.missing()
     if gone:
-        return "rust/aeneas prerequisites missing: %s (set AENEAS_HOME; see docs/rust.md)" % ", ".join(gone)
+        return (
+            "rust/aeneas prerequisites missing: %s (set AENEAS_HOME; see docs/rust.md)"
+            % ", ".join(gone)
+        )
     if not LP:
         return "AUTOFORM_RUST_LEAN_PROJECT not set (scratch Lake project with Aeneas built)"
     return None
@@ -178,14 +227,22 @@ def _seed_head(base, head):
         # regression in a translated function: clamp no longer clamps from above
         ("    } else if x > hi {\n        hi\n", "    } else if x > hi {\n        x\n"),
         # refactor of a translated function: same behaviour
-        ("    while b != 0 {\n        let t = a % b;\n        a = b;\n        b = t;\n    }\n    a\n",
-         "    while b != 0 {\n        (a, b) = (b, a % b);\n    }\n    a\n"),
+        (
+            "    while b != 0 {\n        let t = a % b;\n        a = b;\n        b = t;\n    }\n    a\n",
+            "    while b != 0 {\n        (a, b) = (b, a % b);\n    }\n    a\n",
+        ),
         # change in a hole function (external axiom at base): native-only evidence
         ("    x.count_ones()\n", "    x.count_ones() + (x == 7) as u32\n"),
         # signature change: not comparable
-        ("pub fn add_wrapping(a: u32, b: u32) -> u32 {", "pub fn add_wrapping(a: u64, b: u64) -> u64 {"),
+        (
+            "pub fn add_wrapping(a: u32, b: u32) -> u32 {",
+            "pub fn add_wrapping(a: u64, b: u64) -> u64 {",
+        ),
         # removal, and an addition
-        ("pub fn is_even(x: u32) -> bool {\n    x % 2 == 0\n}\n", "pub fn is_odd(x: u32) -> bool {\n    x % 2 == 1\n}\n"),
+        (
+            "pub fn is_even(x: u32) -> bool {\n    x % 2 == 0\n}\n",
+            "pub fn is_odd(x: u32) -> bool {\n    x % 2 == 1\n}\n",
+        ),
     ]
     for old, new in edits:
         assert old in text, old
@@ -202,9 +259,25 @@ def test_rust_regress_end_to_end_on_the_fixture(tmp_path):
     base, head, out = tmp_path / "base", tmp_path / "head", tmp_path / "out"
     shutil.copytree(CRATE, base, ignore=shutil.ignore_patterns("recorded", "target"))
     _seed_head(base, head)
-    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "rust_regress.py"), "--base", str(base),
-                        "--head", str(head), "--out", str(out), "--lean-project", LP, "--module", "Proto"],
-                       capture_output=True, text=True, timeout=5400)
+    p = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "rust_regress.py"),
+            "--base",
+            str(base),
+            "--head",
+            str(head),
+            "--out",
+            str(out),
+            "--lean-project",
+            LP,
+            "--module",
+            "Proto",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=5400,
+    )
     assert p.returncode == 1, p.stdout[-3000:] + p.stderr[-3000:]
     rep = json.loads((out / "rust-regression.json").read_text())
     status = {f["callee"]: f["status"] for f in rep["functions"]}
@@ -249,28 +322,61 @@ def test_pr_mode_takes_the_rust_leg_on_the_fixture_history(tmp_path):
     _git(repo, "commit", "-qm", "head")
     _git(repo, "tag", "head")
     out = tmp_path / "out"
-    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "pr_mode.py"), str(repo),
-                        "--base", "base", "--head", "head", "--module", "PullRequestRustE2E",
-                        "--out", str(out), "--sarif", str(out / "pr.sarif"),
-                        "--markdown", str(out / "pr.md"), "--fail-on", "behaviour-changed"],
-                       env=dict(os.environ, AUTOFORM_RUST_LEAN_PROJECT=LP),
-                       capture_output=True, text=True, timeout=5400)
+    p = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "pr_mode.py"),
+            str(repo),
+            "--base",
+            "base",
+            "--head",
+            "head",
+            "--module",
+            "PullRequestRustE2E",
+            "--out",
+            str(out),
+            "--sarif",
+            str(out / "pr.sarif"),
+            "--markdown",
+            str(out / "pr.md"),
+            "--fail-on",
+            "behaviour-changed",
+        ],
+        env=dict(os.environ, AUTOFORM_RUST_LEAN_PROJECT=LP),
+        capture_output=True,
+        text=True,
+        timeout=5400,
+    )
     assert p.returncode == 1, p.stdout[-3000:] + p.stderr[-3000:]
     report = json.loads((out / "pr.json").read_text())
     by_name = {f["name"]: f for f in report["functions"]}
     # the crate's untouched public functions are pruned: the seeded ones are reported, the
     # removed one under `removed`
-    assert set(by_name) == {"proto::clamp", "proto::gcd", "proto::count_ones_u32",
-                            "proto::add_wrapping", "proto::is_odd"}, sorted(by_name)
+    assert set(by_name) == {
+        "proto::clamp",
+        "proto::gcd",
+        "proto::count_ones_u32",
+        "proto::add_wrapping",
+        "proto::is_odd",
+    }, sorted(by_name)
     assert [f["name"] for f in report["removed"]] == ["proto::is_even"]
     assert "removed at head" in report["removed"][0]["reason"]
-    assert all(f["level"] == "none" and f["language"] == "rust" and f["detection"] == "rustdoc"
-               and f["file"] == "src/lib.rs" and "change_detail" not in f
-               for f in report["functions"])
+    assert all(
+        f["level"] == "none"
+        and f["language"] == "rust"
+        and f["detection"] == "rustdoc"
+        and f["file"] == "src/lib.rs"
+        and "change_detail" not in f
+        for f in report["functions"]
+    )
     status = {n: f["behaviour"]["status"] for n, f in by_name.items()}
-    assert status == {"proto::clamp": "changed", "proto::count_ones_u32": "changed",
-                      "proto::gcd": "unchanged-on-inputs", "proto::add_wrapping": "not-compared",
-                      "proto::is_odd": "not-compared"}
+    assert status == {
+        "proto::clamp": "changed",
+        "proto::count_ones_u32": "changed",
+        "proto::gcd": "unchanged-on-inputs",
+        "proto::add_wrapping": "not-compared",
+        "proto::is_odd": "not-compared",
+    }
     clamp = by_name["proto::clamp"]["behaviour"]["counter_inputs"][0]
     assert clamp["call"].startswith("proto::clamp(") and clamp["origin"] == "model"
     assert clamp["base_model"] == clamp["base_runtime"] != clamp["head_runtime"]
@@ -278,15 +384,20 @@ def test_pr_mode_takes_the_rust_leg_on_the_fixture_history(tmp_path):
     assert ones["origin"] == "native-only" and ones["base_runtime"] != ones["head_runtime"]
     assert "signature changed" in by_name["proto::add_wrapping"]["behaviour"]["reason"]
     assert by_name["proto::is_odd"]["change"] == "added"
-    assert by_name["proto::is_odd"]["behaviour"]["reason"] == \
-        "added at head: it has no base model to compare"
+    assert (
+        by_name["proto::is_odd"]["behaviour"]["reason"]
+        == "added at head: it has no base model to compare"
+    )
     # a Rust-only change: the exporter never ran, and the leg is the whole analysis
     assert report["exporter"]["status"] == "not-run"
     assert "no Rust frontend" in report["exporter"]["reason"]
     assert report["behaviour"]["languages"] == ["rust"]
     assert report["behaviour"]["stages"]["rust"]["status"] == "passed"
-    assert report["behaviour"]["summary"] == {"changed": 2, "unchanged-on-inputs": 1,
-                                              "not-compared": 2}
+    assert report["behaviour"]["summary"] == {
+        "changed": 2,
+        "unchanged-on-inputs": 1,
+        "not-compared": 2,
+    }
     assert report["gate"]["status"] == "evidence" and report["gate"]["exit_code"] == 1
     leg = json.loads((out / "rust" / "rust-regression.json").read_text())
     assert leg["function_spans"]["head"]["proto::clamp"]["file"] == "src/lib.rs"

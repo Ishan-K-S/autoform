@@ -35,10 +35,10 @@ rules.
 
 | Emitted `sacmClass` | SACM / GSN counterpart | Use here |
 |---|---|---|
-| `Claim` | Claim / GSN Goal | Top claim `G1`, sub-claims `G2`–`G5` and their narrowed siblings `G2.1`, `G2.2`, `G3.1`, `G3.2`, `G5.1`, defeaters `D*` |
+| `Claim` | Claim / GSN Goal | Top claim `G1`, sub-claims `G2`–`G5` and their narrowed siblings `G2.1`, `G2.2`, `G3.1`, `G3.2`, `G3.3`, `G5.1`, `G.CONTRACT`, defeaters `D*` |
 | `Claim` with `assumed: true` | Assumption (GSN oval) | One per hole label; plus context claims `C*` |
 | `ArgumentReasoning` | ArgumentReasoning / GSN Strategy | `S1`: decomposition over failure modes |
-| `ArtifactReference` | ArtifactReference / GSN Solution | `E1`–`E6`, each naming a file on disk, each tagged `evidenceKind` |
+| `ArtifactReference` | ArtifactReference / GSN Solution | `E1`–`E7`, each naming a file on disk, each tagged `evidenceKind` (`E7` only when `core-oracle.json` is tagged for the module) |
 | `AssertedRelationship` | AssertedInference / AssertedEvidence / AssertedChallenge | typed `SUPPORTS` or `COUNTERS` |
 | `TerminologyElement` | TerminologyPackage | *hole*, *verifiable core*, *conformance rate*, *axiom basis*, *tested, not proved*, *coverage of a claim* |
 
@@ -155,10 +155,12 @@ instead of contradicting it.
 - *Did the compared cases agree?* `total == 0` → `UNSUPPORTED` (a vacuous oracle reports no
   evidence; this is `cachetools` before §19). `divergences > 0` → `DEFEATED`; a single
   divergence refutes the semantics on that corpus and nothing else in the case repairs it.
-  `agree == total > 0` → threshold met.
+  `agree == total > 0` → threshold met; fewer agreeing than total cases without a
+  divergence is `UNSUPPORTED`.
 - *How much of the subject was compared?* R8. `G2.1` is narrowed to the
   `functions_covered` the harness actually exercised and may be `SUPPORTED` there; `G2.2`
-  covers the remainder and is `UNDEVELOPED` because there is no evidence about it at all;
+  covers the remainder (emitted only when some functions were not exercised) and is
+  `UNDEVELOPED` because there is no evidence about it at all;
   `G2` is their conjunction, additionally coverage-capped.
 - *What kind of evidence is it?* `TEST` (R9). It is how floored modulo, short-circuit
   evaluation, `-INT_MIN` and private name mangling were caught, but it is not a theorem.
@@ -167,13 +169,14 @@ Provenance is unchanged: an untagged `conformance.json` caps any positive result
 `WEAK`; one tagged for another module makes the leg `UNDEVELOPED` and **no** `G2.1`/`G2.2`
 are synthesised from it.
 
-**R2 (coverage, `G3`).** `SUPPORTED` iff the module has zero holes; any hole makes it
-`UNSUPPORTED`. The restricted claims are where the earned status lives, and §17 forces
+**R2 (coverage, `G3`).** `SUPPORTED` iff the exported AST has at least one function and
+zero holes; any hole (or no functions) makes it `UNSUPPORTED`; no `ast-<Module>.json` is
+`UNDEVELOPED`. The restricted claims are where the earned status lives, and §17 forces
 them apart:
 
 - `G3.1` — the **hole-free *and* call-closed** core (`verifiableCore` from
-  `ledger-<Module>.json`, E6) is *statically* free of untranslated constructs. `SUPPORTED`,
-  `evidenceKind: STATIC`, with the core's size in `scope`. Static hole-freedom alone is
+  `ledger-<Module>.json`, E6) is *statically* free of untranslated constructs. `SUPPORTED`
+  when the core is non-empty (`UNSUPPORTED` when it is empty), `evidenceKind: STATIC`, with the core's size in `scope`. Static hole-freedom alone is
   **not** enough: a call to an untranslated function is indistinguishable in the AST from a
   call to a translated one, so without the ledger's call-closure figure the claim is capped
   at `WEAK` and says so.
@@ -195,16 +198,17 @@ translated modules, so its score is real but off-subject.
 
 **R4 (proof validity, `G5`).** `DEFEATED` if an axiom whose name contains `sorry`, or any
 leak, appears in the basis, or if the audit / independent kernel replay did not pass
-(`verdict.pass`, sweep `CLEAN`, `lean4checker` `VERIFIED`). Otherwise `SUPPORTED` requires
+(`verdict.pass`, sweep `CLEAN`, and the `lean4checker` key of `audit.json`, which records the
+`leanchecker` replay, `VERIFIED` with return code 0). Otherwise `SUPPORTED` requires
 at least one recorded declaration **and** module scope; an audit not bound to the current
 proof source and compiled imports (`artifact_current` false, i.e. a legacy `axioms.json` or
-a non-fresh `lean4checker` mode) caps it at `WEAK`. The fallback source
+a replay whose recorded `lean4checker.mode` is not `fresh`) caps it at `WEAK`. The fallback source
 `audit.json:axiom_sweep` is **repo-wide**, so by the same provenance standard applied to
 `conformance.json` and `mutation.json` it caps `G5` at `WEAK` — it is not off-subject (the
 module is interpreted by the very environment that was swept), but it is not evidence about
 theorems specific to this module, of which there are none. What the sweep *does* earn is
 asserted as the narrowed sibling `G5.1`, `SUPPORTED; PROOF`, over the repository, with the
-`lean4checker` result attached and a context claim `C2` saying so. When `audit.json`'s
+replay result (`audit.json`'s `lean4checker` key) attached and a context claim `C2` saying so. When `audit.json`'s
 `root_module` is `Autoform.SpecsGen.<Module>` the sweep is treated as module-scoped (using
 `root_theorems`/`root_axioms`) and no repo-wide cap applies. Zero declarations is
 `UNSUPPORTED`.
@@ -227,8 +231,11 @@ any function holed, defeater `D3.1` (`DEFEATED`) counters `G3.1`. `D3` is attach
 node carrying its occurrence count and example sites, linked to both `G3` and `G1`. An
 untranslated construct is a premise the argument rests on, not an absence from it.
 
-**R6 (top claim, `G1`).** Assertable only if R0 gives `SUPPORTED`, the assumption set is
-empty, and no leg is discharged by `TEST` alone (R9). The blockers are listed on the node.
+**R6 (top claim, `G1`).** Assertable only if the conjunction of `G2`–`G5` (R0) gives
+`SUPPORTED` after two further caps in `sacm.py`: any hole occurrence (the hole assumptions of
+R5) forces at most `UNSUPPORTED`, and a `G2` discharged by `TEST` (R9) forces at most `WEAK`.
+Only these two are checked; other assumption nodes (dialect, contract) and other `TEST`
+legs such as `G4` do not by themselves block `G1`. The blockers are listed on the node.
 
 **R7 (nothing vanishes).** A claim with no evidence is emitted as `UNDEVELOPED`, never
 omitted; absence of a node must not be readable as absence of a problem. Conversely, R8/R9

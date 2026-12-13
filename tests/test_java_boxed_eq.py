@@ -17,6 +17,7 @@ right operand runs, a right box after it -- then compares after binary numeric p
 compiles to the same call name but with type ANY; it keeps its pre-existing lowering
 (the conflation is kotlin2cpg's, see docs/languages.md).
 """
+
 import json
 import os
 import subprocess
@@ -34,8 +35,9 @@ def _joern():
 
 
 def _run(args, cwd, timeout=900):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout)
+    r = subprocess.run(
+        [str(a) for a in args], cwd=str(cwd), capture_output=True, text=True, timeout=timeout
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -52,9 +54,20 @@ def exported(tmp_path_factory):
     for lang in ("java", "kotlin"):
         cpg, ast = tmp / (lang + ".bin"), tmp / (lang + ".json")
         _run([joern / "joern-parse", FIXTURE / lang, "--output", cpg], tmp)
-        _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-              "--param", "cpgPath=%s" % cpg, "--param", "out=%s" % ast,
-              "--param", "dataModel=lp64"], tmp)
+        _run(
+            [
+                joern / "joern",
+                "--script",
+                ROOT / "cartographer/export_ast.sc",
+                "--param",
+                "cpgPath=%s" % cpg,
+                "--param",
+                "out=%s" % ast,
+                "--param",
+                "dataModel=lp64",
+            ],
+            tmp,
+        )
         out[lang] = json.loads(ast.read_text())
     return out
 
@@ -144,8 +157,11 @@ def _npe(e):
 
 def _ktEquals(a, b, w):
     """`a == null ? b == null : a.equals(b)`, `equals` as the typed comparison."""
-    return _cond(_b("==", a, _u()), _b("==", b, _u()),
-                 _b("&&", _un("!", _b("==", b, _u())), _b("num:java:%s:==" % w, a, b)))
+    return _cond(
+        _b("==", a, _u()),
+        _b("==", b, _u()),
+        _b("&&", _un("!", _b("==", b, _u())), _b("num:java:%s:==" % w, a, b)),
+    )
 
 
 def _retOf(body):
@@ -161,13 +177,15 @@ def test_only_the_identity_comparisons_stay_holes(exported):
             h = _holes(f["body"])
             if h:
                 holed[f["name"].split(":")[0].split(".")[-1]] = h
-    assert holed == {"intBox": ["numeric:java-box-identity"],
-                     "intBoxNe": ["numeric:java-box-identity"],
-                     "longBox": ["numeric:java-box-identity"],
-                     "boolBox": ["numeric:java-box-identity"],
-                     "charBox": ["numeric:java-box-identity"],
-                     "dblBox": ["numeric:java-box-identity"],
-                     "callRes": ["numeric:java-box-identity"]}, holed
+    assert holed == {
+        "intBox": ["numeric:java-box-identity"],
+        "intBoxNe": ["numeric:java-box-identity"],
+        "longBox": ["numeric:java-box-identity"],
+        "boolBox": ["numeric:java-box-identity"],
+        "charBox": ["numeric:java-box-identity"],
+        "dblBox": ["numeric:java-box-identity"],
+        "callRes": ["numeric:java-box-identity"],
+    }, holed
 
 
 def test_java_box_pair_is_a_named_hole(exported):
@@ -187,29 +205,40 @@ def test_java_box_pair_still_evaluates_both_operands(exported):
 
 def test_java_box_vs_primitive_unboxes_with_npe_guard(exported):
     funcs = exported["java"]
-    assert _func(funcs, "boxPrim")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _n("b"))))
-    assert _func(funcs, "primBox")["body"] == \
-        _seq(_npe(_n("b")), _ret(_b("num:java:i32:==", _n("a"), _n("b"))))
-    assert _func(funcs, "boxPrimNe")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("num:java:i32:!=", _n("a"), _n("b"))))
-    assert _func(funcs, "litBox")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _i(5))))
+    assert _func(funcs, "boxPrim")["body"] == _seq(
+        _npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _n("b")))
+    )
+    assert _func(funcs, "primBox")["body"] == _seq(
+        _npe(_n("b")), _ret(_b("num:java:i32:==", _n("a"), _n("b")))
+    )
+    assert _func(funcs, "boxPrimNe")["body"] == _seq(
+        _npe(_n("a")), _ret(_b("num:java:i32:!=", _n("a"), _n("b")))
+    )
+    assert _func(funcs, "litBox")["body"] == _seq(
+        _npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _i(5)))
+    )
     # `long` keeps its width; `char` against `char` promotes to `int` (JLS 5.6.2).
-    assert _func(funcs, "longPrim")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("num:java:i64:==", _n("a"), _n("b"))))
-    assert _func(funcs, "charPrim")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _n("b"))))
+    assert _func(funcs, "longPrim")["body"] == _seq(
+        _npe(_n("a")), _ret(_b("num:java:i64:==", _n("a"), _n("b")))
+    )
+    assert _func(funcs, "charPrim")["body"] == _seq(
+        _npe(_n("a")), _ret(_b("num:java:i32:==", _n("a"), _n("b")))
+    )
     # A `Boolean` unboxes to a value comparison, not a numeric one.
-    assert _func(funcs, "boolPrim")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("==", _n("a"), _n("b"))))
+    assert _func(funcs, "boolPrim")["body"] == _seq(_npe(_n("a")), _ret(_b("==", _n("a"), _n("b"))))
     # A `Double` unboxes too, then compares as `double == double` always has.
-    assert _func(funcs, "dblPrim")["body"] == \
-        _seq(_npe(_n("a")), _ret(_b("==", _n("a"), _n("b"))))
+    assert _func(funcs, "dblPrim")["body"] == _seq(_npe(_n("a")), _ret(_b("==", _n("a"), _n("b"))))
     # The guard is placed where the comparison sits, also as a call argument.
-    assert _func(funcs, "argBox")["body"] == \
-        _seq(_npe(_n("a")), _ret({"k": "call", "f": "Box.id:boolean(boolean)",
-                                  "args": [_b("num:java:i32:==", _n("a"), _n("b"))]}))
+    assert _func(funcs, "argBox")["body"] == _seq(
+        _npe(_n("a")),
+        _ret(
+            {
+                "k": "call",
+                "f": "Box.id:boolean(boolean)",
+                "args": [_b("num:java:i32:==", _n("a"), _n("b"))],
+            }
+        ),
+    )
 
 
 def test_java_unboxing_raises_where_javac_unboxes(exported):
@@ -218,8 +247,11 @@ def test_java_unboxing_raises_where_javac_unboxes(exported):
     funcs = exported["java"]
     body = _func(funcs, "rightBox")["body"]
     t = body["a"]["x"]
-    assert body == _seq(_assign(t, _call("Box.getP:int()")), _npe(_n("a")),
-                        _ret(_b("num:java:i32:==", _n(t), _n("a"))))
+    assert body == _seq(
+        _assign(t, _call("Box.getP:int()")),
+        _npe(_n("a")),
+        _ret(_b("num:java:i32:==", _n(t), _n("a"))),
+    )
     body = _func(funcs, "leftPrelude")["body"]
     t = body["a"]["x"]
     assert body["a"] == _assign(t, _n("a"))
@@ -233,8 +265,11 @@ def test_java_impure_box_operand_is_evaluated_once(exported):
     text = json.dumps(body)
     assert text.count('"Box.getI:') == 1, text
     temp = body["a"]["x"]
-    assert body == _seq(_assign(temp, _call("Box.getI:java.lang.Integer()")),
-                        _npe(_n(temp)), _ret(_b("num:java:i32:==", _n(temp), _i(5))))
+    assert body == _seq(
+        _assign(temp, _call("Box.getI:java.lang.Integer()")),
+        _npe(_n(temp)),
+        _ret(_b("num:java:i32:==", _n(temp), _i(5))),
+    )
 
 
 def test_java_comparisons_the_change_must_not_touch(exported):
@@ -251,24 +286,30 @@ def test_kotlin_nullable_equality_is_null_safe_value_equality(exported):
     funcs = exported["kotlin"]
     # `longLocal` compares its local `a` against its parameter `x` (Eq.kt), so its
     # right operand is `x`; every other case compares parameters or locals named a/b.
-    for short, w, rhs in (("nulIntEq", "i32", "b"), ("nulLongEq", "i64", "b"),
-                          ("nulCharEq", "i32", "b"), ("plainIntEq", "i32", "b"),
-                          ("localNullable", "i32", "b"), ("longLocal", "i64", "x")):
+    for short, w, rhs in (
+        ("nulIntEq", "i32", "b"),
+        ("nulLongEq", "i64", "b"),
+        ("nulCharEq", "i32", "b"),
+        ("plainIntEq", "i32", "b"),
+        ("localNullable", "i32", "b"),
+        ("longLocal", "i64", "x"),
+    ):
         assert _retOf(_func(funcs, short)["body"]) == _ktEquals(_n("a"), _n(rhs), w), short
     assert _retOf(_func(funcs, "nulIntNe")["body"]) == _un("!", _ktEquals(_n("a"), _n("b"), "i32"))
 
 
 def test_kotlin_literal_operand_is_guarded_on_the_other_side(exported):
     funcs = exported["kotlin"]
-    guard = _b("&&", _un("!", _b("==", _n("a"), _u())),
-               _b("num:java:i32:==", _n("a"), _i(5)))
+    guard = _b("&&", _un("!", _b("==", _n("a"), _u())), _b("num:java:i32:==", _n("a"), _i(5)))
     assert _retOf(_func(funcs, "intLitEq")["body"]) == guard
     assert _retOf(_func(funcs, "intLitNe")["body"]) == _un("!", guard)
     assert _retOf(_func(funcs, "callEq")["body"]) == _b(
-        "&&", _un("!", _b("==", _n("a"), _u())), _b("num:java:i32:==", _n("a"), _i(3)))
+        "&&", _un("!", _b("==", _n("a"), _u())), _b("num:java:i32:==", _n("a"), _i(3))
+    )
     # A `java.lang.Integer?` parameter keeps its box type, but the comparison is the same.
     assert _retOf(_func(funcs, "fromJava")["body"]) == _b(
-        "&&", _un("!", _b("==", _n("b"), _u())), _b("num:java:i32:==", _n("b"), _i(5)))
+        "&&", _un("!", _b("==", _n("b"), _u())), _b("num:java:i32:==", _n("b"), _i(5))
+    )
 
 
 def test_kotlin_null_literal_is_a_null_test(exported):
@@ -309,5 +350,6 @@ def test_kotlin_referential_equality_keeps_its_preexisting_lowering(exported):
     """kotlin2cpg compiles `===` to the same call name as `==` but with type ANY; it must
     not take the null-safe path. What it keeps is a known defect this change does not
     touch: `===` on `Int?` is reference identity, the typed `==` models value equality."""
-    assert _retOf(_func(exported["kotlin"], "refEqInt")["body"]) == \
-        _b("num:java:i32:==", _n("a"), _n("b"))
+    assert _retOf(_func(exported["kotlin"], "refEqInt")["body"]) == _b(
+        "num:java:i32:==", _n("a"), _n("b")
+    )

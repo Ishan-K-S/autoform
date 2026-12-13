@@ -6,6 +6,7 @@ json`, the Aeneas Lean file and log, and `#print axioms` output from the scratch
 so the parsers are tested on the formats the pinned tools actually emit. The end-to-end
 run is `tests/test_rust_aeneas.py`, gated on the toolchain.
 """
+
 import json
 import os
 import re
@@ -30,8 +31,17 @@ def recorded():
     axioms = R.parse_print_axioms((REC / "axioms.txt").read_text())
     mapping = R.map_functions(funcs, decls, doc)
     classes = R.classify(funcs, mapping, decls, ns, axioms, alog, R.parse_charon_log(""), doc)
-    return dict(doc=doc, funcs=funcs, decls_listing=decls_listing, ns=ns, decls=decls,
-                alog=alog, axioms=axioms, mapping=mapping, classes=classes)
+    return dict(
+        doc=doc,
+        funcs=funcs,
+        decls_listing=decls_listing,
+        ns=ns,
+        decls=decls,
+        alog=alog,
+        axioms=axioms,
+        mapping=mapping,
+        classes=classes,
+    )
 
 
 def by_name(rec):
@@ -41,15 +51,27 @@ def by_name(rec):
 def test_every_public_function_is_enumerated_from_rustdoc(recorded):
     names = set(by_name(recorded))
     assert len(names) == 23
-    assert {"proto::gcd", "proto::fact", "proto::halve", "proto::read_raw", "proto::larger",
-            "<proto::Counter>::new", "<proto::Counter>::get", "<u16 as proto::Shape>::area",
-            "proto::Shape::double_area"} <= names
+    assert {
+        "proto::gcd",
+        "proto::fact",
+        "proto::halve",
+        "proto::read_raw",
+        "proto::larger",
+        "<proto::Counter>::new",
+        "<proto::Counter>::get",
+        "<u16 as proto::Shape>::area",
+        "proto::Shape::double_area",
+    } <= names
     # A required trait method has no body: it is listed as a declaration, not counted.
     assert recorded["decls_listing"] == ["proto::Shape::area"]
 
 
 def test_every_public_function_maps_to_one_aeneas_definition(recorded):
-    unmapped = {recorded["classes"][fid]["rust"]: why for fid, (d, why) in recorded["mapping"].items() if d is None}
+    unmapped = {
+        recorded["classes"][fid]["rust"]: why
+        for fid, (d, why) in recorded["mapping"].items()
+        if d is None
+    }
     assert unmapped == {}
     lean = {n: c["lean"] for n, (f, c) in by_name(recorded).items()}
     assert lean["<u16 as proto::Shape>::area"] == "proto.U16.Insts.ProtoShape.area"
@@ -66,42 +88,92 @@ def test_holes_are_named_from_the_tools_own_messages(recorded):
         "proto::count_ones_u32": ["aeneas:external-axiom:core::num::{u32}::count_ones"],
     }
     cats = {n: c["category"] for n, (f, c) in by_name(recorded).items() if c["holes"]}
-    assert cats == {"proto::halve": "float", "proto::read_raw": "raw-pointer/unsafe",
-                    "proto::first_byte": "external-std", "proto::count_ones_u32": "external-std"}
+    assert cats == {
+        "proto::halve": "float",
+        "proto::read_raw": "raw-pointer/unsafe",
+        "proto::first_byte": "external-std",
+        "proto::count_ones_u32": "external-std",
+    }
 
 
 def test_a_hole_in_a_callee_is_a_hole_in_the_caller():
     text = (REC / "Proto.aeneas-output.txt").read_text() + "\n"
     ns, decls = R.parse_aeneas(text)
     # A synthetic caller of `halve` (whose body is `sorry`): `#print axioms` says sorryAx.
-    decls.append(dict(path="proto::uses_halve", suffix="", lean="uses_halve", keyword="def", attrs="",
-                      body="def uses_halve (x : F64) : Result F64 := do\n  halve x", line=0, end=0,
-                      partial_fixpoint=False, sorry=False, reducible=False))
-    f = {"id": "x", "name": "uses_halve", "kind": "free", "path": ["proto", "uses_halve"],
-         "sig": {"inputs": [], "output": None}, "header": {}}
-    classes = R.classify([f], {"x": (decls[-1], None)}, decls, ns,
-                         {"proto.uses_halve": ["propext", "sorryAx"]},
-                         R.parse_aeneas_log((REC / "aeneas.log").read_text()), R.parse_charon_log(""), {"paths": {}})
+    decls.append(
+        dict(
+            path="proto::uses_halve",
+            suffix="",
+            lean="uses_halve",
+            keyword="def",
+            attrs="",
+            body="def uses_halve (x : F64) : Result F64 := do\n  halve x",
+            line=0,
+            end=0,
+            partial_fixpoint=False,
+            sorry=False,
+            reducible=False,
+        )
+    )
+    f = {
+        "id": "x",
+        "name": "uses_halve",
+        "kind": "free",
+        "path": ["proto", "uses_halve"],
+        "sig": {"inputs": [], "output": None},
+        "header": {},
+    }
+    classes = R.classify(
+        [f],
+        {"x": (decls[-1], None)},
+        decls,
+        ns,
+        {"proto.uses_halve": ["propext", "sorryAx"]},
+        R.parse_aeneas_log((REC / "aeneas.log").read_text()),
+        R.parse_charon_log(""),
+        {"paths": {}},
+    )
     assert classes["x"]["holes"] == ["aeneas:calls-untranslated:proto::halve"]
 
 
 def test_unreadable_axioms_are_a_hole_not_a_pass(recorded):
     f = next(f for f in recorded["funcs"] if f["name"] == "clamp")
-    classes = R.classify([f], recorded["mapping"], recorded["decls"], recorded["ns"], {},
-                         recorded["alog"], R.parse_charon_log(""), recorded["doc"])
+    classes = R.classify(
+        [f],
+        recorded["mapping"],
+        recorded["decls"],
+        recorded["ns"],
+        {},
+        recorded["alog"],
+        R.parse_charon_log(""),
+        recorded["doc"],
+    )
     assert classes[f["id"]]["holes"] == ["lean:axioms-unreadable"]
 
 
 def test_global_failures_make_every_function_a_named_hole(recorded):
-    classes = R.classify(recorded["funcs"], {}, [], None, {}, R.parse_aeneas_log(""),
-                         R.parse_charon_log(""), recorded["doc"], global_failure="aeneas:crash:boom")
+    classes = R.classify(
+        recorded["funcs"],
+        {},
+        [],
+        None,
+        {},
+        R.parse_aeneas_log(""),
+        R.parse_charon_log(""),
+        recorded["doc"],
+        global_failure="aeneas:crash:boom",
+    )
     assert all(c["holes"] == ["aeneas:crash:boom"] for c in classes.values())
     assert len(classes) == 23
 
 
 def test_ledger_has_the_shape_check_docs_and_pr_mode_read(recorded):
-    led = R.ledger_json("Proto", recorded["funcs"], recorded["classes"], recorded["decls_listing"], {})
-    reference = json.loads((ROOT / "tests/fixtures/ledger-lean/LinuxLcm.json").read_text())["ledger"]
+    led = R.ledger_json(
+        "Proto", recorded["funcs"], recorded["classes"], recorded["decls_listing"], {}
+    )
+    reference = json.loads((ROOT / "tests/fixtures/ledger-lean/LinuxLcm.json").read_text())[
+        "ledger"
+    ]
     assert set(reference) <= set(led), set(reference) - set(led)
     assert led["functions"] == 23 and led["holeFree"] == 19 and led["holes"] == 4
     assert led["verifiableCore"] == led["closedByTranslation"] == 19
@@ -113,24 +185,35 @@ def test_ledger_has_the_shape_check_docs_and_pr_mode_read(recorded):
 def test_aeneas_log_parsing(recorded):
     be = recorded["alog"]["body_errors"]
     assert be["proto::halve"] == "Improperly typed constant value"
-    assert be["proto::read_raw"].startswith("Aeneas does not yet support dereferencing raw pointers")
+    assert be["proto::read_raw"].startswith(
+        "Aeneas does not yet support dereferencing raw pointers"
+    )
     assert recorded["alog"]["crash"] is None
-    crash = R.parse_aeneas_log("[Error] Internal error, please file an issue\nSource: 'x'\n"
-                               "Uncaught exception:\n  \n  Aeneas.Errors.CFailure(_)\n")
+    crash = R.parse_aeneas_log(
+        "[Error] Internal error, please file an issue\nSource: 'x'\n"
+        "Uncaught exception:\n  \n  Aeneas.Errors.CFailure(_)\n"
+    )
     assert "Internal error" in crash["crash"]
 
 
 def test_charon_log_parsing():
-    log = ("error: Floats are not supported\n --> src/lib.rs:3:1\n"
-           "error: Item `demo::f` caused errors; ignoring.\n")
+    log = (
+        "error: Floats are not supported\n --> src/lib.rs:3:1\n"
+        "error: Item `demo::f` caused errors; ignoring.\n"
+    )
     c = R.parse_charon_log(log)
     assert c["items"] == {"demo::f": "Floats are not supported"}
 
 
 def test_print_axioms_parsing_handles_wrapped_lists():
-    text = ("'a.b' depends on axioms: [propext,\n  Classical.choice,\n  Quot.sound]\n"
-            "'a.c' does not depend on any axioms\n")
-    assert R.parse_print_axioms(text) == {"a.b": ["propext", "Classical.choice", "Quot.sound"], "a.c": []}
+    text = (
+        "'a.b' depends on axioms: [propext,\n  Classical.choice,\n  Quot.sound]\n"
+        "'a.c' does not depend on any axioms\n"
+    )
+    assert R.parse_print_axioms(text) == {
+        "a.b": ["propext", "Classical.choice", "Quot.sound"],
+        "a.c": [],
+    }
 
 
 def test_parse_aeneas_structure(recorded):
@@ -140,9 +223,13 @@ def test_parse_aeneas_structure(recorded):
     assert d["fact"]["partial_fixpoint"] and not d["gcd"]["partial_fixpoint"]
     assert d["gcd"]["reducible"] and not d["clamp"]["reducible"]
     assert d["gcd_loop"]["suffix"] == "loop 0"
-    assert R.header_path("/-- [a::{impl a::T<u8> for [T]}::get]: loop 0:") == ("a::{impl a::T<u8> for [T]}::get", "loop 0")
-    assert R.aeneas_key("gcd::{impl gcd::Gcd for core::num::nonzero::NonZero<u8, x::NonZeroU8Inner>}::gcd") == \
-        ("timpl", "Gcd", "nonzerou8nonzerou8inner", "gcd")
+    assert R.header_path("/-- [a::{impl a::T<u8> for [T]}::get]: loop 0:") == (
+        "a::{impl a::T<u8> for [T]}::get",
+        "loop 0",
+    )
+    assert R.aeneas_key(
+        "gcd::{impl gcd::Gcd for core::num::nonzero::NonZero<u8, x::NonZeroU8Inner>}::gcd"
+    ) == ("timpl", "Gcd", "nonzerou8nonzerou8inner", "gcd")
 
 
 def test_oracle_signatures_and_reasons(recorded):
@@ -154,9 +241,15 @@ def test_oracle_signatures_and_reasons(recorded):
             sig[n] = R.oracle_signature(f)
         except R.Unencodable as exc:
             sig[n] = str(exc)
-    assert sig["proto::swap_pair"] == ([("tuple", [("int", "i8"), ("bool",)])], ("tuple", [("bool",), ("int", "i8")]))
+    assert sig["proto::swap_pair"] == (
+        [("tuple", [("int", "i8"), ("bool",)])],
+        ("tuple", [("bool",), ("int", "i8")]),
+    )
     assert sig["proto::sum3"] == ([("array", ("int", "u8"), 3)], ("int", "u16"))
-    assert sig["proto::max_ref"] == ([("ref", ("int", "i64")), ("ref", ("int", "i64"))], ("int", "i64"))
+    assert sig["proto::max_ref"] == (
+        [("ref", ("int", "i64")), ("ref", ("int", "i64"))],
+        ("int", "i64"),
+    )
     assert sig["<u16 as proto::Shape>::area"] == ([("ref", ("int", "u16"))], ("int", "u32"))
     assert sig["proto::bump"].startswith("mutable reference")
     assert sig["proto::larger"].startswith("generic parameter T")
@@ -166,16 +259,35 @@ def test_oracle_signatures_and_reasons(recorded):
     assert R.rust_callee(f, recorded["doc"]) == "<u16 as proto::Shape>::area"
 
 
-@pytest.mark.parametrize("ty,value,rust,lean,debug", [
-    (("int", "i8"), -128, "-128i8", "((-128)#i8)", "-128"),
-    (("int", "u128"), 2 ** 128 - 1, "%du128" % (2 ** 128 - 1), "((%d)#u128)" % (2 ** 128 - 1), str(2 ** 128 - 1)),
-    (("bool",), True, "true", "true", "true"),
-    (("tuple", [("int", "u8"), ("bool",), ("int", "i16")]), (1, False, -2), "(1u8, false, -2i16)",
-     "(((1)#u8), false, ((-2)#i16))", "(1, false, -2)"),
-    (("array", ("int", "u8"), 3), (1, 2, 3), "[1u8, 2u8, 3u8]",
-     "(Aeneas.Std.Array.make 3#usize [((1)#u8), ((2)#u8), ((3)#u8)])", "[1, 2, 3]"),
-    (("ref", ("int", "i64")), -5, "&-5i64", "((-5)#i64)", None),
-])
+@pytest.mark.parametrize(
+    "ty,value,rust,lean,debug",
+    [
+        (("int", "i8"), -128, "-128i8", "((-128)#i8)", "-128"),
+        (
+            ("int", "u128"),
+            2**128 - 1,
+            "%du128" % (2**128 - 1),
+            "((%d)#u128)" % (2**128 - 1),
+            str(2**128 - 1),
+        ),
+        (("bool",), True, "true", "true", "true"),
+        (
+            ("tuple", [("int", "u8"), ("bool",), ("int", "i16")]),
+            (1, False, -2),
+            "(1u8, false, -2i16)",
+            "(((1)#u8), false, ((-2)#i16))",
+            "(1, false, -2)",
+        ),
+        (
+            ("array", ("int", "u8"), 3),
+            (1, 2, 3),
+            "[1u8, 2u8, 3u8]",
+            "(Aeneas.Std.Array.make 3#usize [((1)#u8), ((2)#u8), ((3)#u8)])",
+            "[1, 2, 3]",
+        ),
+        (("ref", ("int", "i64")), -5, "&-5i64", "((-5)#i64)", None),
+    ],
+)
 def test_value_encoding(ty, value, rust, lean, debug):
     assert R.rust_lit(ty, value) == rust
     assert R.lean_lit(ty, value) == lean
@@ -184,7 +296,9 @@ def test_value_encoding(ty, value, rust, lean, debug):
 
 
 def test_usize_literals_are_bitvectors_because_the_hash_notation_caps_at_u32():
-    assert R.lean_lit(("int", "usize"), 2 ** 64 - 1) == "({ bv := BitVec.ofNat _ (%d) } : Std.Usize)" % (2 ** 64 - 1)
+    assert R.lean_lit(
+        ("int", "usize"), 2**64 - 1
+    ) == "({ bv := BitVec.ofNat _ (%d) } : Std.Usize)" % (2**64 - 1)
     assert R.lean_lit(("int", "isize"), -1) == "({ bv := BitVec.ofInt _ (-1) } : Std.Isize)"
 
 
@@ -197,25 +311,33 @@ def test_lean_printer_matches_rust_debug_layout():
     assert ".val.map" in arr and '"["' in arr
 
 
-@pytest.mark.parametrize("t,reason", [
-    ({"primitive": "f64"}, "float"),
-    ({"primitive": "str"}, "string"),
-    ({"borrowed_ref": {"is_mutable": True, "type": {"primitive": "u8"}}}, "mutable reference"),
-    ({"generic": "T"}, "generic"),
-    ({"resolved_path": {"path": "Vec", "id": 1, "args": None}}, "Vec"),
-    ({"array": {"type": {"primitive": "u8"}, "len": "N"}}, "array length"),
-    ({"array": {"type": {"primitive": "u8"}, "len": "64"}}, "array length"),
-    ({"raw_pointer": {"is_mutable": False, "type": {"primitive": "u8"}}}, "raw pointer"),
-    ({"slice": {"primitive": "u8"}}, "slice"),
-])
+@pytest.mark.parametrize(
+    "t,reason",
+    [
+        ({"primitive": "f64"}, "float"),
+        ({"primitive": "str"}, "string"),
+        ({"borrowed_ref": {"is_mutable": True, "type": {"primitive": "u8"}}}, "mutable reference"),
+        ({"generic": "T"}, "generic"),
+        ({"resolved_path": {"path": "Vec", "id": 1, "args": None}}, "Vec"),
+        ({"array": {"type": {"primitive": "u8"}, "len": "N"}}, "array length"),
+        ({"array": {"type": {"primitive": "u8"}, "len": "64"}}, "array length"),
+        ({"raw_pointer": {"is_mutable": False, "type": {"primitive": "u8"}}}, "raw pointer"),
+        ({"slice": {"primitive": "u8"}}, "slice"),
+    ],
+)
 def test_unencodable_types_name_their_reason(t, reason):
     with pytest.raises(R.Unencodable, match=reason):
         R.encode_type(t)
 
 
 def test_parse_debug_rejects_what_the_type_cannot_hold():
-    for ty, s in [(("int", "u8"), "256"), (("int", "u8"), "-1"), (("bool",), "1"),
-                  (("tuple", [("int", "u8"), ("bool",)]), "(1)"), (("array", ("int", "u8"), 2), "[1, 2, 3]")]:
+    for ty, s in [
+        (("int", "u8"), "256"),
+        (("int", "u8"), "-1"),
+        (("bool",), "1"),
+        (("tuple", [("int", "u8"), ("bool",)]), "(1)"),
+        (("array", ("int", "u8"), 2), "[1, 2, 3]"),
+    ]:
         with pytest.raises(ValueError):
             R.parse_debug(ty, s)
 
@@ -233,6 +355,7 @@ def test_compare_maps_panic_to_fail_and_div_to_inconclusive():
 
 def test_cases_are_deterministic_and_include_boundaries():
     import random
+
     a = R.cases_for([("int", "u8"), ("bool",)], random.Random(1), cap=10, nrand=5)
     b = R.cases_for([("int", "u8"), ("bool",)], random.Random(1), cap=10, nrand=5)
     assert a == b and len(a) <= 15
@@ -241,11 +364,24 @@ def test_cases_are_deterministic_and_include_boundaries():
 
 
 def test_theorem_source_is_rfl_only(recorded):
-    src, spans = R.theorem_source("AutoformRust.Proto", ["proto.clamp"], 64,
-                                  [("case_0", "proto.clamp ((1)#i32) ((0)#i32) ((3)#i32)",
-                                    "(Aeneas.Std.Result.ok ((1)#i32) : Aeneas.Std.Result Std.I32)")],
-                                  std_refs=["core.num.I16.saturating_sub"])
-    assert "native_decide" not in src and "sorry" not in src and "axiom " not in src.replace("#print axioms", "")
+    src, spans = R.theorem_source(
+        "AutoformRust.Proto",
+        ["proto.clamp"],
+        64,
+        [
+            (
+                "case_0",
+                "proto.clamp ((1)#i32) ((0)#i32) ((3)#i32)",
+                "(Aeneas.Std.Result.ok ((1)#i32) : Aeneas.Std.Result Std.I32)",
+            )
+        ],
+        std_refs=["core.num.I16.saturating_sub"],
+    )
+    assert (
+        "native_decide" not in src
+        and "sorry" not in src
+        and "axiom " not in src.replace("#print axioms", "")
+    )
     assert "<;> rfl" in src and "#print axioms case_0" in src and "loop_eq_loopK _ 64" in src
     assert "(try unfold core.num.I16.saturating_sub)" in src
     lo, hi = spans["case_0"]
@@ -253,10 +389,14 @@ def test_theorem_source_is_rfl_only(recorded):
 
 
 def test_case_theorem_rhs_uses_native_value_or_the_agreed_fail_kind():
-    assert R.lean_result_lit(("int", "u8"), "ok 7", "ok 7") == \
-        "(Aeneas.Std.Result.ok ((7)#u8) : Aeneas.Std.Result Std.U8)"
-    assert R.lean_result_lit(("int", "u8"), "panic", "fail divisionByZero") == \
-        "(Aeneas.Std.Result.fail .divisionByZero : Aeneas.Std.Result Std.U8)"
+    assert (
+        R.lean_result_lit(("int", "u8"), "ok 7", "ok 7")
+        == "(Aeneas.Std.Result.ok ((7)#u8) : Aeneas.Std.Result Std.U8)"
+    )
+    assert (
+        R.lean_result_lit(("int", "u8"), "panic", "fail divisionByZero")
+        == "(Aeneas.Std.Result.fail .divisionByZero : Aeneas.Std.Result Std.U8)"
+    )
 
 
 def test_eval_helper_is_axiom_free_and_sorry_free():
@@ -268,12 +408,26 @@ def test_eval_helper_is_axiom_free_and_sorry_free():
 
 
 def test_pruning_removes_rejected_declarations_and_names_their_dependents():
-    text = "\n".join([
-        "namespace demo", "",
-        "/-- [demo::A]: -/", "structure A where", "  x : Nat", "  x : Nat", "",
-        "/-- [demo::f]: -/", "def f (a : A) : Nat := a.x", "",
-        "/-- [demo::g]: -/", "def g (n : Nat) : Nat := n", "",
-        "end demo", ""])
+    text = "\n".join(
+        [
+            "namespace demo",
+            "",
+            "/-- [demo::A]: -/",
+            "structure A where",
+            "  x : Nat",
+            "  x : Nat",
+            "",
+            "/-- [demo::f]: -/",
+            "def f (a : A) : Nat := a.x",
+            "",
+            "/-- [demo::g]: -/",
+            "def g (n : Nat) : Nat := n",
+            "",
+            "end demo",
+            "",
+        ]
+    )
+
     def build(t):
         lines = t.splitlines()
         errs = []
@@ -281,19 +435,32 @@ def test_pruning_removes_rejected_declarations_and_names_their_dependents():
             if "structure A" in t and line == "  x : Nat" and lines[i - 2] == "  x : Nat":
                 errs.append("error: X.lean:%d:2: Field `x` has already been declared" % i)
             if line.startswith("def f"):
-                errs.append("error: X.lean:%d:0: %s" % (i, "elabDoMatch: `sorryAx` is not a matcher"
-                                                        if "structure A" in t else "Unknown identifier `A`"))
+                errs.append(
+                    "error: X.lean:%d:0: %s"
+                    % (
+                        i,
+                        "elabDoMatch: `sorryAx` is not a matcher"
+                        if "structure A" in t
+                        else "Unknown identifier `A`",
+                    )
+                )
         return (not errs), "\n".join(errs)
+
     built, rejected, rounds = R.prune_until_builds(build, text)
     assert "def g" in built and "def f" not in built and "structure A" not in built
     assert rejected["A"][0] == "lean:rejected:demo::A: Field `x` has already been declared"
-    assert rejected["f"][0] == "lean:depends-on-rejected:demo::A: Field `x` has already been declared"
+    assert (
+        rejected["f"][0] == "lean:depends-on-rejected:demo::A: Field `x` has already been declared"
+    )
     assert "g" not in rejected and rounds == 1
 
 
 def test_pruning_refuses_errors_outside_declarations():
     with pytest.raises(R.RustPathError) as exc:
-        R.prune_until_builds(lambda t: (False, "error: X.lean:1:0: unknown package"), "namespace x\n/-- [x::f]: -/\ndef f := 1\n")
+        R.prune_until_builds(
+            lambda t: (False, "error: X.lean:1:0: unknown package"),
+            "namespace x\n/-- [x::f]: -/\ndef f := 1\n",
+        )
     assert exc.value.name == "lean-build-failed"
 
 
@@ -303,7 +470,9 @@ def test_lean_error_parsing_accepts_lean_and_lake_formats():
 
 
 def test_harness_source_shape():
-    src = R.harness_source([("proto::gcd", ["1u64", "2u64"]), ("<u16 as proto::Shape>::area", ["&3u16"])])
+    src = R.harness_source(
+        [("proto::gcd", ["1u64", "2u64"]), ("<u16 as proto::Shape>::area", ["&3u16"])]
+    )
     assert '0 => run(|| format!("{:?}", proto::gcd(1u64, 2u64))),' in src
     assert '1 => run(|| format!("{:?}", <u16 as proto::Shape>::area(&3u16))),' in src
     assert "catch_unwind" in src and "for i in start..2" in src
@@ -311,7 +480,9 @@ def test_harness_source_shape():
 
 def test_failure_classes():
     assert R.failure_class("anything", True).startswith("recursion")
-    assert R.failure_class("The left-hand side AutoformRust.loopK (fun x", False).startswith("loop did not finish")
+    assert R.failure_class("The left-hand side AutoformRust.loopK (fun x", False).startswith(
+        "loop did not finish"
+    )
     assert R.failure_class("System.Platform.numBits", False).startswith("usize/isize")
 
 
@@ -334,6 +505,7 @@ def test_pins_file_and_workflow_agree():
 def test_cli_detects_cargo_libraries(tmp_path):
     sys.path.insert(0, str(ROOT / "src"))
     from autoform.cli import is_cargo_library
+
     assert is_cargo_library(ROOT / "tests" / "fixtures" / "rust_proto")
     (tmp_path / "Cargo.toml").write_text("[workspace]\nmembers = []\n")
     assert not is_cargo_library(tmp_path)
@@ -342,14 +514,26 @@ def test_cli_detects_cargo_libraries(tmp_path):
 
 def test_doctor_reports_the_rust_runtime_as_optional(tmp_path):
     import subprocess
+
     (tmp_path / "bin").mkdir()
     (tmp_path / "home").mkdir()
-    env = dict(os.environ, PATH=str(tmp_path / "bin"), HOME=str(tmp_path / "home"),
-               JOERN_HOME=str(tmp_path / "nojoern"), PYTHONPATH=str(ROOT / "src"))
+    env = dict(
+        os.environ,
+        PATH=str(tmp_path / "bin"),
+        HOME=str(tmp_path / "home"),
+        JOERN_HOME=str(tmp_path / "nojoern"),
+        PYTHONPATH=str(ROOT / "src"),
+    )
     env.pop("AENEAS_HOME", None)
     env.pop("AUTOFORM_RUST_LEAN_PROJECT", None)
-    r = subprocess.run([sys.executable, "-m", "autoform", "doctor", "--json"], cwd=ROOT, env=env,
-                       capture_output=True, text=True, timeout=180)
+    r = subprocess.run(
+        [sys.executable, "-m", "autoform", "doctor", "--json"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
     report = json.loads(r.stdout)
     pins = json.loads((ROOT / "rust-pins.json").read_text())
     assert report["pins"]["rust"]["aeneas_release"] == pins["aeneas_release"]

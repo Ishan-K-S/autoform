@@ -26,6 +26,8 @@ import Autoform.SpecsGen.LinuxLib
 import Autoform.SpecsGen.LinuxLibSample
 import Autoform.Specs.CppCastSpec
 import Autoform.Specs.DoWhileSpec
+import Autoform.Specs.CharLiteralSpec
+import Autoform.Specs.VariadicSpec
 import Autoform.SpecsGen.CommonsLang3
 
 /-!

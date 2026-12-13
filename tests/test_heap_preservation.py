@@ -1,11 +1,12 @@
 """Heap preservation includes payloads, captures, versions and exact value state."""
+
 from test_source_numeric import ROOT, numeric_env, run
 
 
 def test_heap_preservation_kernel(tmp_path, numeric_env):
-    run(['lake', 'build', 'Autoform.SpecsGen.Basis'], ROOT, numeric_env, timeout=600)
-    path = tmp_path / 'HeapPreservation.lean'
-    path.write_text(r'''import Autoform.SpecsGen.Basis
+    run(["lake", "build", "Autoform.SpecsGen.Basis"], ROOT, numeric_env, timeout=600)
+    path = tmp_path / "HeapPreservation.lean"
+    path.write_text(r"""import Autoform.SpecsGen.Basis
 open Autoform.Core Autoform.SpecsGen
 set_option maxRecDepth 10000
 set_option maxHeartbeats 0
@@ -53,5 +54,5 @@ example : (runCase ctx 30 append initial).2 = .val .unit := by rfl
 example : lawHeapPreserved ctx 30 append initial = false := by decide +kernel
 example : lawHeapPreserved ctx 30 readLength initial = true := by decide +kernel
 example : lawHeapPreserved ctx 30 restoreContents initial = false := by decide +kernel
-''')
-    run(['lake', 'env', 'lean', path], ROOT, numeric_env, timeout=180)
+""")
+    run(["lake", "env", "lean", path], ROOT, numeric_env, timeout=180)

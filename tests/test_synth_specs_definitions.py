@@ -8,6 +8,7 @@ characters, the 4-argument candidate was bound to the 3-argument definition, and
 was refuted on the function's own agreeing JVM observations (2026-10-22, the first oracle
 run wide enough to compare that overload). `rendered_definitions` reads the module.
 """
+
 import os
 
 from conftest import SCRIPTS, load
@@ -20,8 +21,11 @@ def _synth(monkeypatch):
     return load(os.path.join(SCRIPTS, "synth_specs.py"), "af_synth_specs_defs")
 
 
-LONG = "org.example.StringUtils.replaceIgnoreCase:java.lang.String(" + ",".join(
-    ["java.lang.String"] * 6) + "%s)"
+LONG = (
+    "org.example.StringUtils.replaceIgnoreCase:java.lang.String("
+    + ",".join(["java.lang.String"] * 6)
+    + "%s)"
+)
 
 
 def test_rendered_definitions_follow_the_renderer_not_the_name(tmp_path, monkeypatch):
@@ -33,16 +37,20 @@ def test_rendered_definitions_follow_the_renderer_not_the_name(tmp_path, monkeyp
     module.parent.mkdir(parents=True)
     module.write_text(
         "namespace Autoform.Generated.Fixture\n"
-        f"def {base} : Func :=\n  {{ name := \"{three}\"\n    , params := [] }}\n\n"
-        f"def {base}' : Func :=\n  {{ name := \"{four}\"\n    , params := [] }}\n\n"
-        "def f_short : Func :=\n  { name := \"org.example.Short.f:int()\" }\n"
-        "end Autoform.Generated.Fixture\n", encoding="utf-8")
+        f'def {base} : Func :=\n  {{ name := "{three}"\n    , params := [] }}\n\n'
+        f'def {base}\' : Func :=\n  {{ name := "{four}"\n    , params := [] }}\n\n'
+        'def f_short : Func :=\n  { name := "org.example.Short.f:int()" }\n'
+        "end Autoform.Generated.Fixture\n",
+        encoding="utf-8",
+    )
     defs = synth.rendered_definitions(str(module))
     assert defs[three] == base
     assert defs[four] == base + "'", "the later definition carries the renderer's prime"
     assert defs["org.example.Short.f:int()"] == "f_short"
     # The call site falls back to the re-derived identifier only for an undeclared name.
-    assert (defs.get("org.example.Missing.g:int()") or synth.lean_ident("org.example.Missing.g:int()")) == "f_org_example_Missing_g_int__"
+    assert (
+        defs.get("org.example.Missing.g:int()") or synth.lean_ident("org.example.Missing.g:int()")
+    ) == "f_org_example_Missing_g_int__"
 
 
 def test_candidates_are_bound_to_the_declared_identifier(monkeypatch):
@@ -50,10 +58,18 @@ def test_candidates_are_bound_to_the_declared_identifier(monkeypatch):
     three, four = LONG % "", LONG % ",int"
     base = synth.lean_ident(three)
     byname = {four: {"name": four, "body": {"k": "ret", "e": {"k": "lit", "v": ["int", 0]}}}}
-    rec = {"name": four, "heap": [], "self": None, "args": [["str", ""]] * 7,
-           "outcome": ["val", ["str", ""]], "globals": [], "origin": "random"}
-    cands = synth.gen_candidates([four], byname, [rec], None, conformance_only=True,
-                                 definitions={four: base + "'"})
+    rec = {
+        "name": four,
+        "heap": [],
+        "self": None,
+        "args": [["str", ""]] * 7,
+        "outcome": ["val", ["str", ""]],
+        "globals": [],
+        "origin": "random",
+    }
+    cands = synth.gen_candidates(
+        [four], byname, [rec], None, conformance_only=True, definitions={four: base + "'"}
+    )
     conform = [c for c in cands if c.family == "conform"]
     assert conform and conform[0].fdef == base + "'"
     assert ("lawConform C FUEL %s'" % base) == conform[0].law

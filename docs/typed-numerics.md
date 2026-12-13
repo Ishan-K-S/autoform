@@ -138,4 +138,3 @@ needed, for the record:
   `None`, so `Stdlib.method` cannot simply be routed there for `.javascript`.
 * **`indexString`** — UTF-16 string indexing, which is a separate representation question
   and unrelated to containers.
-

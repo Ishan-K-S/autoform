@@ -9,6 +9,7 @@ rows (tests/fixtures/defect/linux_lcm/recorded-cross-revision.json, extracted fr
 include skeleton, taken from the digest-pinned sparse clone ~/.cache/autoform/corpora/linux-v7.2.
 A missing skeleton, C compiler or Lean toolchain is a named SKIP, never a pass.
 """
+
 import json
 import math
 import os
@@ -44,10 +45,10 @@ def test_recorded_divergence_rows_name_lcm_and_expect_the_post_fix_value():
     fits = 0
     for d in row["divergence_detail"]:
         a, b = (v for _, v in d["case"]["args"])
-        expected = d["observation"]["outcome"][1][1]          # what the post-fix native code returned
-        assert expected == (a // math.gcd(a, b)) * b % M64     # i.e. the post-fix formula
+        expected = d["observation"]["outcome"][1][1]  # what the post-fix native code returned
+        assert expected == (a // math.gcd(a, b)) * b % M64  # i.e. the post-fix formula
         assert d["lean_repr"] != "Autoform.Core.EResult.val (Autoform.Core.Val.int %d)" % expected
-        if a * b // math.gcd(a, b) < M64:                      # the true lcm fits: the fix's claim
+        if a * b // math.gcd(a, b) < M64:  # the true lcm fits: the fix's claim
             assert expected == a * b // math.gcd(a, b)
             fits += 1
     assert fits >= 1
@@ -64,16 +65,27 @@ def _tree(tmp_path, revision):
 
 
 def _native(differential, tree):
-    fs = [dict(name=n, sourceName=n, file=n + ".c", params=["a", "b"],
-               paramIntegerTypes=["u64", "u64"], returnIntegerType="u64") for n in ("gcd", "lcm")]
+    fs = [
+        dict(
+            name=n,
+            sourceName=n,
+            file=n + ".c",
+            params=["a", "b"],
+            paramIntegerTypes=["u64", "u64"],
+            returnIntegerType="u64",
+        )
+        for n in ("gcd", "lcm")
+    ]
     lib = differential.c_runtime(str(tree / "lib"), fs)
     assert lib.info["files_compiled"] == 2, lib.info
     return lib(fs[1])
 
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="C compiler unavailable")
-@pytest.mark.skipif(not (SKELETON / "include/linux/kernel.h").is_file(),
-                    reason="kernel v7.2 sparse skeleton absent under ~/.cache/autoform/corpora/linux-v7.2")
+@pytest.mark.skipif(
+    not (SKELETON / "include/linux/kernel.h").is_file(),
+    reason="kernel v7.2 sparse skeleton absent under ~/.cache/autoform/corpora/linux-v7.2",
+)
 def test_native_prefix_wraps_and_postfix_does_not(tmp_path, differential):
     pre = _native(differential, _tree(tmp_path, "prefix"))
     post = _native(differential, _tree(tmp_path, "postfix"))
@@ -82,28 +94,53 @@ def test_native_prefix_wraps_and_postfix_does_not(tmp_path, differential):
     assert pre(4, 6) == post(4, 6) == 12 and pre(0, 6) == post(0, 6) == 6
 
 
-@pytest.mark.skipif(not os.environ.get("AUTOFORM_TEST_LEAN"),
-                    reason="set AUTOFORM_TEST_LEAN=1 to render + lake build + run the oracle (needs elan, cc)")
+@pytest.mark.skipif(
+    not os.environ.get("AUTOFORM_TEST_LEAN"),
+    reason="set AUTOFORM_TEST_LEAN=1 to render + lake build + run the oracle (needs elan, cc)",
+)
 @pytest.mark.skipif(shutil.which("cc") is None, reason="C compiler unavailable")
-@pytest.mark.skipif(not (SKELETON / "include/linux/kernel.h").is_file(),
-                    reason="kernel v7.2 sparse skeleton absent under ~/.cache/autoform/corpora/linux-v7.2")
+@pytest.mark.skipif(
+    not (SKELETON / "include/linux/kernel.h").is_file(),
+    reason="kernel v7.2 sparse skeleton absent under ~/.cache/autoform/corpora/linux-v7.2",
+)
 def test_lean_model_of_the_prefix_revision_diverges_from_postfix_native(tmp_path):
     env = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + os.pathsep + os.environ["PATH"])
     py = sys.executable
     run = lambda *a, cwd=ROOT: subprocess.run(a, cwd=cwd, env=env, capture_output=True, text=True)
-    r = run(py, "cartographer/render_lean.py", str(AST), "Autoform/Generated/LinuxLcmPrefix.lean",
-            "LinuxLcmPrefix", "--shard-functions", "0")
+    r = run(
+        py,
+        "cartographer/render_lean.py",
+        str(AST),
+        "Autoform/Generated/LinuxLcmPrefix.lean",
+        "LinuxLcmPrefix",
+        "--shard-functions",
+        "0",
+    )
     assert r.returncode == 0, r.stdout + r.stderr
     r = run("lake", "build", "Autoform.Generated.LinuxLcmPrefix")
     assert r.returncode == 0, (r.stdout + r.stderr)[-1500:]
     out = tmp_path / "out"
     out.mkdir()
-    r = run(py, str(ROOT / "scripts/differential.py"), str(AST), str(_tree(tmp_path, "postfix") / "lib"),
-            "LinuxLcmPrefix", "100", "--no-cache", cwd=out)
-    assert r.returncode == 1, r.stdout[-1500:]          # 1 = divergences found
+    r = run(
+        py,
+        str(ROOT / "scripts/differential.py"),
+        str(AST),
+        str(_tree(tmp_path, "postfix") / "lib"),
+        "LinuxLcmPrefix",
+        "100",
+        "--no-cache",
+        cwd=out,
+    )
+    assert r.returncode == 1, r.stdout[-1500:]  # 1 = divergences found
     row = json.loads((out / "conformance.json").read_text())
     assert row["divergences"] > 0
     lcm = [d for d in row["divergence_detail"] if d["function"] == "lcm"]
     assert lcm and all(d["function"] == "lcm" for d in row["divergence_detail"])
-    witnesses = [d for d in lcm if (lambda a, b: a * b // math.gcd(a, b) < M64)(*(v for _, v in d["case"]["args"]))]
-    assert witnesses and all(d["lean_repr"].endswith("(Autoform.Core.Val.int 0)") for d in witnesses)
+    witnesses = [
+        d
+        for d in lcm
+        if (lambda a, b: a * b // math.gcd(a, b) < M64)(*(v for _, v in d["case"]["args"]))
+    ]
+    assert witnesses and all(
+        d["lean_repr"].endswith("(Autoform.Core.Val.int 0)") for d in witnesses
+    )

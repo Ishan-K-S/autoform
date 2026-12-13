@@ -20,6 +20,7 @@ Three checks, all differential:
 
 A missing toolchain is a named SKIP, never a pass.
 """
+
 import ast
 import importlib.util
 import json
@@ -41,6 +42,7 @@ CORE_BUILT = (ROOT / ".lake/build/lib/lean/Autoform/Lang/Core/Semantics.olean").
 
 # ----------------------------------------------------------- a parser for Lean `Val` text
 
+
 def _lean_string(text, i):
     """Decode a Lean string literal starting at text[i] == '"'; return (value, next)."""
     assert text[i] == '"'
@@ -50,16 +52,16 @@ def _lean_string(text, i):
         if c == "\\":
             e = text[i + 1]
             if e == "x":
-                out.append(chr(int(text[i + 2:i + 4], 16)))
+                out.append(chr(int(text[i + 2 : i + 4], 16)))
                 i += 4
                 continue
             if e == "u" and text[i + 2] == "{":
                 j = text.index("}", i)
-                out.append(chr(int(text[i + 3:j], 16)))
+                out.append(chr(int(text[i + 3 : j], 16)))
                 i = j + 1
                 continue
             if e == "u":
-                out.append(chr(int(text[i + 2:i + 6], 16)))
+                out.append(chr(int(text[i + 2 : i + 6], 16)))
                 i += 6
                 continue
             out.append({"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}[e])
@@ -80,7 +82,7 @@ class _P:
 
     def eat(self, s):
         self.ws()
-        assert self.t.startswith(s, self.i), (s, self.t[self.i:])
+        assert self.t.startswith(s, self.i), (s, self.t[self.i :])
         self.i += len(s)
 
     def peek(self, s):
@@ -94,13 +96,19 @@ class _P:
             v = self.val()
             self.eat(")")
             return v
-        for kw, f in ((".str ", self._str), (".int ", self._int), (".unit", lambda: None),
-                      (".bool ", self._bool), (".list ", lambda: self._seq(list)),
-                      (".tuple ", lambda: self._seq(tuple)), (".dict ", self._dict)):
+        for kw, f in (
+            (".str ", self._str),
+            (".int ", self._int),
+            (".unit", lambda: None),
+            (".bool ", self._bool),
+            (".list ", lambda: self._seq(list)),
+            (".tuple ", lambda: self._seq(tuple)),
+            (".dict ", self._dict),
+        ):
             if self.peek(kw):
                 self.eat(kw.strip())
                 return f()
-        raise ValueError(self.t[self.i:])
+        raise ValueError(self.t[self.i :])
 
     def _str(self):
         self.ws()
@@ -172,7 +180,7 @@ def stated_method_guards():
     for line in STDLIB.read_text(encoding="utf-8").splitlines():
         if not line.startswith("#guard pyShows "):
             continue
-        p = _P(line[len("#guard pyShows "):])
+        p = _P(line[len("#guard pyShows ") :])
         recv = p.val()
         method = p.string()
         args = p.vals()
@@ -186,7 +194,7 @@ def stated_in_guards():
     for line in SEMANTICS.read_text(encoding="utf-8").splitlines():
         if not line.startswith("#guard inShows "):
             continue
-        p = _P(line[len("#guard inShows "):])
+        p = _P(line[len("#guard inShows ") :])
         if p.peek(".python"):
             p.eat(".python")
             d = ".python"
@@ -194,7 +202,7 @@ def stated_in_guards():
             p.eat(".javascript")
             d = ".javascript"
         else:
-            raise ValueError(p.t[p.i:])
+            raise ValueError(p.t[p.i :])
         x, c = p.val(), p.val()
         p.eat("==")
         out.append((line, d, x, c, p.string()))
@@ -203,11 +211,22 @@ def stated_in_guards():
 
 # ------------------------------------------------------------- 1. the guards vs CPython
 
+
 def test_guard_blocks_are_parsed():
     ms, ins = stated_method_guards(), stated_in_guards()
     names = {m for _, _, m, _, _ in ms}
-    assert {"lower", "upper", "strip", "lstrip", "rstrip", "split", "startswith",
-            "endswith", "replace", "join"} <= names
+    assert {
+        "lower",
+        "upper",
+        "strip",
+        "lstrip",
+        "rstrip",
+        "split",
+        "startswith",
+        "endswith",
+        "replace",
+        "join",
+    } <= names
     assert len(ms) >= 55 and len(ins) >= 12
     assert {d for _, d, _, _, _ in ins} == {".python", ".javascript"}
 
@@ -233,7 +252,7 @@ def stated_range_guards():
     for line in STDLIB.read_text(encoding="utf-8").splitlines():
         if not line.startswith("#guard rangeShows "):
             continue
-        p = _P(line[len("#guard rangeShows "):])
+        p = _P(line[len("#guard rangeShows ") :])
         args = p.vals()
         p.eat("==")
         out.append((line, args, p.string()))
@@ -250,7 +269,7 @@ def test_range_guards_are_cpython_answers():
         except Exception as e:
             got = "exn " + type(e).__name__
         if want.startswith("hole "):
-            assert len(range(*args)) > 100000, line   # refused only for its length
+            assert len(range(*args)) > 100000, line  # refused only for its length
         else:
             assert got == want, (line, got)
 
@@ -270,15 +289,33 @@ def test_str_method_names_are_absent_from_scalars_and_tuples():
 
 
 def test_kernel_checked_in_guards_are_cpython_answers():
-    bad = [(line, py_in(x, c)) for line, d, x, c, want in stated_in_guards()
-           if d == ".python" and py_in(x, c) != want]
+    bad = [
+        (line, py_in(x, c))
+        for line, d, x, c, want in stated_in_guards()
+        if d == ".python" and py_in(x, c) != want
+    ]
     assert bad == [], bad
 
 
 # ------------------------------------------------------------------ 2. the generated grid
 
-POOL = ["", "a", "Hello World", "  a  b\tc  ", "a,b,,c", "hub:US:x", "s3://Over/data",
-        "\x1c x\x1f", "..a.b..", "aaaa", "héllo", "日本:語", "a b", "ÀÉ", "x😀y"]
+POOL = [
+    "",
+    "a",
+    "Hello World",
+    "  a  b\tc  ",
+    "a,b,,c",
+    "hub:US:x",
+    "s3://Over/data",
+    "\x1c x\x1f",
+    "..a.b..",
+    "aaaa",
+    "héllo",
+    "日本:語",
+    "a b",
+    "ÀÉ",
+    "x😀y",
+]
 SEPS = ["", ",", ":", " ", "a", "aa", "b,", "語", "😀"]
 
 
@@ -293,13 +330,28 @@ def grid():
             cases.append((r, m, []))
         cases.append((r, "split", [None, 1]))
         for t in SEPS:
-            cases += [(r, "split", [t]), (r, "split", [t, 1]), (r, "split", [t, 0]),
-                      (r, "startswith", [t]), (r, "endswith", [t]),
-                      (r, "strip", [t]), (r, "lstrip", [t]), (r, "rstrip", [t]),
-                      (r, "replace", [t, "<>"]), (r, "replace", [t, "", 2])]
-        cases += [(r, "endswith", [("x", "c", "")]), (r, "join", [["p", "q"]]),
-                  (r, "join", [[]]), (r, "join", ["xyz"]), (r, "join", [["p", 1]]),
-                  (r, "split", [3]), (r, "strip", [3]), (r, "startswith", [3])]
+            cases += [
+                (r, "split", [t]),
+                (r, "split", [t, 1]),
+                (r, "split", [t, 0]),
+                (r, "startswith", [t]),
+                (r, "endswith", [t]),
+                (r, "strip", [t]),
+                (r, "lstrip", [t]),
+                (r, "rstrip", [t]),
+                (r, "replace", [t, "<>"]),
+                (r, "replace", [t, "", 2]),
+            ]
+        cases += [
+            (r, "endswith", [("x", "c", "")]),
+            (r, "join", [["p", "q"]]),
+            (r, "join", [[]]),
+            (r, "join", ["xyz"]),
+            (r, "join", [["p", 1]]),
+            (r, "split", [3]),
+            (r, "strip", [3]),
+            (r, "startswith", [3]),
+        ]
     return cases
 
 
@@ -330,8 +382,9 @@ def _lean_val(v):
     if isinstance(v, tuple):
         return ".tuple [%s]" % ", ".join("(%s)" % _lean_val(x) for x in v)
     if isinstance(v, dict):
-        return ".dict [%s]" % ", ".join("((%s), (%s))" % (_lean_val(k), _lean_val(x))
-                                         for k, x in v.items())
+        return ".dict [%s]" % ", ".join(
+            "((%s), (%s))" % (_lean_val(k), _lean_val(x)) for k, x in v.items()
+        )
     raise TypeError(v)
 
 
@@ -379,8 +432,9 @@ def _py_render(fn):
 def run_lean(lines, tmp_path):
     src = tmp_path / "PyStrGrid.lean"
     src.write_text(LEAN_HEAD + "\n".join(lines) + "\n", encoding="utf-8")
-    out = subprocess.run([LAKE, "env", "lean", str(src)], cwd=str(ROOT),
-                         capture_output=True, text=True, timeout=1200)
+    out = subprocess.run(
+        [LAKE, "env", "lean", str(src)], cwd=str(ROOT), capture_output=True, text=True, timeout=1200
+    )
     assert out.returncode == 0, (out.stdout + out.stderr)[-3000:]
     got = out.stdout.splitlines()
     assert len(got) == len(lines), (len(got), len(lines), out.stdout[-500:])
@@ -391,22 +445,30 @@ def _allowed_hole(r, m, args):
     """The section note's refusals: case mapping, or default whitespace, past ASCII."""
     if _ascii(r):
         return False
-    return m in ("lower", "upper") or (m in ("strip", "lstrip", "rstrip", "split")
-                                       and (not args or args[0] is None))
+    return m in ("lower", "upper") or (
+        m in ("strip", "lstrip", "rstrip", "split") and (not args or args[0] is None)
+    )
 
 
-@pytest.mark.skipif(not CORE_BUILT, reason="Core is not built (.lake/build/.../Semantics.olean "
-                    "absent): run `lake build Autoform.Lang.Core.Semantics` first")
+@pytest.mark.skipif(
+    not CORE_BUILT,
+    reason="Core is not built (.lake/build/.../Semantics.olean "
+    "absent): run `lake build Autoform.Lang.Core.Semantics` first",
+)
 def test_grid_agrees_with_cpython_and_holes_only_where_named(tmp_path):
     cases, ins = grid(), in_grid()
-    lines = ['#eval IO.println (showM (Stdlib.method .python [] (.str %s) "%s" [%s]))'
-             % (_lean_text(r), m, ", ".join("(%s)" % _lean_val(a) for a in args))
-             for r, m, args in cases]
-    lines += ["#eval IO.println (showI (valIn .python (%s) (%s)))" % (_lean_val(x), _lean_val(c))
-              for x, c in ins]
+    lines = [
+        '#eval IO.println (showM (Stdlib.method .python [] (.str %s) "%s" [%s]))'
+        % (_lean_text(r), m, ", ".join("(%s)" % _lean_val(a) for a in args))
+        for r, m, args in cases
+    ]
+    lines += [
+        "#eval IO.println (showI (valIn .python (%s) (%s)))" % (_lean_val(x), _lean_val(c))
+        for x, c in ins
+    ]
     got = run_lean(lines, tmp_path)
     agree, holes, bad_holes, disagree = 0, 0, [], []
-    for (r, m, args), lean in zip(cases, got[:len(cases)]):
+    for (r, m, args), lean in zip(cases, got[: len(cases)]):
         py = _py_render(lambda: getattr(r, m)(*args))
         if lean == "HOLE":
             if _allowed_hole(r, m, args):
@@ -417,7 +479,7 @@ def test_grid_agrees_with_cpython_and_holes_only_where_named(tmp_path):
             agree += 1
         else:
             disagree.append((r, m, args, lean, py))
-    for (x, c), lean in zip(ins, got[len(cases):]):
+    for (x, c), lean in zip(ins, got[len(cases) :]):
         py = _py_render(lambda: x in c)
         if lean == py:
             agree += 1
@@ -433,29 +495,55 @@ def test_grid_agrees_with_cpython_and_holes_only_where_named(tmp_path):
 # -------------------------------------------------------- 3. the pipeline, end to end
 
 SOURCE = ROOT / "examples/python_control/strings.py"
-SUBJECTS = ("classify", "lead_nodes", "words", "fields", "cleaned", "suffix", "copied",
-            "shortfall", "member")
-INPUTS = ("s3://data-sources/x", "S3://OVERRIDES/y", "s3://other", "/local/path", "",
-          "hub:US", "node:DE:1", "nocolon", "  a b  c ", " x,y ,z", "..banana.x",
-          "xyz", "abc", "b")
+SUBJECTS = (
+    "classify",
+    "lead_nodes",
+    "words",
+    "fields",
+    "cleaned",
+    "suffix",
+    "copied",
+    "shortfall",
+    "member",
+)
+INPUTS = (
+    "s3://data-sources/x",
+    "S3://OVERRIDES/y",
+    "s3://other",
+    "/local/path",
+    "",
+    "hub:US",
+    "node:DE:1",
+    "nocolon",
+    "  a b  c ",
+    " x,y ,z",
+    "..banana.x",
+    "xyz",
+    "abc",
+    "b",
+)
 
 
 def _env():
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
-           if k in os.environ}
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
+        if k in os.environ
+    }
     env["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + env.get("PATH", "")
     return env
 
 
 def _run(args, cwd, env, timeout=600):
-    p = subprocess.run(list(map(str, args)), cwd=cwd, env=env, text=True,
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run(
+        list(map(str, args)), cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout
+    )
     assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
     return p.stdout
 
 
 def _lean_show_value():
-    return '''
+    return """
 partial def showR (h : Heap) : Val → String
   | .int i => toString i
   | .bool b => if b then "True" else "False"
@@ -466,7 +554,7 @@ partial def showR (h : Heap) : Val → String
               | some v => showR h v
               | none => "?ref"
   | _ => "?"
-'''
+"""
 
 
 def _py_show(v):
@@ -497,13 +585,28 @@ def strings_model(tmp_path_factory):
     joern = Path(os.environ.get("JOERN_HOME", Path.home() / "joern"))
     if (joern / "joern-cli").is_dir():
         joern /= "joern-cli"
-    _run([joern / "joern-parse", source, "--language", "PYTHONSRC", "--output", "cpg.bin"],
-         work, env)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=cpg.bin", "--param", "out=ast.json"], work, env)
+    _run(
+        [joern / "joern-parse", source, "--language", "PYTHONSRC", "--output", "cpg.bin"], work, env
+    )
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=cpg.bin",
+            "--param",
+            "out=ast.json",
+        ],
+        work,
+        env,
+    )
     model = work / "Model.lean"
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", work / "ast.json", model,
-          "Strings"], ROOT, env)
+    _run(
+        [sys.executable, ROOT / "cartographer/render_lean.py", work / "ast.json", model, "Strings"],
+        ROOT,
+        env,
+    )
     return work, env, model.read_text() + "\nopen Autoform.Core Autoform.Generated.Strings\n"
 
 
@@ -522,21 +625,30 @@ def test_pipeline_matches_cpython(strings_model):
             cases.append((name, text, expected))
     driver = header + _lean_show_value() + "def main : IO Unit := do\n"
     for name, text, _ in cases:
-        call = ('(let ctx : Ctx := { dialect := program.dialect, table := program.table };'
-                ' match ctx.resolve "strings.py:<module>.%s" with'
-                ' | some fn => applyFunc ctx 4000 [] fn none [.str %s] []'
-                ' | none => ([], .hole "entry"))' % (name, _lean_text(text)))
-        driver += '''  match %s with
+        call = (
+            "(let ctx : Ctx := { dialect := program.dialect, table := program.table };"
+            ' match ctx.resolve "strings.py:<module>.%s" with'
+            " | some fn => applyFunc ctx 4000 [] fn none [.str %s] []"
+            ' | none => ([], .hole "entry"))' % (name, _lean_text(text))
+        )
+        driver += (
+            """  match %s with
   | (h, .val v) => IO.println ("value:" ++ showR h v)
   | (_, .exn (.str n)) => IO.println ("exception:" ++ n)
   | (_, other) => IO.println ("unexpected:" ++ reprStr other)
-''' % call
+"""
+            % call
+        )
     (work / "Observe.lean").write_text(driver, encoding="utf-8")
     observed = _run([LAKE, "env", "lean", "--run", work / "Observe.lean"], ROOT, env).splitlines()
-    mismatches = [dict(subject=n, argument=t, native=w, model=o)
-                  for (n, t, w), o in zip(cases, observed) if w != o]
-    (work / "native-comparison.json").write_text(json.dumps(dict(
-        cases=len(cases), mismatches=mismatches), indent=2) + "\n")
+    mismatches = [
+        dict(subject=n, argument=t, native=w, model=o)
+        for (n, t, w), o in zip(cases, observed)
+        if w != o
+    ]
+    (work / "native-comparison.json").write_text(
+        json.dumps(dict(cases=len(cases), mismatches=mismatches), indent=2) + "\n"
+    )
     assert len(observed) == len(cases)
     assert mismatches == [], json.dumps(mismatches[:10], indent=2)
 

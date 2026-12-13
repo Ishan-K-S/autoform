@@ -74,6 +74,8 @@ import Autoform.SpecsGen.CommonsLang3
 -- 73/73 in about ten minutes.
 import Autoform.SpecsGen.V8Base
 import Autoform.Specs.DoWhileSpec
+import Autoform.Specs.CharLiteralSpec
+import Autoform.Specs.VariadicSpec
 
 -- The split V8Base specification modules are imported above and participate in
 -- both the build and fresh replay. Generated.SC and the experimental V8Exp/V8Exp2

@@ -28,6 +28,7 @@ the Lean model with the real runtime on every case, including both sides of each
 branch. Needs Joern (`AUTOFORM_TEST_JOERN=1`); the differential also needs `go`
 and `lake`. Each missing piece is a named SKIP.
 """
+
 import json
 import os
 import shutil
@@ -43,13 +44,13 @@ SOURCE = (Path(__file__).resolve().parent / "fixtures" / "go_if" / "gofuncs.go")
 
 # (function, [x]); each function takes one int and returns one int.
 CASES = (
-    [("plain", [v]) for v in (5, 0, -3)] +
-    [("ifelse", [v]) for v in (7, -7, 0)] +
-    [("chain", [v]) for v in (20, 7, 1, 0, -5)] +
-    [("withInit", [v]) for v in (6, 5, 0, -2)] +
-    [("initElse", [v]) for v in (6, 3, 1, 0, -1)] +
-    [("nested", [v]) for v in (9, 4, -1)] +
-    [("twoInits", [v]) for v in (5, 2, 1, 0)]
+    [("plain", [v]) for v in (5, 0, -3)]
+    + [("ifelse", [v]) for v in (7, -7, 0)]
+    + [("chain", [v]) for v in (20, 7, 1, 0, -5)]
+    + [("withInit", [v]) for v in (6, 5, 0, -2)]
+    + [("initElse", [v]) for v in (6, 3, 1, 0, -1)]
+    + [("nested", [v]) for v in (9, 4, -1)]
+    + [("twoInits", [v]) for v in (5, 2, 1, 0)]
 )
 LOWERED = sorted({f for f, _ in CASES} | {"double"})
 SHADOWING = ("shadowLocal", "shadowParam", "shadowGlobal", "shadowInit", "laterVar")
@@ -61,8 +62,14 @@ def _joern():
 
 
 def _run(args, cwd, env=None, timeout=900):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), env=env, capture_output=True,
-                       text=True, timeout=timeout)
+    r = subprocess.run(
+        [str(a) for a in args],
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -79,9 +86,20 @@ def exported(tmp_path_factory):
     src.mkdir()
     (src / "gofuncs.go").write_text(SOURCE)
     _run([joern / "joern-parse", src, "--output", tmp / "cpg.bin"], tmp)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp / "cpg.bin"), "--param", "out=%s" % (tmp / "ast.json"),
-          "--param", "dataModel=lp64"], tmp)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp,
+    )
     return tmp, json.loads((tmp / "ast.json").read_text())
 
 
@@ -164,29 +182,37 @@ def test_lowering_agrees_with_go(exported):
     work = tmp / "native"
     work.mkdir(exist_ok=True)
     (work / "gofuncs.go").write_text(SOURCE)
-    calls = "\n".join("    fmt.Println(%s(%s))" % (f, ", ".join(str(v) for v in args))
-                      for f, args in CASES)
-    (work / "main.go").write_text(
-        'package main\n\nimport "fmt"\n\nfunc main() {\n%s\n}\n' % calls)
+    calls = "\n".join(
+        "    fmt.Println(%s(%s))" % (f, ", ".join(str(v) for v in args)) for f, args in CASES
+    )
+    (work / "main.go").write_text('package main\n\nimport "fmt"\n\nfunc main() {\n%s\n}\n' % calls)
     # A private build cache: the suite may run several `go` tests at once.
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR") if k in os.environ}
+    env = {
+        k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR") if k in os.environ
+    }
     env["GOCACHE"] = str(work / "gocache")
     native = _run(["go", "run", work / "gofuncs.go", work / "main.go"], work, env=env).splitlines()
 
     model = tmp / "GoIf.lean"
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", model,
-          "GoIf"], ROOT)
+    _run(
+        [sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", model, "GoIf"],
+        ROOT,
+    )
     driver = model.read_text() + "\nopen Autoform.Core Autoform.Generated.GoIf\n"
     for f, args in CASES:
-        driver += ('#eval IO.println (match runFunc program 4000 %s [%s] with '
-                   '| .val (.int v) => toString v | .val (.str s) => s '
-                   '| .val (.bool b) => toString b | .val .unit => "null" | .val (.fn n) => n '
-                   '| .exn (.str n) => "exn:" ++ n | r => "unexpected " ++ reprStr r)\n'
-                   % (json.dumps(_func(funcs, f)["name"]),
-                      ", ".join(".int (%d)" % v for v in args)))
+        driver += (
+            "#eval IO.println (match runFunc program 4000 %s [%s] with "
+            "| .val (.int v) => toString v | .val (.str s) => s "
+            '| .val (.bool b) => toString b | .val .unit => "null" | .val (.fn n) => n '
+            '| .exn (.str n) => "exn:" ++ n | r => "unexpected " ++ reprStr r)\n'
+            % (json.dumps(_func(funcs, f)["name"]), ", ".join(".int (%d)" % v for v in args))
+        )
     (tmp / "Drive.lean").write_text(driver)
-    lean = [l for l in _run([lake, "env", "lean", tmp / "Drive.lean"], ROOT,
-                            timeout=1800).split("\n") if l.strip()]
+    lean = [
+        l
+        for l in _run([lake, "env", "lean", tmp / "Drive.lean"], ROOT, timeout=1800).split("\n")
+        if l.strip()
+    ]
     assert len(lean) == len(native) == len(CASES), (lean[-5:], native[-5:])
     bad = [(c, w, g) for c, w, g in zip(CASES, native, lean) if w != g]
     assert bad == [], bad

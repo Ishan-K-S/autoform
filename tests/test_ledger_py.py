@@ -18,6 +18,7 @@ Three guards:
 Equality is on every field `Program.ledgerJson` writes. `holesByLabel` and
 `contractsUsed` are compared as maps: Lean orders equal counts in hash-map order.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -45,8 +46,13 @@ def sha256_file(path):
 
 
 def run_ledger(ast, module, out, *extra):
-    r = subprocess.run([sys.executable, SCRIPT, ast, module, "--out", out, "--quiet", *extra],
-                       capture_output=True, text=True, timeout=600, cwd=ROOT)
+    r = subprocess.run(
+        [sys.executable, SCRIPT, ast, module, "--out", out, "--quiet", *extra],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        cwd=ROOT,
+    )
     assert r.returncode == 0, r.stderr
     with open(out) as fh:
         return json.load(fh)
@@ -71,9 +77,13 @@ def diff_ledgers(lean, py):
 # The copied name lists
 # ---------------------------------------------------------------------------
 
+
 def _lean(path):
-    with open(os.path.join(ROOT, "Autoform", "Lang", "Core", path)
-              if not path.startswith("Autoform") else os.path.join(ROOT, path)) as fh:
+    with open(
+        os.path.join(ROOT, "Autoform", "Lang", "Core", path)
+        if not path.startswith("Autoform")
+        else os.path.join(ROOT, path)
+    ) as fh:
         return fh.read()
 
 
@@ -88,8 +98,9 @@ def _strings(text):
 
 def _list_def(source, name):
     """The string literals of `def <name> : List String := ...`, up to the next `def`."""
-    m = re.search(rf"^def {re.escape(name)} : List String :=\n(.*?)(?=^\S)", source,
-                  flags=re.S | re.M)
+    m = re.search(
+        rf"^def {re.escape(name)} : List String :=\n(.*?)(?=^\S)", source, flags=re.S | re.M
+    )
     assert m, f"{name} not found"
     return _strings(_strip_comments(m.group(1)))
 
@@ -105,8 +116,9 @@ def test_stdlib_name_lists_match_lean():
 
 def test_contracted_callees_match_lean():
     src = _lean("Autoform/Ledger.lean")
-    m = re.search(r"^def contractedCallees : Dialect → List String\n(.*?)(?=^\S)", src,
-                  flags=re.S | re.M)
+    m = re.search(
+        r"^def contractedCallees : Dialect → List String\n(.*?)(?=^\S)", src, flags=re.S | re.M
+    )
     assert m
     arms = re.split(r"^\s*\| \.(\w+) =>", _strip_comments(m.group(1)), flags=re.M)
     assert arms[0].strip() == ""
@@ -116,8 +128,9 @@ def test_contracted_callees_match_lean():
     assert set(seen) == set(L.CONTRACTED_CALLEES)
     # python: `Stdlib.methodNames.map ("." ++ ·) ++ [ ... ]`
     assert "Stdlib.methodNames.map" in m.group(1)
-    assert seen[".python"] == ["."] + [c for c in L.CONTRACTED_CALLEES[".python"]
-                                       if not c.startswith(".")]
+    assert seen[".python"] == ["."] + [
+        c for c in L.CONTRACTED_CALLEES[".python"] if not c.startswith(".")
+    ]
     for dialect in (".cLike", ".java", ".go", ".javascript"):
         assert seen[dialect] == L.CONTRACTED_CALLEES[dialect], dialect
 
@@ -131,8 +144,13 @@ def test_knows_free_is_python_only():
 # The ledger itself, against what Lean wrote
 # ---------------------------------------------------------------------------
 
+
 def _fixtures():
-    return sorted(f for f in os.listdir(FIXTURES) if f.endswith(".json")) if os.path.isdir(FIXTURES) else []
+    return (
+        sorted(f for f in os.listdir(FIXTURES) if f.endswith(".json"))
+        if os.path.isdir(FIXTURES)
+        else []
+    )
 
 
 @pytest.mark.parametrize("name", [f for f in _fixtures() if "-Part" not in f])
@@ -145,7 +163,8 @@ def test_matches_pinned_lean_ledger(name, tmp_path):
         f"{pin['ast']} is not the AST this fixture was pinned to. The fixture is the LEAN "
         f"ledger of the old AST; regenerate it: render + `lake build Autoform.Generated."
         f"{pin['module']}`, `lake env lean` on scripts/ledger.lean.tmpl, then "
-        f"`scripts/ledger_fixture.py {pin['module']}`.")
+        f"`scripts/ledger_fixture.py {pin['module']}`."
+    )
     py = run_ledger(ast, pin["module"], str(tmp_path / "py.json"))
     assert diff_ledgers(pin["ledger"], py) == {}
     assert py["producer"] == "scripts/ledger.py" and py["astSha256"] == pin["astSha256"]
@@ -157,18 +176,23 @@ def test_matches_live_lean_ledger_cachetools(tmp_path):
     live = os.path.join(ROOT, "ledger-Cachetools.json")
     ast = os.path.join(ROOT, "ast-Cachetools.json")
     if not os.path.exists(live):
-        pytest.skip("ledger-Cachetools.json absent (a build product): CI regenerates it with "
-                    "scripts/ledger.lean.tmpl before pytest; locally run that first. The "
-                    "pinned fixture above still checks cachetools.")
+        pytest.skip(
+            "ledger-Cachetools.json absent (a build product): CI regenerates it with "
+            "scripts/ledger.lean.tmpl before pytest; locally run that first. The "
+            "pinned fixture above still checks cachetools."
+        )
     with open(live) as fh:
         lean = json.load(fh)
     if lean.get("producer") == "scripts/ledger.py":
-        pytest.skip("ledger-Cachetools.json was written by scripts/ledger.py itself; "
-                    "regenerate it with scripts/ledger.lean.tmpl to compare against Lean.")
+        pytest.skip(
+            "ledger-Cachetools.json was written by scripts/ledger.py itself; "
+            "regenerate it with scripts/ledger.lean.tmpl to compare against Lean."
+        )
     py = run_ledger(ast, "Cachetools", str(tmp_path / "py.json"))
     assert lean["functions"] == py["functions"], (
         "ledger-Cachetools.json and ast-Cachetools.json disagree on the population: the "
-        "ledger is stale; re-run scripts/ledger.lean.tmpl before trusting either.")
+        "ledger is stale; re-run scripts/ledger.lean.tmpl before trusting either."
+    )
     assert diff_ledgers(lean, py) == {}
 
 
@@ -177,15 +201,30 @@ def test_part_ledger_is_the_parts_own_program(tmp_path):
     one shard it is the whole module minus the auxiliary functions."""
     ast = os.path.join(ROOT, "ast-Cachetools.json")
     whole = run_ledger(ast, "Cachetools", str(tmp_path / "w.json"))
-    part = run_ledger(ast, "Cachetools", str(tmp_path / "p.json"),
-                      "--part", "1", "--shard-functions", "100000")
+    part = run_ledger(
+        ast, "Cachetools", str(tmp_path / "p.json"), "--part", "1", "--shard-functions", "100000"
+    )
     assert part["part"] == 1 and part["shardFunctions"] == 100000
     assert part["functions"] == whole["functions"] and part["holes"] == whole["holes"]
     # Dropping the auxiliary functions from the table can only shrink the core.
     assert part["verifiableCore"] <= whole["verifiableCore"]
-    r = subprocess.run([sys.executable, SCRIPT, ast, "Cachetools", "--part", "9",
-                        "--shard-functions", "1000", "--out", str(tmp_path / "x.json")],
-                       capture_output=True, text=True, cwd=ROOT)
+    r = subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            ast,
+            "Cachetools",
+            "--part",
+            "9",
+            "--shard-functions",
+            "1000",
+            "--out",
+            str(tmp_path / "x.json"),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
     assert r.returncode != 0 and "beyond" in r.stderr
 
 
@@ -199,17 +238,28 @@ def test_django_part_matches_lean(tmp_path):
     pin_path = os.path.join(FIXTURES, DJANGO_PART)
     assert os.path.exists(pin_path), (
         "tests/fixtures/ledger-lean/Django-Part0001.json is missing: the Django cross-check "
-        "has no Lean side. Produce it with scripts/ledger_corpus.sh (see its --lean-part).")
+        "has no Lean side. Produce it with scripts/ledger_corpus.sh (see its --lean-part)."
+    )
     with open(pin_path) as fh:
         pin = json.load(fh)
     ast = os.environ.get("AUTOFORM_DJANGO_AST") or os.path.join(ROOT, pin["ast"])
     if not os.path.exists(ast):
-        pytest.skip(f"{pin['ast']} absent: the Django AST is a local product of "
-                    f"scripts/ledger_corpus.sh (Joern, ~4 min, 6.6 GB) and CI does not export "
-                    f"it. The Django half of the cross-check did NOT run here.")
+        pytest.skip(
+            f"{pin['ast']} absent: the Django AST is a local product of "
+            f"scripts/ledger_corpus.sh (Joern, ~4 min, 6.6 GB) and CI does not export "
+            f"it. The Django half of the cross-check did NOT run here."
+        )
     assert sha256_file(ast) == pin["astSha256"], (
         f"{ast} is a different Django export from the one the fixture's Lean ledger was "
-        f"computed on. Re-run scripts/ledger_corpus.sh ... --lean-part 1 and re-pin.")
-    py = run_ledger(ast, pin["module"], str(tmp_path / "py.json"),
-                    "--part", str(pin["part"]), "--shard-functions", str(pin["shardFunctions"]))
+        f"computed on. Re-run scripts/ledger_corpus.sh ... --lean-part 1 and re-pin."
+    )
+    py = run_ledger(
+        ast,
+        pin["module"],
+        str(tmp_path / "py.json"),
+        "--part",
+        str(pin["part"]),
+        "--shard-functions",
+        str(pin["shardFunctions"]),
+    )
     assert diff_ledgers(pin["ledger"], py) == {}

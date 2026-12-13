@@ -7,6 +7,7 @@ faithful render and fail on every way the two can disagree.
 Each test builds a throwaway repo containing real copies of `check_render.py` and
 `render_lean.py`, so it exercises the shipped code rather than a stub.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,12 +26,20 @@ def check(repo, *mods):
 
 
 FUNCS = [
-    fn(name="c.py:<module>._DefaultSize.__getitem__", params=["self", "key"],
-       body={"k": "ret", "e": {"k": "int", "v": 1}}),
-    fn(name="c.py:<module>.f", params=["a"],
-       body={"k": "seq",
-             "a": {"k": "assign", "x": "b", "e": {"k": "name", "v": "a"}},
-             "b": {"k": "ret", "e": {"k": "name", "v": "b"}}}),
+    fn(
+        name="c.py:<module>._DefaultSize.__getitem__",
+        params=["self", "key"],
+        body={"k": "ret", "e": {"k": "int", "v": 1}},
+    ),
+    fn(
+        name="c.py:<module>.f",
+        params=["a"],
+        body={
+            "k": "seq",
+            "a": {"k": "assign", "x": "b", "e": {"k": "name", "v": "a"}},
+            "b": {"k": "ret", "e": {"k": "name", "v": "b"}},
+        },
+    ),
 ]
 
 
@@ -62,7 +71,7 @@ class TestDisagreement:
         rc, out = check(repo)
         assert rc == 1, out
         assert "is NOT the render of" in out
-        assert ".int 0" in out          # the diff must show what changed
+        assert ".int 0" in out  # the diff must show what changed
 
     def test_a_module_with_extra_functions(self, tmp_path):
         """238 functions against 208: two pipelines, two ASTs.
@@ -73,7 +82,7 @@ class TestDisagreement:
         strictly louder -- the old checker could not detect an edited AST at all, because
         it re-rendered whatever was on disk and compared against the module."""
         repo, ast, gen = make_repo(tmp_path, "M", FUNCS)
-        write_ast(ast, FUNCS[:1])       # AST shrinks, module does not
+        write_ast(ast, FUNCS[:1])  # AST shrinks, module does not
         rc, out = check(repo)
         assert rc == 1, out
         assert "the AST has changed since it was recorded" in out
@@ -134,22 +143,24 @@ class TestNothingToCheckIsNotAPass:
         # Rewriting the AST changes its hash, so the manifest check fires before the
         # render is ever attempted. Either way the run FAILS with an attributable
         # reason; what must never happen is a pass.
-        assert ("render failed" in out
-                or "the AST has changed since it was recorded" in out)
+        assert "render failed" in out or "the AST has changed since it was recorded" in out
         assert "verified, 0 mismatched" not in out
 
 
 class TestRoundTrip:
     def test_render_then_check_holds_for_deep_and_wide_inputs(self, tmp_path):
-        funcs = [fn(name="a.py:f%d" % i, params=["x"], body=seq_chain(80))
-                 for i in range(30)]
+        funcs = [fn(name="a.py:f%d" % i, params=["x"], body=seq_chain(80)) for i in range(30)]
         repo, _, _ = make_repo(tmp_path, "Big", funcs)
         rc, out = check(repo)
         assert rc == 0, out
 
     def test_unicode_and_control_characters_round_trip(self, tmp_path):
-        funcs = [fn(name="a.py:f", body={"k": "ret", "e": {
-            "k": "str", "v": "héllo\t\x01  \"quoted\" \\ end"}})]
+        funcs = [
+            fn(
+                name="a.py:f",
+                body={"k": "ret", "e": {"k": "str", "v": 'héllo\t\x01  "quoted" \\ end'}},
+            )
+        ]
         repo, _, _ = make_repo(tmp_path, "U", funcs)
         rc, out = check(repo)
         assert rc == 0, out

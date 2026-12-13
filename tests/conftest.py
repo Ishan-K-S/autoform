@@ -3,6 +3,7 @@
 Every test here exists because something in this repo failed *silently*. The suite's
 job is not coverage for its own sake: it is to make each of those failure modes loud.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -24,8 +25,9 @@ CARTO = os.path.join(ROOT, "cartographer")
 def exporter_source():
     """Inspect the actual compile units, including a modular entry's dependencies."""
     compiler = load(os.path.join(SCRIPTS, "compiler_sources.py"), "af_compiler_sources")
-    return '\n'.join(path.read_text() for path in
-                     compiler.source_files(os.path.join(CARTO, "export_ast.sc")))
+    return "\n".join(
+        path.read_text() for path in compiler.source_files(os.path.join(CARTO, "export_ast.sc"))
+    )
 
 
 def load(path: str, name: str) -> types.ModuleType:
@@ -63,16 +65,24 @@ def pipeline_model():
             return built[module]
         if not (os.path.isfile(ast) and os.path.isfile(olean)):
             joern = os.environ.get("JOERN_HOME", os.path.expanduser("~/joern"))
-            if not os.path.exists(os.path.join(joern, "joern-cli", "joern-parse")) and \
-                    not os.path.exists(os.path.join(joern, "joern-parse")):
-                pytest.skip("pipeline model %s absent and Joern is not installed to build it "
-                            "(autoform.sh %s %s)" % (module, source, module))
-            run = subprocess.run(["bash", os.path.join(ROOT, "autoform.sh"), str(source), module],
-                                 cwd=ROOT, capture_output=True, text=True)
+            if not os.path.exists(
+                os.path.join(joern, "joern-cli", "joern-parse")
+            ) and not os.path.exists(os.path.join(joern, "joern-parse")):
+                pytest.skip(
+                    "pipeline model %s absent and Joern is not installed to build it "
+                    "(autoform.sh %s %s)" % (module, source, module)
+                )
+            run = subprocess.run(
+                ["bash", os.path.join(ROOT, "autoform.sh"), str(source), module],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
             # autoform.sh exits 1 when the run finished with named gaps; the model is still built.
-            assert run.returncode in (0, 1) and os.path.isfile(ast) and os.path.isfile(olean), \
-                "autoform.sh %s %s did not build the model (exit %d):\n%s" % (
-                    source, module, run.returncode, (run.stdout + run.stderr)[-3000:])
+            assert run.returncode in (0, 1) and os.path.isfile(ast) and os.path.isfile(olean), (
+                "autoform.sh %s %s did not build the model (exit %d):\n%s"
+                % (source, module, run.returncode, (run.stdout + run.stderr)[-3000:])
+            )
         built[module] = ast
         return ast
 
@@ -111,14 +121,23 @@ def differential():
 
 def run_script(script, *args, cwd=None):
     """Run one of the repo's scripts and return (rc, stdout+stderr)."""
-    r = subprocess.run([sys.executable, script, *args], cwd=cwd or ROOT,
-                       capture_output=True, text=True, timeout=900)
+    r = subprocess.run(
+        [sys.executable, script, *args],
+        cwd=cwd or ROOT,
+        capture_output=True,
+        text=True,
+        timeout=900,
+    )
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
 def fn(name="m.py:<module>.f", file="m.py", params=(), body=None, **extra):
-    d = {"name": name, "file": file, "params": list(params),
-         "body": body if body is not None else {"k": "skip"}}
+    d = {
+        "name": name,
+        "file": file,
+        "params": list(params),
+        "body": body if body is not None else {"k": "skip"},
+    }
     d.update(extra)
     return d
 
@@ -133,7 +152,7 @@ def write_ast(path, funcs):
         try:
             with open(path, "w") as fh:
                 json.dump(list(funcs), fh)
-        except BaseException as e:            # noqa: BLE001
+        except BaseException as e:  # noqa: BLE001
             box["e"] = e
 
     old = sys.getrecursionlimit()
@@ -153,16 +172,14 @@ def write_ast(path, funcs):
 
 def seq_chain(n, leaf=None):
     """A right-nested `seq` of `n` statements — the shape that broke the renderer."""
-    leaf = leaf or (lambda i: {"k": "assign", "x": "v%d" % i,
-                               "e": {"k": "int", "v": i}})
+    leaf = leaf or (lambda i: {"k": "assign", "x": "v%d" % i, "e": {"k": "int", "v": i}})
     node = leaf(n - 1)
     for i in range(n - 2, -1, -1):
         node = {"k": "seq", "a": leaf(i), "b": node}
     return node
 
 
-def make_repo(tmp_path, module="Sample", funcs=None, lean_text=None,
-              record_manifest=True):
+def make_repo(tmp_path, module="Sample", funcs=None, lean_text=None, record_manifest=True):
     """A minimal repo skeleton: scripts/, cartographer/, an AST, a generated module.
 
     Real copies of the scripts, so the tests exercise the shipped code, not a stub.
@@ -173,15 +190,24 @@ def make_repo(tmp_path, module="Sample", funcs=None, lean_text=None,
     os.makedirs(os.path.join(d, "Autoform", "Generated"), exist_ok=True)
     for s in ("check_render.py", "check_docs.py", "deep_json.py"):
         shutil.copy(os.path.join(SCRIPTS, s), os.path.join(d, "scripts", s))
-    for script in ("render_lean.py", "generator_lowering.py", "python_truth_lowering.py", "python_truth_values.py", "ast_tools.py"):
+    for script in (
+        "render_lean.py",
+        "generator_lowering.py",
+        "python_truth_lowering.py",
+        "python_truth_values.py",
+        "ast_tools.py",
+    ):
         shutil.copy(os.path.join(CARTO, script), os.path.join(d, "cartographer", script))
     funcs = funcs if funcs is not None else [fn()]
     ast = os.path.join(d, "ast-%s.json" % module)
     write_ast(ast, funcs)
     gen = os.path.join(d, "Autoform", "Generated", "%s.lean" % module)
     if lean_text is None:
-        subprocess.run([sys.executable, os.path.join(d, "cartographer", "render_lean.py"),
-                        ast, gen, module], check=True, capture_output=True)
+        subprocess.run(
+            [sys.executable, os.path.join(d, "cartographer", "render_lean.py"), ast, gen, module],
+            check=True,
+            capture_output=True,
+        )
     else:
         with open(gen, "w") as fh:
             fh.write(lean_text)
@@ -191,8 +217,12 @@ def make_repo(tmp_path, module="Sample", funcs=None, lean_text=None,
     # agreement/disagreement paths rather than the no-entry path. Tests that want the
     # no-entry path build their own repo without calling --record.
     if record_manifest:
-        subprocess.run([sys.executable, os.path.join(d, "scripts", "check_render.py"),
-                        "--record", module], cwd=d, check=True, capture_output=True)
+        subprocess.run(
+            [sys.executable, os.path.join(d, "scripts", "check_render.py"), "--record", module],
+            cwd=d,
+            check=True,
+            capture_output=True,
+        )
     return d, ast, gen
 
 
@@ -204,7 +234,11 @@ NL_RECORDED_ROOT = "/Users/mbhatt/autoform"
 def rebase_paths(value, root=ROOT, recorded=NL_RECORDED_ROOT):
     """`value` with every string path under the recording checkout moved under `root`."""
     if isinstance(value, str):
-        return root + value[len(recorded):] if value == recorded or value.startswith(recorded + "/") else value
+        return (
+            root + value[len(recorded) :]
+            if value == recorded or value.startswith(recorded + "/")
+            else value
+        )
     if isinstance(value, list):
         return [rebase_paths(v, root, recorded) for v in value]
     if isinstance(value, dict):

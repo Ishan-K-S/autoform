@@ -15,6 +15,7 @@ Set.of(...)` -- the commonest shape of a lookup table -- was therefore never com
    export of the fixture is rendered, every case compares and AGREES, and a deliberately
    wrong model of the null branch of a `Set.of` lookup DIVERGES.
 """
+
 import json
 import os
 import shutil
@@ -96,17 +97,24 @@ def _ret(e):
 
 
 FUNCS = [
-    _fn("p.Codes.from:java.lang.String(java.lang.String)", ["c"],
-        {"k": "seq", "a": _ret(_field("p.Codes", "FALLBACK")),
-         "b": _ret(_field("p.Codes", "MIRRORED"))}),
+    _fn(
+        "p.Codes.from:java.lang.String(java.lang.String)",
+        ["c"],
+        {
+            "k": "seq",
+            "a": _ret(_field("p.Codes", "FALLBACK")),
+            "b": _ret(_field("p.Codes", "MIRRORED")),
+        },
+    ),
     _fn("p.Codes.org:java.lang.String(java.lang.String)", ["a"], _ret(_field("p.Codes", "ORG"))),
     _fn("p.Codes.viewed:boolean(java.lang.String)", ["s"], _ret(_field("p.Codes", "VIEW"))),
     _fn("p.Codes.folded:boolean(java.lang.String)", ["s"], _ret(_field("p.Codes", "FOLDED"))),
     _fn("p.Codes.seq:int(int)", ["i"], _ret(_field("p.Codes", "SEQ"))),
     _fn("p.Codes.big:boolean(int)", ["x"], _ret(_field("p.Codes", "BIG"))),
     _fn("p.Codes.open:boolean(java.lang.String)", ["s"], _ret(_field("p.Codes", "OPEN"))),
-    _fn("p.Codes.pick:p.Level(p.Level,java.lang.Integer)", ["l", "k"],
-        _ret(_simple("Level", "LOW"))),
+    _fn(
+        "p.Codes.pick:p.Level(p.Level,java.lang.Integer)", ["l", "k"], _ret(_simple("Level", "LOW"))
+    ),
     _fn("p.Codes.weight:int(p.Level)", ["l"], _ret(_simple("Level", "HIGH"))),
     _fn("p.Level.<init>:void(int)", ["this", "w"], {"k": "skip"}, "java/p/Level.java"),
     _fn("p.Level.doubled:int()", ["this"], {"k": "skip"}, "java/p/Level.java"),
@@ -146,8 +154,18 @@ def test_driver_binds_static_state_enums_and_boxes(tmp_path, differential, monke
         by.setdefault(c["name"].split(":")[0].rsplit(".", 1)[-1], []).append(c)
     assert info["boxed_or_enum_signature_candidates"] == 2, info
     assert info["enum_receiver_candidates"] == 1, info
-    assert set(by) == {"from", "org", "viewed", "folded", "seq", "big", "open", "pick",
-                       "weight", "doubled"}, skipped
+    assert set(by) == {
+        "from",
+        "org",
+        "viewed",
+        "folded",
+        "seq",
+        "big",
+        "open",
+        "pick",
+        "weight",
+        "doubled",
+    }, skipped
     # Every static the driver could not hold faithfully is counted with its reason.
     assert set(NOT_BOUND) <= set(info["static_fields_not_bound"]), info
     for c in by["from"]:
@@ -163,8 +181,11 @@ def test_driver_binds_static_state_enums_and_boxes(tmp_path, differential, monke
     assert all(_holder(c, "ORG") == ("dict", [(("str", "acct"), ("str", "42"))]) for c in by["org"])
     assert all(_holder(c, "VIEW") == ("list", [("str", "x")]) for c in by["viewed"])
     for name in ("folded", "seq", "big", "open"):
-        assert all(_holder(c, NOT_BOUND_FIELD) is None
-                   for NOT_BOUND_FIELD in NOT_BOUND.values() for c in by[name])
+        assert all(
+            _holder(c, NOT_BOUND_FIELD) is None
+            for NOT_BOUND_FIELD in NOT_BOUND.values()
+            for c in by[name]
+        )
     # Enums: each constant is a heap cell with its instance fields; `Level` (a simple
     # name) is bound to the same holder that names the constants.
     for c in by["pick"] + by["weight"]:
@@ -174,8 +195,10 @@ def test_driver_binds_static_state_enums_and_boxes(tmp_path, differential, monke
         assert [cell[0] for cell in c["heap"]].count("Level") == 2, cells
         holder = dict(c["globals"])["Level"]
         assert c["heap"][holder[1]][0] == "<module>static:p.Level"
-        assert dict(c["heap"][holder[1]][1])["LOW" if c in by["pick"] else "HIGH"] == \
-            ("ref", low if c in by["pick"] else high)
+        assert dict(c["heap"][holder[1]][1])["LOW" if c in by["pick"] else "HIGH"] == (
+            "ref",
+            low if c in by["pick"] else high,
+        )
     for c in by["pick"]:
         level, k = c["args"]
         assert k[0] == "int" and -128 <= k[1] <= 127
@@ -190,7 +213,10 @@ def test_driver_binds_static_state_enums_and_boxes(tmp_path, differential, monke
         assert me[0] == "ref" and c["args"] == [me] and c["origin"] == "constructed"
         w = dict(c["heap"][me[1]][1])["w"][1]
         assert c["outcome"] == ("val", ("int", 2 * w)) and c["post_heap"] == c["heap"]
-    assert {dict(c["heap"][c["self"][1]][1])["w"] for c in by["doubled"]} == {("int", 1), ("int", 2)}
+    assert {dict(c["heap"][c["self"][1]][1])["w"] for c in by["doubled"]} == {
+        ("int", 1),
+        ("int", 2),
+    }
 
 
 def _joern():
@@ -199,8 +225,14 @@ def _joern():
 
 
 def _run(args, cwd, timeout=900, env=None):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout, env=env)
+    r = subprocess.run(
+        [str(a) for a in args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -219,9 +251,20 @@ def exported(tmp_path):
         pytest.skip("lake not found")
     _write(tmp_path / "src")
     _run([joern / "joern-parse", tmp_path / "src", "--output", tmp_path / "cpg.bin"], tmp_path)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp_path / "cpg.bin"),
-          "--param", "out=%s" % (tmp_path / "ast.json"), "--param", "dataModel=lp64"], tmp_path)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp_path / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp_path / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+    )
     return tmp_path
 
 
@@ -241,9 +284,24 @@ def _oracle(tmp, name, ast, src):
     env.pop("AUTOFORM_NO_REEXEC", None)
     work = tmp / ("run-" + name)
     work.mkdir()
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/differential.py"), str(ast), str(src),
-                        "DiffJavaSignatures", "12", "--language", "java", "--no-cache"],
-                       capture_output=True, text=True, cwd=work, env=env, timeout=1800)
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/differential.py"),
+            str(ast),
+            str(src),
+            "DiffJavaSignatures",
+            "12",
+            "--language",
+            "java",
+            "--no-cache",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=work,
+        env=env,
+        timeout=1800,
+    )
     report = json.loads((work / "conformance.json").read_text())
     return r, report
 
@@ -252,17 +310,31 @@ def test_static_lookups_and_enums_agree_and_a_wrong_null_branch_diverges(exporte
     tmp = exported
     target = GENERATED / "DiffJavaSignatures.lean"
     module.append(target)
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", target,
-          "DiffJavaSignatures"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "ast.json",
+            target,
+            "DiffJavaSignatures",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "honest", tmp / "ast.json", tmp / "src")
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-2000:], report.get("status"))
     assert report["measurement_basis"] == "jvm-signatures-statics-v5"
     assert report["divergences"] == 0, report["divergence_detail"]
-    agreed = {c["name"].split(":")[0].rsplit(".", 1)[-1]
-              for c in report["runtime_cases"] if c["comparison"] == "agree"}
+    agreed = {
+        c["name"].split(":")[0].rsplit(".", 1)[-1]
+        for c in report["runtime_cases"]
+        if c["comparison"] == "agree"
+    }
     # `folded`/`seq`/`big`/`open` read a static Core is not given: inconclusive, not agree.
     assert {"from", "org", "viewed", "pick", "weight"} <= agreed, (
-        agreed, report["backend_skipped"], report["inconclusive_detail"])
+        agreed,
+        report["backend_skipped"],
+        report["inconclusive_detail"],
+    )
     assert not {"folded", "seq", "big", "open"} & agreed
     # The agreeing observation must be replayable from its recorded fields alone:
     # every statics holder in its heap is named by a `javaStaticKey` frame binding,
@@ -271,15 +343,18 @@ def test_static_lookups_and_enums_agree_and_a_wrong_null_branch_diverges(exporte
     for c in report["runtime_cases"]:
         if c["comparison"] != "agree":
             continue
-        holders = {cell[0][len("<module>static:"):] for cell in c["heap"]
-                   if cell[0].startswith("<module>static:")}
+        holders = {
+            cell[0][len("<module>static:") :]
+            for cell in c["heap"]
+            if cell[0].startswith("<module>static:")
+        }
         bindings = dict(c.get("globals") or [])
         assert all("<static>" + cls in bindings for cls in holders), c
-        for key, ref in (c.get("globals") or []):
+        for key, ref in c.get("globals") or []:
             assert ref[0] == "ref" and 0 <= ref[1] < len(c["heap"]), c
             assert c["heap"][ref[1]][0].startswith("<module>static:"), c
             if key.startswith("<static>"):
-                assert c["heap"][ref[1]][0] == "<module>static:" + key[len("<static>"):], c
+                assert c["heap"][ref[1]][0] == "<module>static:" + key[len("<static>") :], c
 
     # A deliberately wrong model: the null branch of `from` returns "A" where the source
     # returns FALLBACK. Only a null input reaches it.
@@ -290,8 +365,16 @@ def test_static_lookups_and_enums_agree_and_a_wrong_null_branch_diverges(exporte
     assert first["k"] == "ifte" and first["t"]["k"] == "ret", first
     first["t"]["e"] = {"k": "str", "v": "A"}
     (tmp / "wrong.json").write_text(json.dumps(ast))
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "wrong.json", target,
-          "DiffJavaSignatures"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "wrong.json",
+            target,
+            "DiffJavaSignatures",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "wrong", tmp / "wrong.json", tmp / "src")
     diverged = {d["function"].split(":")[0].rsplit(".", 1)[-1] for d in report["divergence_detail"]}
     assert diverged == {"from"}, (diverged, r.stdout[-3000:])

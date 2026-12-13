@@ -26,6 +26,7 @@ already hold a read-only static collection (`Set.of`, `Map.of`): an unboxed `.li
    mutation of a seeded argument is a hole on the model side (never a comparison),
    and a deliberately wrong model of the `contains` branch of a seeded Set DIVERGES.
 """
+
 import json
 import os
 import shutil
@@ -108,14 +109,20 @@ def _int(v):
 # is a `skip`, and the bodies' other effects (static reads) stay out of the way.
 FUNCS = [
     _fn("p.Coll.join:java.lang.String(java.util.List)", ["l"], {"k": "skip"}),
-    _fn("p.Coll.pick:java.lang.String(java.util.Set)", ["s"],
-        _ret(_cond(_mcall("s", "contains", _str("A")), _str("A"), _str("-")))),
+    _fn(
+        "p.Coll.pick:java.lang.String(java.util.Set)",
+        ["s"],
+        _ret(_cond(_mcall("s", "contains", _str("A")), _str("A"), _str("-"))),
+    ),
     _fn("p.Coll.seen:java.lang.String(java.util.Collection)", ["c"], {"k": "skip"}),
     _fn("p.Coll.env:java.lang.String(java.util.Map)", ["m"], {"k": "skip"}),
     _fn("p.Coll.tags:java.lang.String(java.util.List)", ["l"], {"k": "skip"}),
     _fn("p.Coll.width:int(java.util.List)", ["b"], {"k": "skip"}),
-    _fn("p.Coll.hits:int(java.util.List)", ["b"],
-        _ret(_cond(_mcall("b", "contains", _int("2")), _int("1"), _int("0")))),
+    _fn(
+        "p.Coll.hits:int(java.util.List)",
+        ["b"],
+        _ret(_cond(_mcall("b", "contains", _int("2")), _int("1"), _int("0"))),
+    ),
     _fn("p.Coll.cat:java.lang.String(java.lang.String[])", ["parts"], {"k": "skip"}),
     _fn("p.Coll.raw:java.lang.String(java.util.List)", ["raw"], {"k": "skip"}),
     _fn("p.Coll.keys:int(java.util.Map)", ["m"], {"k": "skip"}),
@@ -123,14 +130,20 @@ FUNCS = [
 ]
 
 # Every refusal names what it refused.
-BOX_EQ = ("argument not built: boxed java.lang.Integer elements: the call tree queries "
-          "a collection by equality, and Core's int encoding conflates the box kinds "
-          "that `equals` separates")
-RAW_ERASED = ("argument not built: raw java.util.List: the element type is erased "
-              "(JLS 4.6), so no element can be seeded")
-BOX_KEY = ("argument not built: boxed java.lang.Integer map keys: a lookup compares keys "
-           "by `equals`, and Core's int encoding conflates the box kinds that `equals` "
-           "separates")
+BOX_EQ = (
+    "argument not built: boxed java.lang.Integer elements: the call tree queries "
+    "a collection by equality, and Core's int encoding conflates the box kinds "
+    "that `equals` separates"
+)
+RAW_ERASED = (
+    "argument not built: raw java.util.List: the element type is erased "
+    "(JLS 4.6), so no element can be seeded"
+)
+BOX_KEY = (
+    "argument not built: boxed java.lang.Integer map keys: a lookup compares keys "
+    "by `equals`, and Core's int encoding conflates the box kinds that `equals` "
+    "separates"
+)
 
 
 def _write(root):
@@ -172,8 +185,10 @@ def test_driver_seeds_collection_parameters(tmp_path, differential, monkeypatch)
     for c in by["env"]:
         kind, pairs = c["args"][0]
         assert kind == "dict" and pairs in (
-            [], [(("str", "A"), ("str", "A"))],
-            [(("str", "A"), ("str", "A")), (("str", "B"), ("str", "B"))])
+            [],
+            [(("str", "A"), ("str", "A"))],
+            [(("str", "A"), ("str", "A")), (("str", "B"), ("str", "B"))],
+        )
         expect = "-" if not pairs else "one" if len(pairs) == 1 else "B"
         assert c["outcome"] == ("val", ("str", expect))
     for c in by["tags"]:
@@ -182,7 +197,7 @@ def test_driver_seeds_collection_parameters(tmp_path, differential, monkeypatch)
         kind, items = c["args"][0]
         assert kind == "list" and [r[0] for r in items] == ["ref"] * len(items)
         ws = [dict(c["heap"][r[1]][1])["w"] for r in items]
-        assert ws == [("int", 1), ("int", 2)][:len(items)]
+        assert ws == [("int", 1), ("int", 2)][: len(items)]
         assert all(c["heap"][r[1]][0] == "Level" for r in items)
         expect = "-" if not items else "low" if len(items) == 1 else "high"
         assert c["outcome"] == ("val", ("str", expect))
@@ -199,7 +214,8 @@ def test_driver_seeds_collection_parameters(tmp_path, differential, monkeypatch)
     assert skipped["p.Coll.cat:java.lang.String(java.lang.String[])"] == (
         "array signature: java.lang.String[] -- the model has no faithful Java array "
         "(`.length` is the `op:sizeOf:array-length` hole; an out-of-range index raises "
-        "IndexError in Core, ArrayIndexOutOfBoundsException on the JVM)")
+        "IndexError in Core, ArrayIndexOutOfBoundsException on the JVM)"
+    )
     assert skipped["p.Coll.hits:int(java.util.List)"] == BOX_EQ
     assert skipped["p.Coll.raw:java.lang.String(java.util.List)"] == RAW_ERASED
     assert skipped["p.Coll.keys:int(java.util.Map)"] == BOX_KEY
@@ -216,8 +232,14 @@ def _joern():
 
 
 def _run(args, cwd, timeout=900, env=None):
-    r = subprocess.run([str(a) for a in args], cwd=str(cwd), capture_output=True, text=True,
-                       timeout=timeout, env=env)
+    r = subprocess.run(
+        [str(a) for a in args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+    )
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout
 
@@ -236,9 +258,20 @@ def exported(tmp_path):
         pytest.skip("lake not found")
     _write(tmp_path / "src")
     _run([joern / "joern-parse", tmp_path / "src", "--output", tmp_path / "cpg.bin"], tmp_path)
-    _run([joern / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-          "--param", "cpgPath=%s" % (tmp_path / "cpg.bin"),
-          "--param", "out=%s" % (tmp_path / "ast.json"), "--param", "dataModel=lp64"], tmp_path)
+    _run(
+        [
+            joern / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=%s" % (tmp_path / "cpg.bin"),
+            "--param",
+            "out=%s" % (tmp_path / "ast.json"),
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+    )
     return tmp_path
 
 
@@ -258,9 +291,24 @@ def _oracle(tmp, name, ast, src):
     env.pop("AUTOFORM_NO_REEXEC", None)
     work = tmp / ("run-" + name)
     work.mkdir()
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/differential.py"), str(ast), str(src),
-                        "DiffJavaCollections", "12", "--language", "java", "--no-cache"],
-                       capture_output=True, text=True, cwd=work, env=env, timeout=1800)
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/differential.py"),
+            str(ast),
+            str(src),
+            "DiffJavaCollections",
+            "12",
+            "--language",
+            "java",
+            "--no-cache",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=work,
+        env=env,
+        timeout=1800,
+    )
     report = json.loads((work / "conformance.json").read_text())
     return r, report
 
@@ -269,24 +317,39 @@ def test_seeded_collections_agree_and_a_wrong_contains_branch_diverges(exported,
     tmp = exported
     target = GENERATED / "DiffJavaCollections.lean"
     module.append(target)
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "ast.json", target,
-          "DiffJavaCollections"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "ast.json",
+            target,
+            "DiffJavaCollections",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "honest", tmp / "ast.json", tmp / "src")
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-2000:], report.get("status"))
     assert report["measurement_basis"] == "jvm-signatures-statics-v5"
     assert report["divergences"] == 0, report["divergence_detail"]
-    agreed = {c["name"].split(":")[0].rsplit(".", 1)[-1]
-              for c in report["runtime_cases"] if c["comparison"] == "agree"}
+    agreed = {
+        c["name"].split(":")[0].rsplit(".", 1)[-1]
+        for c in report["runtime_cases"]
+        if c["comparison"] == "agree"
+    }
     assert {"join", "pick", "seen", "env", "tags", "width"} <= agreed, (
-        agreed, report["backend_skipped"], report["inconclusive_detail"])
+        agreed,
+        report["backend_skipped"],
+        report["inconclusive_detail"],
+    )
     # The refusals stay refusals end to end: an array signature, a raw element type,
     # a box element under an equality query and a boxed map key never become
     # comparisons; nor does a write to a seeded argument -- a hole in the model
     # (`mcall:add:unboxed-container`), whatever the JVM threw.
     assert not {"cat", "raw", "hits", "keys", "grow"} & agreed
     grow = [k for k in report["inconclusive_detail"] if k.startswith("p.Coll.grow:")]
-    assert grow and all(k.endswith(": mcall:add:unboxed-container") for k in grow), (
-        report["inconclusive_detail"])
+    assert grow and all(k.endswith(": mcall:add:unboxed-container") for k in grow), report[
+        "inconclusive_detail"
+    ]
 
     # A deliberately wrong model: `pick` answers "Z" where the source answers "A" --
     # every seeded size that holds "A" diverges, the empty draw still agrees.
@@ -297,8 +360,16 @@ def test_seeded_collections_agree_and_a_wrong_contains_branch_diverges(exported,
     assert ternary["k"] == "cond" and ternary["t"]["k"] == "str", ternary
     ternary["t"]["v"] = "Z"
     (tmp / "wrong.json").write_text(json.dumps(ast))
-    _run([sys.executable, ROOT / "cartographer/render_lean.py", tmp / "wrong.json", target,
-          "DiffJavaCollections"], ROOT)
+    _run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp / "wrong.json",
+            target,
+            "DiffJavaCollections",
+        ],
+        ROOT,
+    )
     r, report = _oracle(tmp, "wrong", tmp / "wrong.json", tmp / "src")
     diverged = {d["function"].split(":")[0].rsplit(".", 1)[-1] for d in report["divergence_detail"]}
     assert diverged == {"pick"}, (diverged, r.stdout[-3000:])

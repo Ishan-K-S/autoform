@@ -11,6 +11,7 @@ own constructor and stays on the ordinary path.
 
 AUTOFORM_TEST_JOERN=1 enables the parse/export; the JDK and Lean are then required.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,7 +25,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SOURCE = '''public class Guard {
+SOURCE = """public class Guard {
   public static int positive(int x) {
     if (x <= 0) { throw new IllegalArgumentException("x must be positive"); }
     return x;
@@ -40,9 +41,9 @@ SOURCE = '''public class Guard {
   public static int own(int x) { throw new Failure(x); }
   static class Failure extends RuntimeException { Failure(int x) { super("" + x); } }
 }
-'''
+"""
 
-RUNNER = '''public class Runner {
+RUNNER = """public class Runner {
   static void show(String label, Runnable r) {
     try { r.run(); System.out.println(label + "|ok"); }
     catch (RuntimeException e) { System.out.println(label + "|" + e.getClass().getSimpleName()); }
@@ -55,12 +56,13 @@ RUNNER = '''public class Runner {
     show("nonZero(0)", () -> Guard.nonZero(0));
   }
 }
-'''
+"""
 
 
 def run(args, cwd, env, timeout=600):
-    p = subprocess.run(list(map(str, args)), cwd=cwd, env=env, text=True,
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run(
+        list(map(str, args)), cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout
+    )
     assert p.returncode == 0, p.stdout + p.stderr
     return p
 
@@ -68,8 +70,11 @@ def run(args, cwd, env, timeout=600):
 def test_java_throw_of_a_jdk_exception_raises_its_simple_name(tmp_path):
     if not os.environ.get("AUTOFORM_TEST_JOERN"):
         pytest.skip("set AUTOFORM_TEST_JOERN=1 to parse/export through Joern")
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
-           if k in os.environ}
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "JAVA_HOME")
+        if k in os.environ
+    }
     env["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + env.get("PATH", "")
     env.setdefault("LANG", "C.UTF-8")
     env.setdefault("LC_ALL", "C.UTF-8")
@@ -91,17 +96,38 @@ def test_java_throw_of_a_jdk_exception_raises_its_simple_name(tmp_path):
     classes.mkdir()
     (tmp_path / "Runner.java").write_text(RUNNER)
     run(["javac", "-d", classes, src / "Guard.java", tmp_path / "Runner.java"], tmp_path, env)
-    jvm = dict(line.split("|") for line in
-               run(["java", "-cp", classes, "Runner"], tmp_path, env).stdout.split())
-    assert jvm == {"positive(3)": "ok", "positive(0)": "IllegalArgumentException",
-                   "described(0)": "IllegalArgumentException",
-                   "nonZero(5)": "ok", "nonZero(0)": "NoSuchElementException"}
+    jvm = dict(
+        line.split("|")
+        for line in run(["java", "-cp", classes, "Runner"], tmp_path, env).stdout.split()
+    )
+    assert jvm == {
+        "positive(3)": "ok",
+        "positive(0)": "IllegalArgumentException",
+        "described(0)": "IllegalArgumentException",
+        "nonZero(5)": "ok",
+        "nonZero(0)": "NoSuchElementException",
+    }
 
-    run([joern_home / "joern-parse", src, "--language", "JAVASRC", "--output", "cpg.bin"],
-        tmp_path, env)
-    export = run([joern_home / "joern", "--script", ROOT / "cartographer/export_ast.sc",
-                  "--param", "cpgPath=cpg.bin", "--param", "out=ast.json",
-                  "--param", "dataModel=lp64"], tmp_path, env)
+    run(
+        [joern_home / "joern-parse", src, "--language", "JAVASRC", "--output", "cpg.bin"],
+        tmp_path,
+        env,
+    )
+    export = run(
+        [
+            joern_home / "joern",
+            "--script",
+            ROOT / "cartographer/export_ast.sc",
+            "--param",
+            "cpgPath=cpg.bin",
+            "--param",
+            "out=ast.json",
+            "--param",
+            "dataModel=lp64",
+        ],
+        tmp_path,
+        env,
+    )
     # The Python handler sidecar is Python-only; a Java export must not warn about it.
     assert "python handler sidecar" not in export.stdout + export.stderr
     functions = {f["name"]: f for f in json.loads((tmp_path / "ast.json").read_text())}
@@ -146,9 +172,20 @@ def test_java_throw_of_a_jdk_exception_raises_its_simple_name(tmp_path):
 
     # Core's answer, from the rendered module, on the same inputs as the JVM run.
     model = tmp_path / "Model.lean"
-    run([sys.executable, ROOT / "cartographer/render_lean.py", tmp_path / "ast.json", model,
-         "JavaThrow"], ROOT, env)
-    driver = model.read_text() + '''
+    run(
+        [
+            sys.executable,
+            ROOT / "cartographer/render_lean.py",
+            tmp_path / "ast.json",
+            model,
+            "JavaThrow",
+        ],
+        ROOT,
+        env,
+    )
+    driver = (
+        model.read_text()
+        + """
 open Autoform.Core Autoform.Generated.JavaThrow
 def outcome (r : EResult) : String :=
   match r with
@@ -162,12 +199,18 @@ def main : IO Unit := do
   IO.println (outcome (runFunc program 200 "Guard.described:int(int)" [.int 0]))
   IO.println (outcome (runFunc program 200 "Guard.nonZero:long(long)" [.int 5]))
   IO.println (outcome (runFunc program 200 "Guard.nonZero:long(long)" [.int 0]))
-'''
+"""
+    )
     (tmp_path / "Check.lean").write_text(driver)
     core = run(["lake", "env", "lean", "--run", tmp_path / "Check.lean"], ROOT, env).stdout.split()
     # `described(0)` is the named gap, not a guess: Java `String + int` is string
     # conversion (JLS §5.1.11), which Core's `.java` `+` does not model (`str + str` and
     # `int + int` only), so evaluating the message is a dynamic `binop:+` hole and the
     # oracle counts the case inconclusive. The JVM threw IllegalArgumentException there.
-    assert core == ["ok:3", "IllegalArgumentException", "hole:binop:+",
-                    "ok:5", "NoSuchElementException"]
+    assert core == [
+        "ok:3",
+        "IllegalArgumentException",
+        "hole:binop:+",
+        "ok:5",
+        "NoSuchElementException",
+    ]

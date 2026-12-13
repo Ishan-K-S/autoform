@@ -5,6 +5,7 @@ behavioural perturbations, they are attributed to the right declaration, and a b
 failure it cannot attribute is *not* quietly scored as a kill. All three have been wrong
 here at some point.
 """
+
 from __future__ import annotations
 
 import re
@@ -18,12 +19,17 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.skipif(os.name != 'posix', reason='process groups require POSIX')
-@pytest.mark.parametrize('timeout', [False, True])
+@pytest.mark.skipif(os.name != "posix", reason="process groups require POSIX")
+@pytest.mark.parametrize("timeout", [False, True])
 def test_build_cleanup_releases_descendant_resources(tmp_path, monkeypatch, mutate, timeout):
     import fcntl
-    lake = tmp_path/'lake'
-    lake.write_text('#!' + sys.executable + '\n' + '''
+
+    lake = tmp_path / "lake"
+    lake.write_text(
+        "#!"
+        + sys.executable
+        + "\n"
+        + """
 import fcntl, os, sys, time
 read, write = os.pipe()
 pid = os.fork()
@@ -42,28 +48,32 @@ os.close(read)
 with open('descendant.pid', 'w') as result: result.write(str(pid))
 if os.environ['STALL'] == '1':
     while True: time.sleep(60)
-''')
+"""
+    )
     lake.chmod(0o755)
-    monkeypatch.setattr(mutate, 'lake_env', lambda:dict(os.environ, PATH=str(tmp_path),
-                                                      STALL='1' if timeout else '0'))
+    monkeypatch.setattr(
+        mutate,
+        "lake_env",
+        lambda: dict(os.environ, PATH=str(tmp_path), STALL="1" if timeout else "0"),
+    )
     start = time.monotonic()
     try:
-        rc, _, timed_out = mutate.run_build(tmp_path, 'Check', 1)
+        rc, _, timed_out = mutate.run_build(tmp_path, "Check", 1)
         assert timed_out == timeout
         assert (rc == 0) != timeout
         assert time.monotonic() - start < 8
         deadline = time.monotonic() + 2
-        with (tmp_path/'descendant.lock').open() as lock:
+        with (tmp_path / "descendant.lock").open() as lock:
             while True:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
                 except BlockingIOError:
                     if time.monotonic() >= deadline:
-                        pytest.fail('compiler descendant remained alive after build cleanup')
+                        pytest.fail("compiler descendant remained alive after build cleanup")
                     time.sleep(0.01)
     finally:
-        pid = tmp_path/'descendant.pid'
+        pid = tmp_path / "descendant.pid"
         if pid.exists():
             try:
                 os.kill(int(pid.read_text()), signal.SIGKILL)
@@ -140,13 +150,17 @@ class TestDeclParsing:
         assert not mutate.THEOREM_KINDS & mutate.SPEC_KINDS
 
     def test_comments_and_following_commands_are_not_theorem_bodies(self, mutate):
-        source = ['theorem checked : True := by\n', '  trivial\n',
-                  '/- theorem fake : False := by\n', '  sorry -/\n',
-                  '#guard false\n']
+        source = [
+            "theorem checked : True := by\n",
+            "  trivial\n",
+            "/- theorem fake : False := by\n",
+            "  sorry -/\n",
+            "#guard false\n",
+        ]
         decls = mutate.parse_decls(source)
-        assert not any(d.name == 'fake' for d in decls)
-        assert mutate.decl_at(decls, 2).name == 'checked'
-        assert mutate.decl_at(decls, 5).kind == 'command'
+        assert not any(d.name == "fake" for d in decls)
+        assert mutate.decl_at(decls, 2).name == "checked"
+        assert mutate.decl_at(decls, 5).kind == "command"
 
 
 class TestHandWrittenMutants:
@@ -198,12 +212,15 @@ def f_f : Func :=
 class TestGeneratedMutants:
     @pytest.mark.parametrize("operator", ["num:go:i64:+", "num:java:i32:+", "py:/", "js:*"])
     def test_typed_operators_preserve_their_semantics_tag(self, mutate, operator):
-        src = ['def f : Func := { body := (.ret (.binop "%s" (.lit (.int 1)) (.lit (.int 2)))) }\n' % operator]
+        src = [
+            'def f : Func := { body := (.ret (.binop "%s" (.lit (.int 1)) (.lit (.int 2)))) }\n'
+            % operator
+        ]
         mutations = mutate.gen_mutants_generated(src, mutate.parse_decls(src))
         swapped = [m for m in mutations if m.op.startswith("ast-binop:")]
         assert len(swapped) == 1
         prefix, _, suffix = operator.rpartition(":")
-        assert '"' + prefix + ':' + mutate.AST_BINOP_SWAPS[suffix] + '"' in swapped[0].new
+        assert '"' + prefix + ":" + mutate.AST_BINOP_SWAPS[suffix] + '"' in swapped[0].new
 
     @pytest.fixture
     def gen(self, mutate):
@@ -212,8 +229,16 @@ class TestGeneratedMutants:
 
     def test_the_embedded_program_is_what_gets_perturbed(self, gen):
         ops = {m.op.split(":")[0] for m in gen}
-        for want in ("ast-binop", "ast-int", "ast-ret->expr", "ast-expr->ret",
-                     "ast-name", "ast-assign", "ast-field", "ast-seq-delete"):
+        for want in (
+            "ast-binop",
+            "ast-int",
+            "ast-ret->expr",
+            "ast-expr->ret",
+            "ast-name",
+            "ast-assign",
+            "ast-field",
+            "ast-seq-delete",
+        ):
             assert want in ops, sorted(ops)
 
     def test_binop_swaps_stay_inside_their_equivalence_class(self, mutate):
@@ -248,92 +273,188 @@ class TestScoringRules:
     """The rules that decide kill/survive/invalid/inconclusive. Getting these wrong is
     how a gate reports 100% while measuring nothing."""
 
-    @pytest.mark.parametrize('failure,expected', [
-        ((1, '', True), 'inconclusive'),
-        ((1, 'lake: internal error', False), 'inconclusive'),
-        ((1, 'Other.lean:2:0: error: dependency failed', False), 'inconclusive'),
-        ((1, 'Check.lean:1:0: error: type mismatch\nCheck.lean:2:0: error: goal failed', False), 'invalid'),
-        ((1, 'Check.lean:2:0: error: goal failed', False), 'killed'),
-        ((0, '', False), 'survived'),
-    ])
-    def test_actual_gate_attributes_only_proof_failures(self, tmp_path, monkeypatch, mutate, failure, expected):
-        source = tmp_path / 'Check.lean'
-        original = 'def value : Nat := 1\ntheorem checked : value = 1 := rfl\n'
+    @pytest.mark.parametrize(
+        "failure,expected",
+        [
+            ((1, "", True), "inconclusive"),
+            ((1, "lake: internal error", False), "inconclusive"),
+            ((1, "Other.lean:2:0: error: dependency failed", False), "inconclusive"),
+            (
+                (
+                    1,
+                    "Check.lean:1:0: error: type mismatch\nCheck.lean:2:0: error: goal failed",
+                    False,
+                ),
+                "invalid",
+            ),
+            ((1, "Check.lean:2:0: error: goal failed", False), "killed"),
+            ((0, "", False), "survived"),
+        ],
+    )
+    def test_actual_gate_attributes_only_proof_failures(
+        self, tmp_path, monkeypatch, mutate, failure, expected
+    ):
+        source = tmp_path / "Check.lean"
+        original = "def value : Nat := 1\ntheorem checked : value = 1 := rfl\n"
         source.write_text(original)
-        (tmp_path / 'lakefile.toml').write_text('name = "test"\n')
-        report = tmp_path / 'mutation.json'
-        monkeypatch.setattr(mutate, 'run_build', lambda *args:
-                            (0, '', False) if source.read_text() == original else failure)
-        monkeypatch.setattr('sys.argv', ['mutate.py', str(source), 'Check', '--decls', 'value',
-                                       '--subject', 'checked=value', '--max-mutants', '1',
-                                       '--json', str(report)])
+        (tmp_path / "lakefile.toml").write_text('name = "test"\n')
+        report = tmp_path / "mutation.json"
+        monkeypatch.setattr(
+            mutate,
+            "run_build",
+            lambda *args: (0, "", False) if source.read_text() == original else failure,
+        )
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "mutate.py",
+                str(source),
+                "Check",
+                "--decls",
+                "value",
+                "--subject",
+                "checked=value",
+                "--max-mutants",
+                "1",
+                "--json",
+                str(report),
+            ],
+        )
         code = mutate.main()
         data = json.loads(report.read_text())
-        result = data['mutants'][0]['verdict']
-        assert (result['checked'] if isinstance(result, dict) else result) == expected
-        assert (code == 0) == (expected == 'killed')
-        assert data['theorems']['checked']['killed'] == (expected == 'killed')
+        result = data["mutants"][0]["verdict"]
+        assert (result["checked"] if isinstance(result, dict) else result) == expected
+        assert (code == 0) == (expected == "killed")
+        assert data["theorems"]["checked"]["killed"] == (expected == "killed")
         assert source.read_text() == original
 
     def test_failed_restoration_cannot_pass_gate(self, tmp_path, monkeypatch, mutate):
-        source = tmp_path / 'Check.lean'
-        source.write_text('def value : Nat := 1\ntheorem checked : value = 1 := rfl\n')
-        (tmp_path / 'lakefile.toml').write_text('name = "test"\n')
-        report = tmp_path / 'mutation.json'
-        results = iter([(0, '', False), (1, 'Check.lean:2:0: error: goal failed', False),
-                        (1, 'restored build failed', False)])
-        monkeypatch.setattr(mutate, 'run_build', lambda *args: next(results))
-        monkeypatch.setattr('sys.argv', ['mutate.py', str(source), 'Check', '--decls', 'value',
-                                       '--subject', 'checked=value', '--max-mutants', '1',
-                                       '--json', str(report)])
+        source = tmp_path / "Check.lean"
+        source.write_text("def value : Nat := 1\ntheorem checked : value = 1 := rfl\n")
+        (tmp_path / "lakefile.toml").write_text('name = "test"\n')
+        report = tmp_path / "mutation.json"
+        results = iter(
+            [
+                (0, "", False),
+                (1, "Check.lean:2:0: error: goal failed", False),
+                (1, "restored build failed", False),
+            ]
+        )
+        monkeypatch.setattr(mutate, "run_build", lambda *args: next(results))
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "mutate.py",
+                str(source),
+                "Check",
+                "--decls",
+                "value",
+                "--subject",
+                "checked=value",
+                "--max-mutants",
+                "1",
+                "--json",
+                str(report),
+            ],
+        )
         assert mutate.main() != 0
-        assert json.loads(report.read_text())['status'] == 'RESTORE_FAILED'
+        assert json.loads(report.read_text())["status"] == "RESTORE_FAILED"
 
-    def test_failed_command_after_theorem_is_not_credited_as_a_kill(self, tmp_path, monkeypatch, mutate):
-        source = tmp_path/'Check.lean'
-        original = 'def value : Nat := 1\ntheorem checked : value = value := rfl\n#guard value == 1\n'
+    def test_failed_command_after_theorem_is_not_credited_as_a_kill(
+        self, tmp_path, monkeypatch, mutate
+    ):
+        source = tmp_path / "Check.lean"
+        original = (
+            "def value : Nat := 1\ntheorem checked : value = value := rfl\n#guard value == 1\n"
+        )
         source.write_text(original)
-        (tmp_path/'lakefile.toml').write_text('name = "test"\n')
-        report = tmp_path/'mutation.json'
-        monkeypatch.setattr(mutate, 'run_build', lambda *args:
-                            (0, '', False) if source.read_text() == original else
-                            (1, 'Check.lean:3:0: error: guard failed', False))
-        monkeypatch.setattr('sys.argv', ['mutate.py',str(source),'Check','--decls','value',
-                                       '--subject','checked=value','--max-mutants','1','--json',str(report)])
+        (tmp_path / "lakefile.toml").write_text('name = "test"\n')
+        report = tmp_path / "mutation.json"
+        monkeypatch.setattr(
+            mutate,
+            "run_build",
+            lambda *args: (
+                (0, "", False)
+                if source.read_text() == original
+                else (1, "Check.lean:3:0: error: guard failed", False)
+            ),
+        )
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "mutate.py",
+                str(source),
+                "Check",
+                "--decls",
+                "value",
+                "--subject",
+                "checked=value",
+                "--max-mutants",
+                "1",
+                "--json",
+                str(report),
+            ],
+        )
         assert mutate.main() != 0
         data = json.loads(report.read_text())
-        assert data['mutants'][0]['verdict'] == 'inconclusive'
-        assert data['theorems']['checked']['killed'] == 0
+        assert data["mutants"][0]["verdict"] == "inconclusive"
+        assert data["theorems"]["checked"]["killed"] == 0
 
-    def test_generated_and_spec_with_same_basename_are_distinct(self, tmp_path, monkeypatch, mutate):
-        source=tmp_path/'Autoform/Generated/Check.lean'
-        spec=tmp_path/'Autoform/SpecsGen/Check.lean'
+    def test_generated_and_spec_with_same_basename_are_distinct(
+        self, tmp_path, monkeypatch, mutate
+    ):
+        source = tmp_path / "Autoform/Generated/Check.lean"
+        spec = tmp_path / "Autoform/SpecsGen/Check.lean"
         source.parent.mkdir(parents=True)
         spec.parent.mkdir(parents=True)
-        original='def value : Nat := 1\n'
+        original = "def value : Nat := 1\n"
         source.write_text(original)
-        spec.write_text('theorem checked : value = 1 := rfl\n')
-        (tmp_path/'lakefile.toml').write_text('name="fixture"\n')
-        report=tmp_path/'mutation.json'
-        monkeypatch.setattr(mutate,'run_build',lambda *args:(0,'',False) if source.read_text()==original
-                            else (1,'error: Autoform/SpecsGen/Check.lean:1:0: unsolved goals',False))
+        spec.write_text("theorem checked : value = 1 := rfl\n")
+        (tmp_path / "lakefile.toml").write_text('name="fixture"\n')
+        report = tmp_path / "mutation.json"
+        monkeypatch.setattr(
+            mutate,
+            "run_build",
+            lambda *args: (
+                (0, "", False)
+                if source.read_text() == original
+                else (1, "error: Autoform/SpecsGen/Check.lean:1:0: unsolved goals", False)
+            ),
+        )
         # Use ordinary Lean operators on this small fixture while retaining the
         # real generated/spec directory layout that exposed the ambiguity.
-        monkeypatch.setattr(mutate,'gen_mutants_generated',mutate.gen_mutants)
-        monkeypatch.setattr('sys.argv',['mutate.py',str(source),'Autoform.Generated.Check',
-            '--spec-file',str(spec),'--spec-module','Autoform.SpecsGen.Check',
-            '--decls','value','--subject','checked=value','--max-mutants','1','--json',str(report)])
-        assert mutate.main()==0
-        data=json.loads(report.read_text())
-        assert data['invalid']==0 and data['theorems']['checked']['killed']==1
+        monkeypatch.setattr(mutate, "gen_mutants_generated", mutate.gen_mutants)
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "mutate.py",
+                str(source),
+                "Autoform.Generated.Check",
+                "--spec-file",
+                str(spec),
+                "--spec-module",
+                "Autoform.SpecsGen.Check",
+                "--decls",
+                "value",
+                "--subject",
+                "checked=value",
+                "--max-mutants",
+                "1",
+                "--json",
+                str(report),
+            ],
+        )
+        assert mutate.main() == 0
+        data = json.loads(report.read_text())
+        assert data["invalid"] == 0 and data["theorems"]["checked"]["killed"] == 1
 
     def test_the_build_is_retried_before_a_failure_is_believed(self, mutate):
         src = open(mutate.__file__).read()
         assert "if rc == 0 or timed_out or all_error_lines(out):" in src
 
 
-UMBRELLA = 'Autoform.SpecsGen.Check'
-PART1, PART2 = UMBRELLA + '.Part1', UMBRELLA + '.Part2'
+UMBRELLA = "Autoform.SpecsGen.Check"
+PART1, PART2 = UMBRELLA + ".Part1", UMBRELLA + ".Part2"
 
 
 class TestTargetedParts:
@@ -344,132 +465,173 @@ class TestTargetedParts:
     about `b` (and, where a test needs a subject spread over two parts, `tc` about `a`)."""
 
     def _fixture(self, tmp_path, monkeypatch, mutate, failure, tc=False):
-        source = tmp_path/'Autoform/Generated/Check.lean'
-        umbrella = tmp_path/'Autoform/SpecsGen/Check.lean'
-        parts = tmp_path/'Autoform/SpecsGen/Check'
+        source = tmp_path / "Autoform/Generated/Check.lean"
+        umbrella = tmp_path / "Autoform/SpecsGen/Check.lean"
+        parts = tmp_path / "Autoform/SpecsGen/Check"
         parts.mkdir(parents=True)
         source.parent.mkdir(parents=True)
-        original = 'def a : Nat := 1\ndef b : Nat := 2\n'
+        original = "def a : Nat := 1\ndef b : Nat := 2\n"
         source.write_text(original)
-        umbrella.write_text(''.join(f'import {UMBRELLA}.{p}\n' for p in ('Base', 'Part1', 'Part2')))
-        (parts/'Base.lean').write_text('import Autoform.Generated.Check\n')
-        (parts/'Part1.lean').write_text(f'import {UMBRELLA}.Base\n\ntheorem ta : a = 1 := rfl\n')
-        (parts/'Part2.lean').write_text(f'import {UMBRELLA}.Base\n\ntheorem tb : b = 2 := rfl\n'
-                                        + ('\ntheorem tc : a = 1 := rfl\n' if tc else ''))
-        (tmp_path/'lakefile.toml').write_text('name="fixture"\n')
+        umbrella.write_text("".join(f"import {UMBRELLA}.{p}\n" for p in ("Base", "Part1", "Part2")))
+        (parts / "Base.lean").write_text("import Autoform.Generated.Check\n")
+        (parts / "Part1.lean").write_text(f"import {UMBRELLA}.Base\n\ntheorem ta : a = 1 := rfl\n")
+        (parts / "Part2.lean").write_text(
+            f"import {UMBRELLA}.Base\n\ntheorem tb : b = 2 := rfl\n"
+            + ("\ntheorem tc : a = 1 := rfl\n" if tc else "")
+        )
+        (tmp_path / "lakefile.toml").write_text('name="fixture"\n')
         built = []
 
         def run_build(root, module, timeout):
             built.append(module)
-            return (0, '', False) if source.read_text() == original else failure(module)
+            return (0, "", False) if source.read_text() == original else failure(module)
 
-        monkeypatch.setattr(mutate, 'run_build', run_build)
-        monkeypatch.setattr(mutate, 'gen_mutants_generated', mutate.gen_mutants)
-        report = tmp_path/'mutation.json'
-        argv = ['mutate.py', str(source), 'Autoform.Generated.Check', '--spec-file', str(umbrella),
-                '--spec-module', UMBRELLA, '--json', str(report)]
+        monkeypatch.setattr(mutate, "run_build", run_build)
+        monkeypatch.setattr(mutate, "gen_mutants_generated", mutate.gen_mutants)
+        report = tmp_path / "mutation.json"
+        argv = [
+            "mutate.py",
+            str(source),
+            "Autoform.Generated.Check",
+            "--spec-file",
+            str(umbrella),
+            "--spec-module",
+            UMBRELLA,
+            "--json",
+            str(report),
+        ]
         return source, original, built, report, argv
 
     @staticmethod
     def _killing(module):
-        part = module.rsplit('.', 1)[1]
-        return (1, f'error: Autoform/SpecsGen/Check/{part}.lean:3:0: unsolved goals', False)
+        part = module.rsplit(".", 1)[1]
+        return (1, f"error: Autoform/SpecsGen/Check/{part}.lean:3:0: unsolved goals", False)
 
     def test_a_mutant_builds_only_its_subjects_part(self, tmp_path, monkeypatch, mutate):
-        source, original, built, report, argv = self._fixture(tmp_path, monkeypatch, mutate,
-                                                              self._killing)
-        monkeypatch.setattr('sys.argv', argv + ['--subject', 'ta=a;tb=b', '--targeted-parts',
-                                                '--max-mutants', '2'])
+        source, original, built, report, argv = self._fixture(
+            tmp_path, monkeypatch, mutate, self._killing
+        )
+        monkeypatch.setattr(
+            "sys.argv", argv + ["--subject", "ta=a;tb=b", "--targeted-parts", "--max-mutants", "2"]
+        )
         assert mutate.main() == 0
         data = json.loads(report.read_text())
         assert built[0] == UMBRELLA and built[-1] == UMBRELLA
-        by_decl = {r['decl']: r for r in data['mutants']}
-        assert set(by_decl) == {'a', 'b'}
+        by_decl = {r["decl"]: r for r in data["mutants"]}
+        assert set(by_decl) == {"a", "b"}
         assert sorted(built[1:-1]) == [PART1, PART2]
-        assert by_decl['a']['built_modules'] == [PART1]
-        assert by_decl['a']['verdict'] == {'ta': 'killed', 'tb': 'not-built'}
-        assert by_decl['b']['verdict'] == {'ta': 'not-built', 'tb': 'killed'}
-        assert data['build_scope'] == 'targeted-parts' and data['spec_module'] == UMBRELLA
-        assert data['targeted_modules'] == {'a': [PART1], 'b': [PART2]}
-        assert data['theorems']['ta']['killed'] == 1 and data['theorems']['ta']['survived'] == 0
-        assert data['theorems']['ta']['coverage_score'] is None
-        assert 'not measured' in data['theorems']['ta']['coverage_reason']
+        assert by_decl["a"]["built_modules"] == [PART1]
+        assert by_decl["a"]["verdict"] == {"ta": "killed", "tb": "not-built"}
+        assert by_decl["b"]["verdict"] == {"ta": "not-built", "tb": "killed"}
+        assert data["build_scope"] == "targeted-parts" and data["spec_module"] == UMBRELLA
+        assert data["targeted_modules"] == {"a": [PART1], "b": [PART2]}
+        assert data["theorems"]["ta"]["killed"] == 1 and data["theorems"]["ta"]["survived"] == 0
+        assert data["theorems"]["ta"]["coverage_score"] is None
+        assert "not measured" in data["theorems"]["ta"]["coverage_reason"]
         assert source.read_text() == original
 
     def test_a_clean_targeted_build_is_a_survival(self, tmp_path, monkeypatch, mutate):
         source, original, built, report, argv = self._fixture(
-            tmp_path, monkeypatch, mutate, lambda module: (0, '', False))
-        monkeypatch.setattr('sys.argv', argv + ['--subject', 'ta=a;tb=b', '--targeted-parts',
-                                                '--decls', 'a', '--max-mutants', '1'])
+            tmp_path, monkeypatch, mutate, lambda module: (0, "", False)
+        )
+        monkeypatch.setattr(
+            "sys.argv",
+            argv
+            + ["--subject", "ta=a;tb=b", "--targeted-parts", "--decls", "a", "--max-mutants", "1"],
+        )
         # `tb` has no mutants (--decls a), so it is UNTESTED and exit 2 outranks the
         # survivor's exit 1, exactly as a --decls-restricted run does in default mode.
         assert mutate.main() == 2
         data = json.loads(report.read_text())
         assert built == [UMBRELLA, PART1, UMBRELLA]
-        assert data['mutants'][0]['verdict'] == {'ta': 'survived', 'tb': 'not-built'}
-        assert data['theorems']['ta']['survived'] == 1
-        assert data['theorems']['tb']['killed'] == data['theorems']['tb']['survived'] == 0
+        assert data["mutants"][0]["verdict"] == {"ta": "survived", "tb": "not-built"}
+        assert data["theorems"]["ta"]["survived"] == 1
+        assert data["theorems"]["tb"]["killed"] == data["theorems"]["tb"]["survived"] == 0
         assert source.read_text() == original
 
     def test_an_ill_typed_mutant_stops_after_the_first_part(self, tmp_path, monkeypatch, mutate):
         source, original, built, report, argv = self._fixture(
-            tmp_path, monkeypatch, mutate,
-            lambda module: (1, 'error: Autoform/Generated/Check.lean:1:0: type mismatch', False),
-            tc=True)
-        monkeypatch.setattr('sys.argv', argv + ['--subject', 'ta=a;tb=b;tc=a', '--targeted-parts',
-                                                '--decls', 'a', '--max-mutants', '1'])
+            tmp_path,
+            monkeypatch,
+            mutate,
+            lambda module: (1, "error: Autoform/Generated/Check.lean:1:0: type mismatch", False),
+            tc=True,
+        )
+        monkeypatch.setattr(
+            "sys.argv",
+            argv
+            + [
+                "--subject",
+                "ta=a;tb=b;tc=a",
+                "--targeted-parts",
+                "--decls",
+                "a",
+                "--max-mutants",
+                "1",
+            ],
+        )
         mutate.main()
         data = json.loads(report.read_text())
-        assert data['targeted_modules'] == {'a': [PART1, PART2]}
+        assert data["targeted_modules"] == {"a": [PART1, PART2]}
         assert built == [UMBRELLA, PART1, UMBRELLA]
-        assert data['mutants'][0]['verdict'] == 'invalid'
-        assert data['mutants'][0]['built_modules'] == [PART1]
+        assert data["mutants"][0]["verdict"] == "invalid"
+        assert data["mutants"][0]["built_modules"] == [PART1]
         assert source.read_text() == original
 
-    @pytest.mark.parametrize('extra', [
-        ['--targeted-parts'],
-        ['--targeted-parts', '--subject', 'ta=a', '--spec-module', 'Autoform.SpecsGen.Other'],
-    ])
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            ["--targeted-parts"],
+            ["--targeted-parts", "--subject", "ta=a", "--spec-module", "Autoform.SpecsGen.Other"],
+        ],
+    )
     def test_targeted_mode_refuses_what_it_cannot_map(self, tmp_path, monkeypatch, mutate, extra):
-        source, original, built, report, argv = self._fixture(tmp_path, monkeypatch, mutate,
-                                                              self._killing)
-        monkeypatch.setattr('sys.argv', argv + extra)
+        source, original, built, report, argv = self._fixture(
+            tmp_path, monkeypatch, mutate, self._killing
+        )
+        monkeypatch.setattr("sys.argv", argv + extra)
         with pytest.raises(SystemExit):
             mutate.main()
         assert built == [] and source.read_text() == original
 
     def test_default_mode_builds_only_the_umbrella(self, tmp_path, monkeypatch, mutate):
         source, original, built, report, argv = self._fixture(
-            tmp_path, monkeypatch, mutate, lambda module: (0, '', False))
-        monkeypatch.setattr('sys.argv', argv + ['--subject', 'ta=a;tb=b', '--max-mutants', '2'])
+            tmp_path, monkeypatch, mutate, lambda module: (0, "", False)
+        )
+        monkeypatch.setattr("sys.argv", argv + ["--subject", "ta=a;tb=b", "--max-mutants", "2"])
         mutate.main()
         data = json.loads(report.read_text())
         assert built and set(built) == {UMBRELLA}
-        assert data['build_scope'] == 'spec-module' and 'targeted_modules' not in data
-        for record in data['mutants']:
-            assert record['built_modules'] == [UMBRELLA]
-            assert 'not-built' not in record['verdict'].values()
-        assert data['theorems']['ta']['coverage_score'] is not None
+        assert data["build_scope"] == "spec-module" and "targeted_modules" not in data
+        for record in data["mutants"]:
+            assert record["built_modules"] == [UMBRELLA]
+            assert "not-built" not in record["verdict"].values()
+        assert data["theorems"]["ta"]["coverage_score"] is not None
         assert source.read_text() == original
 
-    def test_mutation_adequacy_accepts_not_built_only_off_subject(self, tmp_path, monkeypatch, mutate):
+    def test_mutation_adequacy_accepts_not_built_only_off_subject(
+        self, tmp_path, monkeypatch, mutate
+    ):
         from conftest import SCRIPTS, load
-        security = load(str(Path(SCRIPTS)/'security_specs.py'), 'af_security_specs_mutate_test')
-        source, original, built, report, argv = self._fixture(tmp_path, monkeypatch, mutate,
-                                                              self._killing)
-        monkeypatch.setattr('sys.argv', argv + ['--subject', 'ta=a;tb=b', '--targeted-parts',
-                                                '--max-mutants', '2'])
+
+        security = load(str(Path(SCRIPTS) / "security_specs.py"), "af_security_specs_mutate_test")
+        source, original, built, report, argv = self._fixture(
+            tmp_path, monkeypatch, mutate, self._killing
+        )
+        monkeypatch.setattr(
+            "sys.argv", argv + ["--subject", "ta=a;tb=b", "--targeted-parts", "--max-mutants", "2"]
+        )
         assert mutate.main() == 0
         data = json.loads(report.read_text())
-        assert security.mutation_adequate(data, 'ta', 'a')
-        assert security.mutation_adequate(data, 'tb', 'b')
+        assert security.mutation_adequate(data, "ta", "a")
+        assert security.mutation_adequate(data, "tb", "b")
         # The same records under the umbrella scope would mean a theorem was built and gave
         # no verdict, which is not acceptable evidence.
-        assert not security.mutation_adequate(dict(data, build_scope='spec-module'), 'ta', 'a')
+        assert not security.mutation_adequate(dict(data, build_scope="spec-module"), "ta", "a")
         # And a mutant of the theorem's own subject must have built it.
-        own = next(r for r in data['mutants'] if r['decl'] == 'a')
-        own['verdict']['ta'] = 'not-built'
-        assert not security.mutation_adequate(data, 'ta', 'a')
+        own = next(r for r in data["mutants"] if r["decl"] == "a")
+        own["verdict"]["ta"] = "not-built"
+        assert not security.mutation_adequate(data, "ta", "a")
 
 
 class TestDiagnosticCalibration:
@@ -481,47 +643,47 @@ class TestDiagnosticCalibration:
     """
 
     def test_output_that_parsed_is_ok(self, mutate):
-        status, _ = mutate.error_lines_sanity(['Foo.lean:2:25: error: type mismatch\n'])
-        assert status == 'ok'
+        status, _ = mutate.error_lines_sanity(["Foo.lean:2:25: error: type mismatch\n"])
+        assert status == "ok"
 
     def test_the_severity_first_shape_is_also_ok(self, mutate):
-        status, _ = mutate.error_lines_sanity(['error: Foo.lean:2:25: type mismatch\n'])
-        assert status == 'ok'
+        status, _ = mutate.error_lines_sanity(["error: Foo.lean:2:25: type mismatch\n"])
+        assert status == "ok"
 
     def test_a_drifted_diagnostic_format_is_broken(self, mutate):
         """The regression that matters: a file and line are plainly there, and neither
         strict pattern can read them."""
         status, detail = mutate.error_lines_sanity(
-            ['error: in Foo.lean at line 2, column 25: type mismatch\n'])
-        assert status == 'broken'
-        assert 'attribut' in detail.lower()
+            ["error: in Foo.lean at line 2, column 25: type mismatch\n"]
+        )
+        assert status == "broken"
+        assert "attribut" in detail.lower()
 
     def test_output_with_no_diagnostic_shape_is_unavailable(self, mutate):
         """A stubbed `lake`, a killed process or a missing toolchain produces failures
         with nothing diagnostic in them. That is not evidence the format changed, and
         treating it as such aborted a harness driving `lake` through a stub."""
-        status, detail = mutate.error_lines_sanity(
-            ['error: no default toolchain configured\n', ''])
-        assert status == 'unavailable'
-        assert 'nothing to calibrate' in detail.lower()
+        status, detail = mutate.error_lines_sanity(["error: no default toolchain configured\n", ""])
+        assert status == "unavailable"
+        assert "nothing to calibrate" in detail.lower()
 
     def test_it_needs_no_subprocess_and_no_toolchain(self, mutate, monkeypatch):
         def explode(*a, **k):
-            raise AssertionError('error_lines_sanity must not shell out')
+            raise AssertionError("error_lines_sanity must not shell out")
 
-        monkeypatch.setattr(mutate.subprocess, 'run', explode)
-        monkeypatch.setattr(mutate.subprocess, 'Popen', explode)
-        assert mutate.error_lines_sanity(['Foo.lean:2:1: error: x\n'])[0] == 'ok'
+        monkeypatch.setattr(mutate.subprocess, "run", explode)
+        monkeypatch.setattr(mutate.subprocess, "Popen", explode)
+        assert mutate.error_lines_sanity(["Foo.lean:2:1: error: x\n"])[0] == "ok"
 
     def test_the_gate_refuses_to_score_when_attribution_is_broken(self, mutate):
         src = Path(mutate.__file__).read_text()
-        assert 'ATTRIBUTION_BROKEN' in src
+        assert "ATTRIBUTION_BROKEN" in src
         assert 'if status == "broken":' in src
 
     def test_the_check_only_runs_once_something_went_unattributed(self, mutate):
         """Diagnosis, not a toll on every run: a run in which every mutant was
         attributed has already demonstrated that attribution works."""
         src = Path(mutate.__file__).read_text()
-        probe = src.index('status, detail = error_lines_sanity(')
-        guard = src.index('if coarse:', src.index('=== mutation score ==='))
-        assert guard < probe, 'the check must sit inside the `if coarse:` branch'
+        probe = src.index("status, detail = error_lines_sanity(")
+        guard = src.index("if coarse:", src.index("=== mutation score ==="))
+        assert guard < probe, "the check must sit inside the `if coarse:` branch"

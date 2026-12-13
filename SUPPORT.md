@@ -51,4 +51,3 @@ report that matches an entry there is still worth filing, because it means the f
 did not hold. A report that the model *holed* where the runtime gave a value is a
 coverage gap, not a divergence, and belongs in the issue tracker under that label --
 those are ranked and priced in `README.md`'s gap table.
-
