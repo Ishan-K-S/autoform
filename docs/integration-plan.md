@@ -89,7 +89,7 @@ Known inconsistency to keep in view: the Rust assure path emits `guarantee.statu
 ### (b) Recording
 `--supporting formalize=artifacts/harness/<Module>`. The reader loads `<dir>/report.json` and
 records `sha256` of that file, `schema_version`, claim counts by status (from `claims`, whose
-`status` field is at `harness/pipeline.py:569-571`... see UNVERIFIED below), and
+`status` field is set at `harness/pipeline.py:568`; see UNVERIFIED below), and
 `len(findings)`, `len(model_defects)`. `raises_guarantee: false`. A harness `PROVED` claim is a
 kernel result about a claim the harness chose (`harness/pipeline.py:10-11`), not about the
 conformance theorems in `guarantee.json`, so it is shown beside, never merged into,
@@ -106,8 +106,7 @@ a `formalize` run with exit 1 yields `status: findings` and leaves assure's exit
 in the item only. (A later opt-in `--fail-on-supporting` is deliberately not proposed; see Q2.)
 
 ### (d) Tests proving no regression
-1. `test_assurance.py`, `test_cli.py`, `test_harness.py` unchanged and green (all three
-   pass on this branch's HEAD: 63, 14, 39 passed or skipped as run here).
+1. `test_assurance.py`, `test_cli.py`, `test_harness.py` unchanged and green (measured on this HEAD: test_assurance.py + test_harness.py together 102 passed, 2 skipped; test_cli.py 14 passed).
 2. New: run `Assurance.finish()` twice on the same fixture tree (pattern of
    `tests/test_assurance.py:404-415`), with and without `supporting=[('formalize', dir)]`;
    assert `guarantee.json` bytes equal, `run.json` equal after dropping `updated_at` and
@@ -122,7 +121,7 @@ in the item only. (A later opt-in `--fail-on-supporting` is deliberately not pro
 
 ### (e) Open questions for the owner
 - Q-F1. Should harness results be tied to the assure run (same module and same
-  `model_sha256`, `harness/pipeline.py:185`) and flagged `stale` if the model hash differs?
+  `model_sha256`, `harness/pipeline.py:186`) and flagged `stale` if the model hash differs?
   Proposed yes; needs the owner to confirm the field to compare.
 - Q-F2. Is a refuted harness claim something the owner wants surfaced prominently in
   `summary.md` even though it does not affect status?
@@ -142,9 +141,9 @@ in the item only. (A later opt-in `--fail-on-supporting` is deliberately not pro
   `run.json` (`assure.py:129-134`). Both are fine while the dirs differ; the reader must never
   be pointed at `artifacts/pipeline/<Module>`.
 - `report.json` has `totals` and `findings.potential_bugs` (`nl/report.py:276-316`);
-  `run()` returns `potential_bugs` (`nl/pipeline.py:422-423`). Its trust labelling is in
+  `run()` returns `potential_bugs` (`nl/pipeline.py:423`). Its trust labelling is in
   `TRUST` (`nl/report.py:315`). It also writes pytest files into the target's
-  `tests/autoform_generated/` unless `--no-emit` (`nl/pipeline.py:27-29` docstring, `emit` stage).
+  `tests/autoform_generated/` unless `--no-emit` (`nl/pipeline.py:27-29` docstring and `nl/pipeline.py:205`).
 - It spends model money (`budget_usd`, `cost_usd`, `nl/pipeline.py:236-238`). Statuses such as
   "bounded holds" come from checks, and the judge never sets a status (docstring
   `nl/pipeline.py:25-26`).
@@ -153,8 +152,8 @@ in the item only. (A later opt-in `--fail-on-supporting` is deliberately not pro
 `--supporting autoformalize=artifacts/nl/<Module>`. Reader loads `<dir>/report.json` and
 `<dir>/run.json`; records sha256 of `report.json`, `run.json['mode']`, `run.json['judge']`,
 `cost_usd`, the `totals` object copied verbatim, `potential_bugs`, per-stage status map
-(`ok/failed/blocked/disabled`, `nl/pipeline.py:218-231`), and `emit` summary counts
-(`nl/pipeline.py:556-559` print block). Mark every level-L0 result as model-validated
+(`ok/failed/blocked/disabled`, stage loop from `nl/pipeline.py:239`), and `emit` summary counts
+(`nl/pipeline.py:564` print block). Mark every level-L0 result as model-validated
 (docstring `nl/pipeline.py:10-13`), never as proof of the source. `raises_guarantee: false`.
 Emitted tests are listed as a count only; assure must not execute them.
 
@@ -184,8 +183,8 @@ Unchanged: 0 clean, 1 potential bugs, 2 preflight error or no `translation.json`
 
 ### (a) What it writes today
 - `cli.py:1226-1227` requires `--files`; `_regress` dispatches to `_regress_machine`
-  (`cli.py:895-896`).
-- `_regress` first sets `out = <workspace>/artifacts/regression/<Module>` (`cli.py:893-894`).
+  (`cli.py:900-901`).
+- `_regress` first sets `out = <workspace>/artifacts/regression/<Module>` (`cli.py:898`).
 - `_regress_machine` (`cli.py:1024-1049`) runs `scripts/machine_regress.py ... --out <out>/machine`
   and writes `<out>/runs.json` (refs and commits, `cli.py:1041-1044`).
 - `machine_regress.py` writes `regression.json` and `regression.md` (`machine_regress.py:600-601`).
@@ -225,7 +224,7 @@ verdict is `findings`, `incomplete` is `incomplete`.
 - Q-M1. A regression is two-revision; should assure require the head label to equal the
   assure source commit (`guarantee.json`'s `repository.commit`, `guarantee.py:201-202`) before
   accepting it, and otherwise mark it `mismatched`?
-- Q-M2. Should the same-module-name constraint (`cli.py:1281-1282` module validated, regress
+- Q-M2. Should the same-module-name constraint (`cli.py:1278` module validated, regress
   uses one name for both revisions) matter for machine mode, which does not use a Lean module?
 
 ## 5. The Rust path
@@ -263,8 +262,8 @@ Add: a schema test asserting the Rust `run.json` keys the reader depends on.
 
 ### 5B. Rust regress (`scripts/rust_regress.py`)
 
-(a) `cli.py:897-898` routes `regress` with `--lang rust` (or auto-detected Cargo library
-at base, `cli.py:882-885`, `_cargo_library_at` at `cli.py:964`) to `_regress_rust`
+(a) `cli.py:902-903` routes `regress` with `--lang rust` (or auto-detected Cargo library
+at base, `cli.py:892`, `_cargo_library_at` at `cli.py:964`) to `_regress_rust`
 (`cli.py:995-1021`), which runs `rust_regress.py --out <out>/rust` and writes
 `<out>/runs.json`. The script writes `rust-regression.json`, `rust-regression.md`
 (`rust_regress.py:358-360`) or, on a tool failure, `rust-regress-error.json`
@@ -307,8 +306,8 @@ sentence added when this lands ("supporting evidence never changes this").
 
 ## 7. Tests that prove "no regression" for the whole change
 
-Run on the current tree (this branch, before any change): `test_assurance.py` 63 passed;
-`test_cli.py` 14 passed; `test_harness.py` all passed with 2 skipped; `test_machine_regress.py`
+Run on the current tree (this branch, before any change): `test_assurance.py` + `test_harness.py` together 102 passed, 2 skipped;
+`test_cli.py` 14 passed; `test_machine_regress.py`
 7 passed; `test_rust_regress.py` 6 passed, 2 skipped; `test_regression.py` 14 passed, 1 skipped
 (each run with `-x`, so a failure would have stopped; none occurred). These must be identical
 after.
