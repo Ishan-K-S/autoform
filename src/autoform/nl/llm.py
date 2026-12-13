@@ -17,7 +17,10 @@ Backends (`AUTOFORM_CLAUDE_AUTH`):
            proving agents (`autoform.harness.prover.ClaudeCodeAgent`) still need the CLI.
   bedrock  Claude on Amazon Bedrock through the same SDK's `AnthropicBedrock` client. AWS
            credentials come from the standard chain (environment, shared profile, role);
-           the region from `AWS_REGION` or `AWS_DEFAULT_REGION`; the model is a Bedrock
+           the region from `AWS_REGION` or `AWS_DEFAULT_REGION`; the named profile from
+           `AUTOFORM_AWS_PROFILE`, else the standard `AWS_PROFILE`, else the default chain
+           (it is checked against the AWS config files before any call, and passed to the
+           proving agents' `claude` child too); the model is a Bedrock
            model id or inference profile in `AUTOFORM_LLM_MODEL` (there is no default,
            because Bedrock ids differ by region and account). Spend is estimated from the
            response usage and Anthropic's list prices (`PRICES`), matched by the Claude
@@ -393,18 +396,94 @@ def claude_env() -> dict:
     """The environment for a `claude` child process under the chosen authentication.
     Raises LLMError when the egress policy does not allow the backend the child reaches."""
     mode = claude_auth()
-    require_backend(cli_backend(mode), f"the claude CLI (AUTOFORM_CLAUDE_AUTH={mode})")
+    backend = cli_backend(mode)
+    require_backend(backend, f"the claude CLI (AUTOFORM_CLAUDE_AUTH={mode})")
     if mode == "bedrock":
         # The proving agents run the claude CLI; this routes it through Bedrock with the
         # same AWS credentials and region the SDK client uses.
-        return dict(os.environ, CLAUDE_CODE_USE_BEDROCK="1")
-    if mode in ("api-key", "api"):
-        return dict(os.environ)
-    return {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+        env = dict(os.environ, CLAUDE_CODE_USE_BEDROCK="1")
+    elif mode in ("api-key", "api"):
+        env = dict(os.environ)
+    else:
+        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    # The child goes to Bedrock (forced by autoform, or by CLAUDE_CODE_USE_BEDROCK=1): hand it
+    # the profile autoform was told to use, which the AWS SDKs read from AWS_PROFILE.
+    explicit = os.environ.get(PROFILE_ENV, "").strip()
+    if backend == "bedrock" and explicit:
+        env["AWS_PROFILE"] = explicit
+    return env
 
 
 def bedrock_region() -> str:
     return os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or ""
+
+
+PROFILE_ENV = "AUTOFORM_AWS_PROFILE"
+
+
+def bedrock_profile() -> str:
+    """The AWS profile Bedrock calls use: `AUTOFORM_AWS_PROFILE`, else the standard
+    `AWS_PROFILE`, else "" (boto3's default credential chain)."""
+    return os.environ.get(PROFILE_ENV, "").strip() or os.environ.get("AWS_PROFILE", "").strip()
+
+
+def aws_profile_files() -> tuple[Path, Path]:
+    """(shared credentials file, config file), honouring the standard override variables."""
+    home = Path.home() / ".aws"
+    return (
+        Path(os.environ.get("AWS_SHARED_CREDENTIALS_FILE") or home / "credentials"),
+        Path(os.environ.get("AWS_CONFIG_FILE") or home / "config"),
+    )
+
+
+def aws_profile_exists(profile: str) -> bool:
+    """Whether `profile` is defined in the AWS credentials or config file. `default` is always
+    accepted: boto3 resolves it from the environment or a role when no file defines it. Only the
+    section names are read, never a secret."""
+    import configparser
+
+    if not profile or profile == "default":
+        return True
+    credentials, config = aws_profile_files()
+    for path, prefix in ((credentials, ""), (config, "profile ")):
+        parser = configparser.RawConfigParser(strict=False)
+        try:
+            parser.read(path, encoding="utf-8")
+        except (OSError, configparser.Error, UnicodeDecodeError):
+            continue
+        if any(name.strip() == prefix + profile for name in parser.sections()):
+            return True
+    return False
+
+
+def check_bedrock_profile() -> str:
+    """The profile in effect, or "" for the default chain; LLMError if a named one is not
+    defined anywhere, before a call fails with a botocore traceback halfway through a run."""
+    profile = bedrock_profile()
+    if profile and not aws_profile_exists(profile):
+        credentials, config = aws_profile_files()
+        raise LLMError(
+            f"AWS profile {profile!r} (from "
+            f"{PROFILE_ENV if os.environ.get(PROFILE_ENV, '').strip() else 'AWS_PROFILE'}) is "
+            f"defined in neither {credentials} nor {config}; see `aws configure list-profiles`"
+        )
+    return profile
+
+
+def _aws_hint(exc: BaseException) -> str:
+    """What to do about a credential failure, appended to the error; "" for anything else."""
+    name, profile = type(exc).__name__, bedrock_profile()
+    flag = f" --profile {profile}" if profile else ""
+    if name in ("SSOTokenLoadError", "UnauthorizedSSOTokenError", "TokenRetrievalError") or (
+        "ExpiredToken" in str(exc) or "expired" in str(exc).lower()
+    ):
+        return f" (credentials expired or not logged in: run `aws sso login{flag}` or refresh them)"
+    if name in ("NoCredentialsError", "PartialCredentialsError", "CredentialRetrievalError"):
+        where = f"profile {profile!r}" if profile else "the default chain"
+        return f" (no usable AWS credentials from {where}; set {PROFILE_ENV} or AWS_PROFILE)"
+    if name == "ProfileNotFound":
+        return f" (see `aws configure list-profiles`; {PROFILE_ENV} or AWS_PROFILE names it)"
+    return ""
 
 
 def api_model(model: str | None = None) -> str:
@@ -467,7 +546,11 @@ def api_client():
             try:
                 import anthropic
 
-                _API_CLIENT = anthropic.AnthropicBedrock(aws_region=region)
+                kwargs = dict(aws_region=region)
+                profile = check_bedrock_profile()
+                if profile:
+                    kwargs["aws_profile"] = profile
+                _API_CLIENT = anthropic.AnthropicBedrock(**kwargs)
             except ImportError as exc:
                 raise LLMError(
                     "AUTOFORM_CLAUDE_AUTH=bedrock needs the anthropic SDK with its Bedrock extra: "
@@ -547,8 +630,9 @@ def ask_api(prompt: str, *, model: str | None = None, timeout: int = 1800) -> tu
             model=model, max_tokens=API_MAX_TOKENS, messages=[{"role": "user", "content": prompt}]
         )
     except _api_errors() as exc:  # the SDK's APIError family: status, connection and timeout errors
+        hint = _aws_hint(exc) if claude_auth() == "bedrock" else ""
         raise _failure(
-            f"model error ({type(exc).__name__}): {str(exc)[:500]}",
+            f"model error ({type(exc).__name__}): {str(exc)[:500]}{hint}",
             _api_failure_kind(exc),
             _retry_after(exc),
         ) from exc
