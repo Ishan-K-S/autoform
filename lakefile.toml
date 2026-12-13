@@ -1,6 +1,6 @@
 name = "autoform"
 # Kept equal to the package version in pyproject.toml (scripts/release_check.sh checks).
-version = "0.0.1"
+version = "0.1.1"
 defaultTargets = ["Autoform"]
 
 [leanOptions]
