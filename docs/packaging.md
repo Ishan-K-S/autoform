@@ -28,7 +28,8 @@ does not publish a release.
 
 ## Tools and workspace
 
-Install elan/Lean and Joern as described in [running.md](running.md). Source runs
+`autoform setup` installs elan/Lean, Joern and a JDK ([install.md](install.md)); the manual route is in
+[running.md](running.md). Source runs
 also need the corresponding runtime: CPython, `cc`/`c++`, Java/Javac, Go, Node,
 or Kotlin/JVM. Kotlin can use Joern's bundled Kotlin compiler. Machine runs need
 Lean and the `machine` extra; assembling `.s` files also needs clang. These external

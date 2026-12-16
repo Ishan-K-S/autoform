@@ -20,6 +20,10 @@ flowchart LR
 
 ## 1. Prerequisites
 
+**Shortest route:** `autoform setup` installs the pinned Lean toolchain, Joern and (if you have
+none) a JDK without `sudo` ([install.md](install.md)). The sections below are the manual route and
+the reasons for the pins.
+
 ### One command: `scripts/bootstrap.sh`
 
 From a fresh clone, this installs everything below and ends in the trust audit's `VERDICT: PASS`, or fails at a named step:

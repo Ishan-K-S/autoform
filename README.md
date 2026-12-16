@@ -21,15 +21,24 @@ arbitrary software, and its reports say so. See [release acceptance](docs/releas
 
 ## Install
 
-Python 3.10+ on macOS or Linux. External prerequisites: Git, Lean via `elan`, Joern,
-and the runtime of each source language you want compared (CPython, `cc`, Java, Go,
-Node, Kotlin). `autoform doctor` names every missing one and how to install it.
+Python 3.10+ on macOS or Linux. Autoform also needs Git, Lean via `elan`, Joern (which
+needs a JDK 17+), and the runtime of each source language you want compared (CPython, `cc`,
+Java, Go, Node, Kotlin). `autoform doctor` names every missing one and how to install it.
 
 ```sh
 git clone https://github.com/mbhatt1/autoform && cd autoform
 python -m pip install '.[machine]'      # omit [machine] for source code only
-autoform doctor
+autoform setup                          # installs Lean, Joern and, if you have none, a JDK
+autoform doctor                         # every required tool present and matching its pin
+autoform demo                           # translate and check the bundled C example
 ```
+
+`autoform setup` downloads only from one place (a GitHub Release named in `toolchains.json`),
+checks every file against a pinned SHA-256, needs no `sudo`, and edits no shell profile.
+There is also a one-line installer that needs only `curl` and `tar`. See
+[docs/install.md](docs/install.md); how the Release is built is in [docs/mirror.md](docs/mirror.md).
+`scripts/bootstrap.sh` remains the route for a developer who wants a fresh clone taken
+through the full CI closure and audit.
 
 autoform is not on PyPI yet: install from a checkout as above. `v0.0.1` is tagged and has
 a GitHub release, but the package has not been published, so `pip install autoform-lean`
