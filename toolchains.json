@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "mirror": {
+    "repository": "Ishan-K-S/autoform",
+    "tag": "toolchains-1",
+    "manifest": "mirror-manifest.json",
+    "manifest_sha256": null,
+    "base_url": "https://github.com/Ishan-K-S/autoform/releases/download/toolchains-1"
+  },
+  "platforms": [
+    "linux-arm64",
+    "linux-x86_64",
+    "macos-arm64",
+    "macos-x86_64"
+  ],
+  "components": {
+    "joern": {
+      "version": "4.0.606",
+      "license": "Apache-2.0",
+      "source": "github.com/joernio/joern",
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "joern-4.0.606-macos-arm64.zip",
+          "upstream_url": "https://github.com/joernio/joern/releases/download/v4.0.606/joern-cli-macos-arm64.zip",
+          "size": 1760309774,
+          "sha256": "19d32b7646f850bb3f76eca7bce61584942d80bcb9ada24537d9f4878eb43dc3"
+        },
+        "macos-x86_64": {
+          "mirror_name": "joern-4.0.606-macos-x86_64.zip",
+          "upstream_url": "https://github.com/joernio/joern/releases/download/v4.0.606/joern-cli-macos-x86_64.zip",
+          "size": 1765317867,
+          "sha256": "b3ff7e18eba9b8a693b79b66a5b3d94d99f989fb1b058963f8e31d4def85b281"
+        },
+        "linux-x86_64": {
+          "mirror_name": "joern-4.0.606-linux-x86_64.zip",
+          "upstream_url": "https://github.com/joernio/joern/releases/download/v4.0.606/joern-cli-linux-x86_64.zip",
+          "size": 1821046649,
+          "sha256": "d0422be3ba2ea9edfba7ae1b818eb2e3b0ad3564aabd408487716ce62fc76f09"
+        },
+        "linux-arm64": {
+          "mirror_name": "joern-4.0.606-linux-arm64.zip",
+          "upstream_url": "https://github.com/joernio/joern/releases/download/v4.0.606/joern-cli-linux-arm64.zip",
+          "size": 1815755455,
+          "sha256": "8dc1dd07180059f5ae641d8068e3938f1c04ba85b107508fa7e1406a6a97c457"
+        }
+      }
+    },
+    "lean": {
+      "version": "4.30.0-rc1",
+      "toolchain": "leanprover/lean4:v4.30.0-rc1",
+      "license": "Apache-2.0",
+      "source": "github.com/leanprover/lean4",
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "lean-4.30.0-rc1-macos-arm64.zip",
+          "upstream_url": "https://github.com/leanprover/lean4/releases/download/v4.30.0-rc1/lean-4.30.0-rc1-darwin_aarch64.zip",
+          "size": 733714505,
+          "sha256": "e352cd5d52f449b94e5328b736f51948465cddd2703c99ca5ae2291554da3743"
+        },
+        "macos-x86_64": {
+          "mirror_name": "lean-4.30.0-rc1-macos-x86_64.zip",
+          "upstream_url": "https://github.com/leanprover/lean4/releases/download/v4.30.0-rc1/lean-4.30.0-rc1-darwin.zip",
+          "size": 738237850,
+          "sha256": "4205fd1f1f6f3f37f59bfb1fca5d7d11b7751e18f071008ae4de56cdaab77cc7"
+        },
+        "linux-x86_64": {
+          "mirror_name": "lean-4.30.0-rc1-linux-x86_64.zip",
+          "upstream_url": "https://github.com/leanprover/lean4/releases/download/v4.30.0-rc1/lean-4.30.0-rc1-linux.zip",
+          "size": 825794717,
+          "sha256": "b2293b2003350c456aec8f954f75e0743a1cf0b63e3127e0c90d7c430e7dec49"
+        },
+        "linux-arm64": {
+          "mirror_name": "lean-4.30.0-rc1-linux-arm64.zip",
+          "upstream_url": "https://github.com/leanprover/lean4/releases/download/v4.30.0-rc1/lean-4.30.0-rc1-linux_aarch64.zip",
+          "size": 824454402,
+          "sha256": "a70829d2f2ea1b1752b6b805b2b2acb76b3e38be4ee71e6717d5ed8f9d8467e1"
+        }
+      }
+    },
+    "elan": {
+      "version": "4.5.0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "github.com/leanprover/elan",
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "elan-4.5.0-macos-arm64.tar.gz",
+          "upstream_url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-aarch64-apple-darwin.tar.gz",
+          "size": 2228884,
+          "sha256": "168e74a381e01c4d6d322f04dc72ab08fec416cbfb3aaa7805f209231f61acf6"
+        },
+        "macos-x86_64": {
+          "mirror_name": "elan-4.5.0-macos-x86_64.tar.gz",
+          "upstream_url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-apple-darwin.tar.gz",
+          "size": 2365881,
+          "sha256": "bc2d0b6e303237480fe03080469f758748775a3f84d84c979e6ecce0517f425e"
+        },
+        "linux-x86_64": {
+          "mirror_name": "elan-4.5.0-linux-x86_64.tar.gz",
+          "upstream_url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz",
+          "size": 5350019,
+          "sha256": "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
+        },
+        "linux-arm64": {
+          "mirror_name": "elan-4.5.0-linux-arm64.tar.gz",
+          "upstream_url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-aarch64-unknown-linux-gnu.tar.gz",
+          "size": 5465029,
+          "sha256": "bcbd317af7c5b6a14c55cbaa601045f4bd2513ec36ae38cc0764bd894e270695"
+        }
+      }
+    },
+    "jdk": {
+      "version": "21.0.13.1+2",
+      "license": "GPL-2.0 WITH Classpath-exception-2.0",
+      "source": "github.com/adoptium/temurin21-binaries",
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "jdk-21.0.13.1_2-macos-arm64.tar.gz",
+          "upstream_url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "size": 199772678,
+          "sha256": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
+        },
+        "macos-x86_64": {
+          "mirror_name": "jdk-21.0.13.1_2-macos-x86_64.tar.gz",
+          "upstream_url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "size": 193986883,
+          "sha256": "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d"
+        },
+        "linux-x86_64": {
+          "mirror_name": "jdk-21.0.13.1_2-linux-x86_64.tar.gz",
+          "upstream_url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "size": 207869899,
+          "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+        },
+        "linux-arm64": {
+          "mirror_name": "jdk-21.0.13.1_2-linux-arm64.tar.gz",
+          "upstream_url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "size": 206031041,
+          "sha256": "8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1"
+        }
+      }
+    },
+    "python": {
+      "version": "3.12.16",
+      "license": "PSF-2.0",
+      "source": "github.com/astral-sh/python-build-standalone",
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "python-3.12.16-macos-arm64.tar.gz",
+          "upstream_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only.tar.gz",
+          "size": 22885300,
+          "sha256": "8f49cf65aeaf5f9e412ba809c8fd298bdd062e51995dcbe68fc566d70495ead4"
+        },
+        "macos-x86_64": {
+          "mirror_name": "python-3.12.16-macos-x86_64.tar.gz",
+          "upstream_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-apple-darwin-install_only.tar.gz",
+          "size": 22417057,
+          "sha256": "b97d29d167d50b9e266b853edfcf8a2ff7923fb063cdf72c7e8f62e4ea9fc2f6"
+        },
+        "linux-x86_64": {
+          "mirror_name": "python-3.12.16-linux-x86_64.tar.gz",
+          "upstream_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+          "size": 59846364,
+          "sha256": "bcf13b51a5db1de95ae4e72498c0d46f14dd79a7fee55b58cb7f4166687b9093"
+        },
+        "linux-arm64": {
+          "mirror_name": "python-3.12.16-linux-arm64.tar.gz",
+          "upstream_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+          "size": 47456695,
+          "sha256": "71bdb4f0109369e12e46517eaf12b0b665164afa7742845e7bca9344ae66e7ae"
+        }
+      }
+    },
+    "lake-packages": {
+      "license": "see each package",
+      "source": "lake-manifest.json (pinned revisions)",
+      "fingerprint": "cc0c7ca12026",
+      "packages": [
+        {
+          "name": "aesop",
+          "url": "https://github.com/leanprover-community/aesop.git",
+          "rev": "f74c7555aaa94eadd7b7bff9170f7983f92aac21"
+        },
+        {
+          "name": "specimen",
+          "url": "https://github.com/strata-org/specimen.git",
+          "rev": "c991edb5e2a7d836bd4e42cb3a02897e0c2ea788"
+        },
+        {
+          "name": "batteries",
+          "url": "https://github.com/leanprover-community/batteries",
+          "rev": "bf597c77bf9b8e66720d724928207f5911533113"
+        },
+        {
+          "name": "proofwidgets",
+          "url": "https://github.com/leanprover-community/ProofWidgets4",
+          "rev": "0cef4e5f8cc8b127065d54afa578948483fea504"
+        },
+        {
+          "name": "plausible",
+          "url": "https://github.com/leanprover-community/plausible",
+          "rev": "264309b5c0c10e569025a53ab6440a45c03133e4"
+        }
+      ],
+      "asset": {
+        "mirror_name": "lake-packages-cc0c7ca12026.tar.gz"
+      }
+    },
+    "wheelhouse": {
+      "license": "see each wheel",
+      "source": "PyPI, pinned in pyproject.toml",
+      "python": "3.12",
+      "requirements": [
+        "hypothesis>=6,<7"
+      ],
+      "machine": [
+        "pypcode==3.3.3",
+        "pyelftools==0.33",
+        "macholib==1.16.4",
+        "pefile==2024.8.26"
+      ],
+      "assets": {
+        "macos-arm64": {
+          "mirror_name": "wheelhouse-macos-arm64.tar.gz"
+        },
+        "macos-x86_64": {
+          "mirror_name": "wheelhouse-macos-x86_64.tar.gz"
+        },
+        "linux-x86_64": {
+          "mirror_name": "wheelhouse-linux-x86_64.tar.gz"
+        },
+        "linux-arm64": {
+          "mirror_name": "wheelhouse-linux-arm64.tar.gz"
+        }
+      }
+    }
+  }
+}

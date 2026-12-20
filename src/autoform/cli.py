@@ -180,9 +180,16 @@ def _oracle_arguments(command):
 
 
 def environment():
-    env = dict(os.environ)
+    """The environment every child process runs in.
+
+    `tool_environment` makes the tools `autoform setup` installed (and ones commonly
+    installed by hand, such as Homebrew's keg-only openjdk) reachable without the user
+    editing PATH or exporting JAVA_HOME. ~/.elan/bin is still always first.
+    """
+    from .setup import tool_environment
+
+    env = tool_environment(dict(os.environ))
     env["AUTOFORM_PYTHON"] = sys.executable
-    env["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + env.get("PATH", "")
     return env
 
 
@@ -242,10 +249,16 @@ def _run_command(command, *, env, cleanup_timeout=10, timeout=None):
                 signal.signal(signum, handler)
 
 
+def _min_java():
+    from .setup import MIN_JAVA
+
+    return MIN_JAVA
+
+
 _JOERN_JAR = re.compile(r"^io\.joern\.joern-cli-(.+)\.jar$")
 # Required to get from a checkout/URL to a kernel-checked result. Everything else is
 # needed only for a particular source language or for the machine-code frontend.
-_REQUIRED = ("python", "git", "lake", "lean", "leanchecker", "joern")
+_REQUIRED = ("python", "git", "lake", "lean", "leanchecker", "joern", "jvm")
 
 # Which source languages an OPTIONAL runtime gates. A missing entry here is a
 # warning, never an error: translation and the kernel proofs still run, and only the
@@ -359,24 +372,7 @@ def install_hint(name, lean_toolchain=None, joern_pin=None):
         # dnf/yum/apk and that family's package name; Debian-family and unknown hosts keep
         # the apt lines below.
         return linux_install({"javac": "java", "node": "nodejs", "ld.lld": "lld"}.get(name, name))
-    lean_line = (
-        "curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain "
-        + (lean_toolchain or "$(cat lean-toolchain)")
-        + "   # then: export PATH=$HOME/.elan/bin:$PATH"
-    )
-    joern_v = joern_pin or "<pinned version in joern-version>"
-    # The release ships per-platform zips only (a plain joern-cli.zip is a 404), each with
-    # a .sha512 that names it target/<asset>; scripts/bootstrap.sh checks the committed pin.
-    machine = os.uname().machine if hasattr(os, "uname") else ""
-    asset = (
-        f"joern-cli-{'macos' if mac else 'linux'}-"
-        f"{'arm64' if machine in ('arm64', 'aarch64') else 'x86_64'}.zip"
-    )
-    joern_line = (
-        f"curl -fL -o joern-cli.zip https://github.com/joernio/joern/releases/download/v{joern_v}/{asset} "
-        "&& mkdir -p ~/joern && unzip -q joern-cli.zip -d ~/joern   "
-        "# check it against its .sha512 (pinned in joern-sha512) first; needs a JDK (temurin 21); see docs/running.md §1"
-    )
+    setup = "autoform setup   # installs it from the pinned mirror: no sudo, no PATH edits"
     jdk = (
         "brew install --cask temurin@21"
         if mac
@@ -390,10 +386,12 @@ def install_hint(name, lean_toolchain=None, joern_pin=None):
         else "sudo apt-get install -y git"
         if linux
         else "install git from https://git-scm.com",
-        "lake": lean_line,
-        "lean": lean_line,
-        "leanchecker": lean_line + "   # leanchecker ships with the toolchain (v4.28.0+)",
-        "joern": joern_line,
+        "lake": setup,
+        "lean": setup,
+        "joern": setup,
+        "leanchecker": setup + "   (leanchecker ships with the toolchain)",
+        "jvm": setup + f"   # or install any JDK {_min_java()}+ yourself: {jdk}",
+        "greadlink": setup + "   # or: brew install coreutils",
         "java": jdk,
         "javac": jdk,
         "go": "brew install go"
@@ -432,7 +430,7 @@ def install_hint(name, lean_toolchain=None, joern_pin=None):
         return "python -m pip install 'autoform-lean[machine]'"
     if name in _RUST_TOOLS:
         return rust_install_hint(name)
-    return hints.get(name, "see docs/running.md §1")
+    return hints.get(name, "see docs/install.md")
 
 
 _RUST_TOOLS = ("cargo", "rust-toolchain", "charon", "aeneas", "aeneas-lean-project")
@@ -800,8 +798,10 @@ def doctor_report(env):
     lean_pin = toolchain.split(":v")[-1] if toolchain and ":v" in toolchain else None
     tools, problems, warnings = {}, [], []
 
+    required_names = set(_REQUIRED) | ({"greadlink"} if sys.platform == "darwin" else set())
+
     def record(name, path, found=None, expected=None, note=None, status=None):
-        required = name in _REQUIRED
+        required = name in required_names
         if status is None:
             if path is None:
                 status = "missing"
@@ -861,6 +861,21 @@ def doctor_report(env):
     path, found, note = joern_report(env)
     record("joern", path, found=found, expected=joern_pin, note=note)
 
+    # Joern is a JVM program and its launcher scripts call greadlink on macOS: both are
+    # prerequisites of `joern-parse` that the version check on the jar files cannot see.
+    from . import setup as _setup
+
+    java_home, java_version = _setup.find_java(_setup.Layout(env), env)
+    record(
+        "jvm",
+        str(java_home / "bin" / "java") if java_home else None,
+        found=str(java_version) if java_version else None,
+        note=None if java_home else f"no JDK {_setup.MIN_JAVA}+ found (Joern needs one)",
+    )
+    if sys.platform == "darwin":
+        gl = shutil.which("greadlink", path=env["PATH"])
+        record("greadlink", gl, note=None if gl else "Joern's launcher scripts call greadlink on macOS")
+
     # Optional: needed only to run the differential oracle for a given language.
     for name in ("java", "javac", "go", "node", "cc", "clang", "kotlinc"):
         found = shutil.which(name, path=env["PATH"])
@@ -908,6 +923,7 @@ def doctor_report(env):
         schema_version=1,
         autoform=__version__,
         platform=sys.platform,
+        required=sorted(required_names),
         pins=dict(
             lean_toolchain=toolchain,
             joern=joern_pin,
@@ -981,7 +997,7 @@ def doctor(env, strict=False, as_json=False):
         tools = report["tools"]
         required_ok = sum(1 for t in tools.values() if t["required"] and t["status"] == "ok")
         print(
-            f"autoform doctor: {required_ok}/{len(_REQUIRED)} required ok, "
+            f"autoform doctor: {required_ok}/{len(report['required'])} required ok, "
             f"{len(problems)} problem(s), {len(warnings)} optional warning(s)  "
             f"[{report['platform']}, autoform {__version__}]"
         )
@@ -1420,6 +1436,37 @@ def build_parser():
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="extract the bundled Lean project and tools")
+    installer = sub.add_parser(
+        "setup", help="install the missing external tools from the pinned mirror (no sudo, no PATH edits)"
+    )
+    installer.add_argument("--yes", "-y", action="store_true", help="do not ask before downloading")
+    installer.add_argument("--dry-run", action="store_true", help="show what would be installed and stop")
+    installer.add_argument("--only", help="comma-separated subset: jdk, joern, lean, lake-packages, shims, machine")
+    installer.add_argument(
+        "--machine",
+        action="store_true",
+        help="also install the [machine] extra (pypcode, pyelftools, ...) from the mirrored wheelhouse",
+    )
+    installer.add_argument(
+        "--mirror",
+        metavar="URL_OR_DIR",
+        help="mirror base URL or a local directory (default: the Release named in toolchains.json; env AUTOFORM_MIRROR)",
+    )
+    installer.add_argument(
+        "--allow-unpinned-manifest",
+        action="store_true",
+        help="trust a mirror manifest whose hash is not yet pinned in toolchains.json",
+    )
+    installer.add_argument(
+        "--manifest-sha256", metavar="HEX", help="SHA-256 of the mirror manifest (install.sh passes the value it embeds)"
+    )
+    installer.add_argument(
+        "--force", action="store_true", help="with --only: reinstall those components even if present (repair)"
+    )
+    installer.add_argument(
+        "--keep-downloads", action="store_true", help="keep the downloaded archives under ~/.autoform/cache"
+    )
+    sub.add_parser("demo", help="run the bundled C example end to end: a quick first check after installing")
     health = sub.add_parser(
         "doctor", help="check external tools and their versions against this package's pins"
     )
@@ -1688,6 +1735,17 @@ def main(argv=None):
                 values.insert(index, "assure")
             break
     args, unknown = parser.parse_known_args(values)
+    if args.command == "demo":
+        # The same pipeline as `source`, on the example that ships in every install. The
+        # example is extracted into the workspace by prepare_workspace before it is read.
+        at = values.index("demo")
+        values[at : at + 1] = ["source", str(args.workspace / "examples" / "source" / "c"), "Demo"]
+        print(
+            "autoform demo: translating the bundled C example and checking it with Lean "
+            "(the first run also builds the Lean library, which takes a while)",
+            file=sys.stderr,
+        )
+        args, unknown = parser.parse_known_args(values)
     if args.command == "machine":
         args.args = unknown + args.args
     elif unknown:
@@ -1734,9 +1792,31 @@ def main(argv=None):
         except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
             print(f"autoform: {exc}", file=sys.stderr)
             return 2
+    if args.command == "setup":
+        from .setup import run_setup
+
+        return run_setup(
+            env,
+            yes=args.yes,
+            dry_run=args.dry_run,
+            mirror=args.mirror,
+            only=set(args.only.split(",")) if args.only else None,
+            with_machine=args.machine,
+            allow_unpinned=args.allow_unpinned_manifest,
+            keep=args.keep_downloads,
+            force=args.force,
+            manifest_sha256=args.manifest_sha256,
+        )
     run_lock = workspace_lock = repository = None
     try:
         workspace = prepare_workspace(args.workspace)
+        # First build needs no network: the mirrored Lean package sources are copied in.
+        try:
+            from .setup import seed_workspace
+
+            seed_workspace(workspace, env)
+        except Exception as exc:  # an optimization; the build can still fetch them itself
+            print(f"autoform: could not seed Lean packages ({exc}); lake will fetch them", file=sys.stderr)
         if args.command == "init":
             print(workspace)
             return 0

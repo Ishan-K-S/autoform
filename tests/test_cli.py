@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from autoform import cli  # noqa: E402
 
-SUBCOMMANDS = ("init", "doctor", "source", "assure", "regress", "pr", "machine")
+SUBCOMMANDS = ("init", "doctor", "setup", "demo", "source", "assure", "regress", "pr", "machine")
 
 
 def run_cli(*args, env=None, cwd=None, timeout=180):
@@ -83,16 +83,16 @@ def test_doctor_json_on_a_bare_machine(tmp_path):
     assert report["pins"]["joern"] == (ROOT / "joern-version").read_text().strip()
     assert report["pins"]["lean_toolchain"] == (ROOT / "lean-toolchain").read_text().strip()
     tools = report["tools"]
-    for name in ("python", "git", "lake", "lean", "leanchecker", "joern"):
+    for name in ("python", "git", "lake", "lean", "leanchecker", "joern", "jvm"):
         assert tools[name]["required"] is True, name
     # The interpreter running the test is what `doctor` reports for python, so it is
     # present whatever PATH says.
     assert tools["python"]["status"] == "ok"
     assert tools["joern"]["status"] == "missing"
-    # The release has per-platform zips only; a hint naming `.../joern-cli.zip` was a 404.
-    assert re.search(
-        r"/download/v[^/ ]+/joern-cli-(linux|macos)-(x86_64|arm64)\.zip ", tools["joern"]["hint"]
-    ), tools["joern"]["hint"]
+    # The hint is the one command that installs it. (It used to name `.../joern-cli.zip`, a
+    # 404: the release has per-platform zips only, and `autoform setup` picks the right one.)
+    assert "autoform setup" in tools["joern"]["hint"], tools["joern"]["hint"]
+    assert "joern-cli.zip" not in tools["joern"]["hint"]
     assert any(problem.startswith("joern:") for problem in report["problems"])
 
 

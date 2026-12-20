@@ -20,6 +20,8 @@ prints the package version with the pinned Lean and Joern versions. Start with
 | command | what it does | exit `0` means |
 |---|---|---|
 | `doctor` | checks every external tool against this package's pins | every required tool present and matching |
+| `setup` | installs the missing external tools (Lean, Joern, a JDK) from the pinned mirror | everything required is installed |
+| `demo` | `source` on the bundled C example, a first check after installing | every stage ran and the oracle agreed |
 | `init` | extracts the bundled Lean project and tools into the workspace | workspace ready |
 | `source SRC [Module]` | translate, build, differential conformance, ledger, proofs | every stage ran and the oracle agreed |
 | `assure SRC [Module]` | `source`, then coverage oracle, mutation gate, audit, contracts, assurance case, guarantee | every required check passed |
@@ -37,13 +39,35 @@ selects a directory inside the checkout. `Module` is the Lean module name the mo
 rendered under (`Autoform.Generated.<Module>`); it must be a Lean identifier starting
 with an uppercase letter and defaults to `Translated`.
 
+### `setup` and `demo`
+
+```
+autoform setup [--yes] [--dry-run] [--only jdk,joern,lean,lake-packages,shims,machine]
+               [--machine] [--mirror URL_OR_DIR] [--allow-unpinned-manifest]
+               [--manifest-sha256 HEX] [--force] [--keep-downloads]
+autoform demo
+```
+
+`setup` installs what `doctor` reports missing, under your home directory: Joern in `~/joern`,
+elan and the pinned Lean toolchain in `~/.elan`, a JDK in `~/.autoform/jdk` only if none 17+ is
+found, and the Lean package sources the first build would otherwise clone. It downloads only
+from the Release named in `toolchains.json` (or `--mirror` / `AUTOFORM_MIRROR`, a URL or a local
+directory), refuses any file whose SHA-256 differs from the pin, needs no `sudo` and edits no shell
+profile. `--dry-run` prints the plan, `--only` limits it, `--force` reinstalls the named
+components, `--machine` adds the `[machine]` wheels, `--keep-downloads` keeps the archives under
+`~/.autoform/cache`. `--allow-unpinned-manifest` and `--manifest-sha256` concern the mirror's
+manifest hash (`docs/mirror.md`). Exit `0`: done; `1`: a step failed; `2`: refused (no terminal
+and no `--yes`, or a verification failure). `demo` runs `source` on the C example that ships in
+every install. See [install.md](install.md).
+
 ### `doctor`
 
 ```
 autoform doctor [--strict] [--json]
 ```
 
-Required: Python 3.10+, git, `lake`, `lean`, `leanchecker`, `joern` — each checked
+Required: Python 3.10+, git, `lake`, `lean`, `leanchecker`, `joern`, a JDK 17+ (`jvm`) and, on macOS,
+`greadlink` (Joern's launcher scripts call it) — each version-pinned tool checked
 against `lean-toolchain` and `joern-version`, because the neutral AST is a function of
 the frontend build. Optional: the language runtimes (`cc`, `clang`, `java`,
 `javac`, `go`, `node`, `kotlinc`), `ld.lld` (only for `regress --machine`), the Rust path

@@ -17,6 +17,8 @@ is the design record, which carries the reasoning behind everything here.
 | [`security.md`](security.md) | Security applications, a vulnerability-fix workflow, current proof boundaries and the features needed for security automation. |
 | [`autoformalize.md`](autoformalize.md) | `autoform autoformalize`: code → English → Lean statements → bounded and real-runtime checks → kernel proofs, over AI-written validated models (L0) or the deep translation, with the L1 step that proves a model equal to the deep translation. |
 | [`harness.md`](harness.md) | `autoform formalize`: candidate claims, the SemIf/OpenJev judge (selection, intent, counterexample classification, repair ranking), Lean-kernel verification, CEGIS, certificates and the formalization diff. |
+| [`install.md`](install.md) | One-command install (`autoform setup`, `install.sh`), offline installs, where every download comes from, uninstall and troubleshooting. |
+| [`mirror.md`](mirror.md) | For maintainers: how the toolchain mirror is built, published and re-pinned. |
 | [`running.md`](running.md) | Installation (Lean/`elan`, Joern, Python), the entry points, how to read the ledger, and troubleshooting. |
 | [`packaging.md`](packaging.md) | Pip installation, writable workspaces, distribution validation and CI publishing. |
 | [`fuel.md`](fuel.md) | The fuel-indexed interpreter: why `outOfFuel` is not divergence, fuel monotonicity across all eight mutually recursive interpreter functions, finalizer state and failure propagation, and generated fuel-independent proofs. |

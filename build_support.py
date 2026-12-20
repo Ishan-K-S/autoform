@@ -22,7 +22,7 @@ def runtime_files(root=ROOT):
     # joern-sha512 travels with joern-version: the bundled scripts/bootstrap.sh verifies the
     # Joern zip against it and dies without it, so a workspace lacking it cannot install Joern.
     for name in ("autoform.sh", "assure.sh", "lakefile.toml", "lake-manifest.json",
-                 "lean-toolchain", "joern-version", "joern-sha512", "rust-pins.json",
+                 "lean-toolchain", "joern-version", "joern-sha512", "toolchains.json", "rust-pins.json",
                  "requirements.txt", "requirements-machine.txt",
                  "LICENSE", "NOTICE", "THIRD_PARTY.md", "SUPPORT.md", "SECURITY.md"):
         files[name] = (root / name).read_bytes()
