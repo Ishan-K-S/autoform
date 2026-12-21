@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import sys
 import tarfile
@@ -190,6 +191,27 @@ def test_install_directory_replaces_atomically_and_restores_on_failure(tmp_path,
 
 # ------------------------------------------------------------------ java and environment
 
+def hide_host_java(monkeypatch, tmp_path):
+    """Hide every JDK outside `tmp_path`, as on a machine with none installed.
+
+    `find_java` takes the newest JDK it can see, so a host's own Java would beat the fake
+    one a test plants. Patching `SYSTEM_JAVA_GLOBS` hides the usual JDK folders but not a
+    `java` on PATH, and a CI runner has one: `ubuntu-latest` puts Temurin 25 at
+    `/usr/bin/java`, newer than the fakes here. So `shutil.which` stops finding any `java`
+    that lives outside the test's own directory.
+    """
+    monkeypatch.setattr(setup, 'SYSTEM_JAVA_GLOBS', ())
+    real_which = shutil.which
+    root = tmp_path.resolve()
+
+    def which(cmd, mode=os.F_OK | os.X_OK, path=None):
+        found = real_which(cmd, mode, path)
+        if found and os.path.basename(cmd) == 'java' and root not in Path(found).resolve().parents:
+            return None
+        return found
+    monkeypatch.setattr(setup.shutil, 'which', which)
+
+
 def fake_java(path, version_line, exit_code=0):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"#!/bin/sh\necho '{version_line}' >&2\nexit {exit_code}\n")
@@ -210,14 +232,14 @@ def test_a_stub_java_that_exits_nonzero_is_not_a_jdk(tmp_path):
 
 
 def test_too_old_a_jdk_is_not_used(tmp_path, monkeypatch):
-    monkeypatch.setattr(setup, 'SYSTEM_JAVA_GLOBS', ())
+    hide_host_java(monkeypatch, tmp_path)
     fake_java(tmp_path / 'home' / '.autoform' / 'jdk' / 'bin' / 'java', 'openjdk version "11.0.2"')
     layout = setup.Layout({'HOME': str(tmp_path / 'home'), 'AUTOFORM_HOME': str(tmp_path / 'home' / '.autoform')})
     assert setup.find_java(layout, {'PATH': ''}) == (None, None)
 
 
 def test_tool_environment_makes_installed_tools_reachable_without_editing_the_profile(tmp_path, monkeypatch):
-    monkeypatch.setattr(setup, 'SYSTEM_JAVA_GLOBS', ())
+    hide_host_java(monkeypatch, tmp_path)
     home = tmp_path / 'home'
     fake_java(home / '.autoform' / 'jdk' / 'bin' / 'java', 'openjdk version "21.0.1"')
     (home / '.autoform' / 'bin').mkdir(parents=True)
@@ -233,7 +255,7 @@ def test_tool_environment_makes_installed_tools_reachable_without_editing_the_pr
 
 
 def test_a_real_greadlink_on_path_is_not_shadowed_by_the_shim(tmp_path, monkeypatch):
-    monkeypatch.setattr(setup, 'SYSTEM_JAVA_GLOBS', ())
+    hide_host_java(monkeypatch, tmp_path)
     home = tmp_path / 'home'
     (home / '.autoform' / 'bin').mkdir(parents=True)
     (home / '.autoform' / 'bin' / 'greadlink').write_text('#!/bin/sh\n')
@@ -301,7 +323,7 @@ def build_fake_mirror(tmp_path, monkeypatch):
     pin_file.write_text(json.dumps(pins))
     home = tmp_path / 'home'
     home.mkdir()
-    monkeypatch.setattr(setup, 'SYSTEM_JAVA_GLOBS', ())
+    hide_host_java(monkeypatch, tmp_path)
     env = {'HOME': str(home), 'AUTOFORM_HOME': str(home / '.autoform'), 'ELAN_HOME': str(home / '.elan'),
            'JOERN_HOME': str(home / 'joern'), 'AUTOFORM_TOOLCHAINS_JSON': str(pin_file),
            'PATH': '/usr/bin:/bin'}
