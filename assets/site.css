@@ -118,4 +118,16 @@ tr:has(:target) td{background:color-mix(in srgb,var(--acc) 14%,transparent)}
   .io > div { min-width: 0; }
   .io pre { max-width: 100%; overflow-x: auto; }
 
+  /* trust.html, autoformalize.html: plain Markdown tables have no .tablewrap, so give them the same rules */
+  article table { font-size: .8rem; }
+  article th, article td { padding: 6px 6px; }
+  article th { white-space: normal; overflow-wrap: anywhere; }
+  article td, article td code { overflow-wrap: anywhere; }
+  /* break long words at hyphenation points first, but never add a hyphen inside code */
+  article th, article td { -webkit-hyphens: auto; hyphens: auto; }
+  article td code { -webkit-hyphens: manual; hyphens: manual; }
+
+  /* pipeline.html: a long inline path in a paragraph can break */
+  article p code, article li code { overflow-wrap: anywhere; }
+
 }
