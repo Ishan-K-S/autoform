@@ -18,7 +18,13 @@ Code that Autoform cannot translate exactly is marked with a named {{term hole}}
 Mach-O binaries, and assembly). Python is the reference language, and the published measurements so far are all on
 Python libraries. Coverage for each language is in {{doc languages.md languages.md}}.
 
-<div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="results.html">See the results</a><a class="btn" href="trust.html">Trust model</a></div>
+**What a run needs:** Lean, Joern and a JDK, which `autoform setup` installs, plus the runtime of each language
+you want compared. The first run also builds the Lean library, which takes a while. Only `autoformalize` and
+`formalize` use an AI model; they need access to Claude (a login, an API key, or AWS Bedrock).
+
+<div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a></div>
+<p class="ctalinks" markdown="0">Or <a href="pipeline.html">see how it works</a> · <a href="results.html">see the results</a> · <a href="trust.html">read the trust model</a></p>
+<p class="tip" markdown="0">Terms with a dotted underline show a definition when you hover over them; all of them are in the <a href="glossary.html">glossary</a>. Press <kbd>/</kbd> on any page to search.</p>
 </div>
 
 <div class="callout warn"><b>Alpha.</b> Autoform does not show that a program is correct, and its reports do not
@@ -48,8 +54,7 @@ named holes.</div>
 <div><b>Contribute</b><p>How to set up a checkout, run the checks, and what a pull request needs. <a href="contributing.html">Contributing →</a> · <a href="pipeline.html">Pipeline →</a></p></div>
 </div>
 
-The numbered pages under **Learn, in order** in the sidebar explain how it works, one step at a time. Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
-Press <kbd>/</kbd> on any page to search.
+The numbered pages under **Learn, in order** in the sidebar explain how it works, one step at a time.
 
 ## Overview
 

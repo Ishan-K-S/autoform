@@ -53,8 +53,8 @@ def need(path: str) -> str:
 
 
 def wrap_path(p: str) -> str:
-    """Escape a path and allow line breaks only after its slashes."""
-    return esc(p).replace("/", "/<wbr>")
+    """Escape a path and allow line breaks only after a slash or underscore, or before a dot."""
+    return esc(p).replace("/", "/<wbr>").replace("_", "_<wbr>").replace(".", "<wbr>.")
 
 
 def gh(path: str, text: str | None = None) -> str:
@@ -458,9 +458,37 @@ def load_pages():
     return pages
 
 
+_TOP_FILES = (".md", ".sh")
+
+
+def link_repo_files(html_text: str) -> str:
+    """Turn `<code>path</code>` into a source link when the path is a file in the repository.
+
+    Only paths with a folder, or top-level .md and .sh files, are linked, so the names of output
+    artifacts (guarantee.json, audit.json) stay plain text.
+    """
+    def one(m):
+        path = html.unescape(m[1])
+        linkable = "/" in path or path.endswith(_TOP_FILES)
+        if linkable and (ROOT / path).is_file():
+            return gh(path)
+        return m[0]
+
+    pieces, depth = [], 0
+    for part in re.split(r"(<code>[^<]*</code>|<[^>]+>)", html_text):
+        if part.startswith("<code>") and depth == 0:
+            pieces.append(re.sub(r"<code>([^<]*)</code>", one, part))
+            continue
+        m = re.match(r"<(/?)(a|pre)\b", part)
+        if m:
+            depth = max(depth + (-1 if m[1] else 1), 0)
+        pieces.append(part)
+    return "".join(pieces)
+
+
 def render(page, md):
     body = expand(page["body"])
-    html_body = md.convert(body)
+    html_body = link_repo_files(md.convert(body))
     if page["slug"] != "glossary":
         html_body = autolink(html_body)
     toc = md.toc_tokens
@@ -567,6 +595,8 @@ def main():
         if "<a " not in toc_html(toc):
             page_html = re.sub(r'\s*<aside class="toc".*?</aside>', "", page_html, flags=re.S)
         page_html = mark_external(page_html)
+        # A new build changes these addresses, so browsers do not keep using an old copy.
+        page_html = page_html.replace('assets/site.css"', f'assets/site.css?v={sha}"').replace('assets/site.js"', f'assets/site.js?v={sha}"')
         (out / f"{p['slug']}.html").write_text(page_html, encoding="utf-8")
         heads = [dict(t=t["name"], a=t["id"]) for t in toc]
         for t in toc:

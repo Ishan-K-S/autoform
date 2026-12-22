@@ -26,16 +26,19 @@ $$('.explorer').forEach(ex=>{const btns=$$('li button',ex),det=$('.detail',ex);c
 let idx=null;const q=$('#q'),res=$('#results');let sel=-1;
 const load=()=>idx||(idx=fetch('assets/search-index.json').then(r=>r.json()).catch(()=>[]));
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-const hi=(t,ws)=>{let o=esc(t);ws.forEach(w=>{o=o.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>')});return o};
+const rx=(w,f)=>new RegExp('(?<![\\w])('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')',f);
+const hi=(t,ws)=>{let o=esc(t);ws.forEach(w=>{o=o.replace(rx(w,'ig'),'<mark>$1</mark>')});return o};
 async function run(){const v=q.value.trim().toLowerCase();if(!v){res.style.display='none';return}const ws=v.split(/\s+/);const data=await load();const out=[];
-data.forEach(p=>{let s=0;const ti=p.title.toLowerCase();ws.forEach(w=>{if(ti.includes(w))s+=10;if(p.summary.toLowerCase().includes(w))s+=3;const c=(p.text.toLowerCase().match(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;s+=Math.min(c,5)});
-if(ws.every(w=>(ti+p.summary+p.text).toLowerCase().includes(w))){out.push({s,p,a:'',t:p.title,x:p.summary});p.heads.forEach(h=>{if(ws.every(w=>h.t.toLowerCase().includes(w)))out.push({s:s+6,p,a:'#'+h.a,t:p.title+' › '+h.t,x:''})})}
+data.forEach(p=>{let s=0;const ti=p.title.toLowerCase();ws.forEach(w=>{if(rx(w,'i').test(ti))s+=10;if(rx(w,'i').test(p.summary))s+=3;const c=(p.text.match(rx(w,'gi'))||[]).length;s+=Math.min(c,5)});
+if(ws.every(w=>rx(w,'i').test(ti+' '+p.summary+' '+p.text))){out.push({s,p,a:'',t:p.title,x:p.summary});p.heads.forEach(h=>{if(ws.every(w=>rx(w,'i').test(h.t)))out.push({s:s+6,p,a:'#'+h.a,t:p.title+' › '+h.t,x:''})})}
 });
 out.sort((a,b)=>b.s-a.s);const top=out.slice(0,9);
-res.innerHTML=top.length?top.map(r=>{let sn=r.x;if(!sn){const i=r.p.text.toLowerCase().indexOf(ws[0]);sn=i>=0?'…'+r.p.text.slice(Math.max(0,i-50),i+110)+'…':''}return `<a href="${r.p.slug}.html${r.a}"><b>${hi(r.t,ws)}</b><small>${hi(sn.slice(0,150),ws)}</small></a>`}).join(''):'<a><small>No matches</small></a>';
+res.innerHTML=top.length?top.map(r=>{let sn=r.x;if(!sn){const t=r.p.text,m=rx(ws[0],'i').exec(t);if(m){let a=Math.max(0,m.index-50),b=Math.min(t.length,m.index+110);if(a>0)a=t.indexOf(' ',a)+1;if(b<t.length){const e=t.lastIndexOf(' ',b);if(e>m.index)b=e}sn=(a>0?'…':'')+t.slice(a,b)+(b<t.length?'…':'')}}return `<a href="${r.p.slug}.html${r.a}"><b>${hi(r.t,ws)}</b><small>${hi(sn,ws)}</small></a>`}).join(''):'<a><small>No matches</small></a>';
 res.style.display='block';sel=-1}
 q.addEventListener('input',run);q.addEventListener('focus',()=>{load();if(q.value)run()});
 document.addEventListener('click',e=>{if(!e.target.closest('.search'))res.style.display='none'});
 q.addEventListener('keydown',e=>{const as=$$('a[href]',res);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+as.length)%as.length;as.forEach((a,i)=>a.classList.toggle('sel',i===sel))}else if(e.key==='Enter'&&as.length){location.href=as[Math.max(sel,0)].href}else if(e.key==='Escape'){res.style.display='none';q.blur()}});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();q.focus()}if(e.key==='Escape')lb.hidden=true});
+// glossary: offer a way back to the page the reader came from
+if(document.body.dataset.slug==='glossary'&&document.referrer){const u=new URL(document.referrer);if(u.origin===location.origin&&!u.pathname.endsWith('/glossary.html')){const a=document.createElement('a');a.className='back';a.href=document.referrer;a.textContent='← Back to the page you were reading';a.onclick=e=>{if(history.length>1){e.preventDefault();history.back()}};a.textContent='← Back';const t=location.hash&&document.getElementById(decodeURIComponent(location.hash.slice(1))),row=t&&t.closest('tr');if(row){row.lastElementChild.append(' ',a)}else{a.textContent='← Back to the page you were reading';const h=$('article .lede');h&&h.after(a)}}}
 })();
