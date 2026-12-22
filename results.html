@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Results · autoform</title>
+<meta name="description" content="What autoform has been measured on, what it found, and what it could not compare.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://mbhatt1.github.io/autoform/results.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="autoform">
+<meta property="og:title" content="Results · autoform">
+<meta property="og:description" content="What autoform has been measured on, what it found, and what it could not compare.">
+<meta property="og:url" content="https://mbhatt1.github.io/autoform/results.html">
+<meta property="og:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Results · autoform">
+<meta name="twitter:description" content="What autoform has been measured on, what it found, and what it could not compare.">
+<meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="theme-color" content="#1d5fd1">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="results">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">Results</h1>
+    <p class="lede">What autoform has been measured on, what it found, and what it could not compare.</p>
+    <p>This page lists the project's own measurements, from the "Fidelity, measured" and "Findings" sections of the
+README. The four corpora are Python libraries, last exported with the current exporter on 2026-10-09. When a figure
+comes from a run artifact, <code>scripts/check_docs.py</code> fails if the README disagrees with it; the README marks the rows
+that no check covers. The site build fails if a figure on this page no longer appears in the README.</p>
+<div class="callout warn"><b>These are measurements, not a <a class="term" href="glossary.html#guarantee" data-def="guarantee.json: the claims a run established, each tied to artifact hashes. Its status is verified_scoped or unverified, and it never claims that the whole program is correct.">guarantee</a>.</b> “Agree” means the Lean model and the real
+runtime returned the same result on an input that the project's own tests used. Inputs the tests never used are not
+covered, and Autoform does not claim that a whole program is correct.</div>
+
+<h2 id="four-libraries">Four libraries<a class="headerlink" href="#four-libraries" title="Permanent link">#</a></h2>
+<div class="tablewrap"><table class="results"><thead><tr><th>corpus</th><th>functions translated without a hole</th><th>verifiable core</th><th>runtime comparison</th><th>proved specs</th></tr></thead><tbody><tr><td><b>cachetools</b> <small>7.1.7</small></td><td>204 / 209<br><div class="bar"><i style="width:97.6%"></i></div><small>98% <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">hole</a>-free</small></td><td>150</td><td>94 agree · 0 diverge</td><td>—</td></tr><tr><td><b>requests</b> <small>2.32.5</small></td><td>226 / 260<br><div class="bar"><i style="width:86.9%"></i></div><small>87% hole-free</small></td><td>134</td><td>180 agree · 0 diverge</td><td>35</td></tr><tr><td><b>click</b> <small>8.2.1</small></td><td>475 / 549<br><div class="bar"><i style="width:86.5%"></i></div><small>87% hole-free</small></td><td>264</td><td>210 agree · 0 diverge</td><td>73</td></tr><tr><td><b>jinja2</b> <small>3.1.6</small></td><td>662 / 817<br><div class="bar"><i style="width:81.0%"></i></div><small>81% hole-free</small></td><td>439</td><td>209 agree · 0 diverge</td><td>68</td></tr></tbody></table></div>
+<p class='note'>From the README's “Fidelity, measured” section: re-landed 2026-10-09 on the current exporter. “Hole-free” is an upper bound; the verifiable core additionally needs every callee to resolve. Cachetools also has 133 further cases the <a class="term" href="glossary.html#oracle" data-def="A check that does not rely on the assumptions of the thing it checks: the real runtime, mutation testing, execution coverage, or a fresh kernel replay.">oracle</a> could not compare (INCONCLUSIVE), each with a named reason.</p>
+
+<p>On all four, the model and the real runtime never disagreed. When the oracle cannot compare a call, it records the
+reason: on cachetools, 133 of 227 cases are <code>INCONCLUSIVE</code>, each with a named reason, and none of them is counted as
+agreement.</p>
+<figure class="diagram" id="fig-4"><button class="zoom" aria-label="Enlarge figure 4"><img src="diagrams/04-conformance.svg" alt="Conformance has three outcomes, and only one counts as evidence" loading="lazy"></button><figcaption><b>Figure 4.</b> Conformance has three outcomes, and only one counts as evidence<br><span>A case that was not compared is never reported as passed. The README states that coverage, not agreement, is the limit on the reference corpus: nothing diverged, but more than half of the cases could not be replayed.</span><span class="code">Code: README “Fidelity, measured”; <code>scripts/assure.py</code> gate <code>not conf.get(&#x27;divergences&#x27;)</code></span></figcaption></figure>
+
+<h2 id="mutation-testing-of-the-theorems">Mutation testing of the theorems<a class="headerlink" href="#mutation-testing-of-the-theorems" title="Permanent link">#</a></h2>
+<p>If a theorem still holds after the code is deliberately broken, it does not say anything about that code. The
+<a class="term" href="glossary.html#mutation" data-def="Deliberately changing the code and checking a theorem again. A theorem that still holds after every change does not constrain the code.">mutation</a> gate tests for this. On cachetools it killed <strong>104 of 109 theorem-mutant checks (95.4%)</strong> across 60 mutants,
+with none invalid and none inconclusive. Each surviving mutant is listed in <code>mutation.json</code>.</p>
+<h2 id="scale">Scale<a class="headerlink" href="#scale" title="Permanent link">#</a></h2>
+<p>Peak memory used to grow with the size of the generated module. When the model is split into several modules,
+Django's <code>django/</code> package (10,658 functions after lowering) builds in <strong>244 s at 3.3 GB</strong> peak, compared with
+<strong>459 s at 16.7 GB</strong> as a single module. A proof by <code>rfl</code> shows that the split program equals the single one. The
+commands are in <a href="https://github.com/mbhatt1/autoform/blob/main/docs/scale.md">scale.md</a>, which also records the next known limits.</p>
+<h2 id="bugs-found">Bugs found<a class="headerlink" href="#bugs-found" title="Permanent link">#</a></h2>
+<p>Each of these problems was found by one of the project's own checks.</p>
+<div class="finds">
+<div><b>Python and C disagree about <code>fmod(6, -9)</code></b><p>In the first differential run, CPython returned −3 and the Lean model returned 6. Python rounds the quotient down and C rounds it toward zero, so the semantics now take the <a class="term" href="glossary.html#dialect" data-def="Which source language&#x27;s semantics a program carries: python, cLike, javascript, java or go.">dialect</a> as a parameter.</p></div>
+<div><b>A stale build artifact gave wrong oracle results</b><p>It reported ten divergences that came from an older version of the semantics. The oracles now record a hash of each artifact they read, and run again if one changes.</p></div>
+<div><b>Fixing a wrong result raised the hole count</b><p>Reading a <code>@property</code> returned <code>unit</code> without any warning. It is now a hole, which increased the hole count by 18.</p></div>
+<div><b>The mutation gate's 100% score was wrong</b><p>A pattern for reading Lean's error messages never matched, so every kill came from a fallback check. Kills are now attributed per theorem, and the fallback has been removed.</p></div>
+<div><b>41% of the FVSpec benchmark is vacuous</b><p>Static screening flags 3,833 of its 9,352 problems. Most are determinism tests, which reduce to <code>rfl</code> for a pure function and so prove nothing.</p></div>
+<div><b>One theorem used 63 GB of memory</b><p>A spec module for click ran in swap for 90 minutes, although 47 of its 59 theorems prove in seconds on their own. Each candidate theorem is now tried alone, under a resource budget.</p></div>
+</div>
+
+<p>Details are in <code>STRATEGY.md</code> and in the README's list of findings.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">#</a></h2>
+<p>Autoform has not shown:</p>
+<ul>
+<li>That any whole program is correct.</li>
+<li>How the code behaves on inputs the project's own tests never used.</li>
+<li>Anything about code it could not translate. Such code becomes a named hole, and the table above gives the share of functions without one (in cachetools, 5 of 209 functions have a hole).</li>
+</ul>
+<p>Planned work is listed in the README under “Not yet built”. See also the <a href="trust.html">trust model</a>.</p><nav class='pn'><a class="prev" href="quickstart.html"><small>Previous</small>Quickstart</a><a class="next" href="pipeline.html"><small>Next</small>The pipeline</a></nav>
+    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/results.md">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#four-libraries">Four libraries</a></li><li><a href="#mutation-testing-of-the-theorems">Mutation testing of the theorems</a></li><li><a href="#scale">Scale</a></li><li><a href="#bugs-found">Bugs found</a></li><li><a href="#limits">Limits</a></li></ul></aside>
+</div>
+<div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

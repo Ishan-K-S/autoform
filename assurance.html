@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assurance: mutation, audit, guarantee · autoform</title>
+<meta name="description" content="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://mbhatt1.github.io/autoform/assurance.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="autoform">
+<meta property="og:title" content="Assurance: mutation, audit, guarantee · autoform">
+<meta property="og:description" content="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">
+<meta property="og:url" content="https://mbhatt1.github.io/autoform/assurance.html">
+<meta property="og:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Assurance: mutation, audit, guarantee · autoform">
+<meta name="twitter:description" content="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">
+<meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="theme-color" content="#1d5fd1">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="assurance">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">Assurance: mutation, audit, guarantee</h1>
+    <p class="lede">The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.</p>
+    <p><code>assure</code> runs everything <code>source</code> does, plus the checks described on this page, which look for evidence that proves nothing.</p>
+<h2 id="mutation-testing">Mutation testing<a class="headerlink" href="#mutation-testing" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-11"><button class="zoom" aria-label="Enlarge figure 11"><img src="diagrams/11-mutate.svg" alt="The mutation gate: break the model, see who notices" loading="lazy"></button><figcaption><b>Figure 11.</b> The mutation gate: break the model, see who notices<br><span>A theorem that detects no mutant of the code it is about is VACUOUS. With a subject map, the score counts only mutants of that theorem’s own declarations (on-subject); without one, all mutants count.</span><span class="code">Code: <code>scripts/mutate.py</code> L189-440 (operators), L1053 (baseline), L1156-1215 (classify), L1259-1295 (score)</span></figcaption></figure>
+
+<p><code>scripts/mutate.py</code> makes small changes (mutants) to the code a theorem is about, and checks the theorem again.
+A theorem that still holds after every mutant does not constrain the code. Each theorem gets one verdict:</p>
+<table>
+<thead>
+<tr>
+<th>verdict</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HAS TEETH</code></td>
+<td>every on-subject mutant was caught (score 1.0)</td>
+</tr>
+<tr>
+<td><code>WEAK</code></td>
+<td>some, not all, were caught</td>
+</tr>
+<tr>
+<td><code>VACUOUS</code></td>
+<td>none were caught: the theorem does not constrain the code</td>
+</tr>
+</tbody>
+</table>
+<p>Each surviving mutant is listed in <code>mutation.json</code>.</p>
+<h2 id="synthesised-observation-theorems">Synthesised observation theorems<a class="headerlink" href="#synthesised-observation-theorems" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-12"><button class="zoom" aria-label="Enlarge figure 12"><img src="diagrams/12-synth.svg" alt="Spec synthesis: from observations to kernel-checked theorems" loading="lazy"></button><figcaption><b>Figure 12.</b> Spec synthesis: from observations to kernel-checked theorems<br><span>Candidates that cannot be proved are kept as <code>OpenObligation</code> records named <code>stmt_&lt;id&gt;</code>, and candidates that exceed the budget are listed by name in <code>budgetExcluded</code>.</span><span class="code">Code: <code>scripts/synth_specs.py</code> <code>main()</code> L2099-2665; <code>gen_candidates</code> L747; <code>refute</code> L964; <code>budget_probe</code> L1769; <code>compile_repair</code> L1980</span></figcaption></figure>
+
+<h2 id="audit">Audit<a class="headerlink" href="#audit" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-13"><button class="zoom" aria-label="Enlarge figure 13"><img src="diagrams/13-audit.svg" alt="audit_all --strict: what can fail a proof" loading="lazy"></button><figcaption><b>Figure 13.</b> audit_all --strict: what can fail a proof<br><span>Freshness is checked with a content-hash snapshot (<code>proof_artifacts.py</code>), not by comparing timestamps. The <code>--strict</code> help text says that demonstration <code>sorry</code> findings fail the audit, but no code path does that.</span><span class="code">Code: <code>scripts/audit_all.py</code> L231-243, L339-396, L114, L441, L559-591</span></figcaption></figure>
+
+<p>The audit lists the axioms each proof uses, searches the source for <code>sorry</code> and <code>native_decide</code>, and replays the
+proofs with <code>leanchecker --fresh</code>, a separate <a class="term" href="glossary.html#kernel" data-def="Lean&#x27;s small proof checker, and the only component trusted to accept a proof.">kernel</a> run. The results are written to <code>audit.json</code>.</p>
+<h2 id="guarantee">Guarantee<a class="headerlink" href="#guarantee" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-14"><button class="zoom" aria-label="Enlarge figure 14"><img src="diagrams/14-guarantee.svg" alt="guarantee.json: every check must pass or there are no claims" loading="lazy"></button><figcaption><b>Figure 14.</b> guarantee.json: every check must pass or there are no claims<br><span>Claims are written only when the list of failures is empty. Each claim names its theorem, subject and number of recorded cases, and the file includes a map of artifact digests (<code>evidence_sha256</code>). <code>sacm.py</code> does not read <code>guarantee.json</code>.</span><span class="code">Code: <code>scripts/guarantee.py</code> <code>emit()</code> L49-215 (checks L55-153, claims L165-171)</span></figcaption></figure>
+
+<p><code>guarantee.json</code> has <code>status: verified_scoped</code> only when every required check passed and the artifacts behind
+each claim still match their recorded hashes. Otherwise the status is <code>unverified</code>, and the failed checks are listed.
+It does not claim that the whole program is correct.</p>
+<h2 id="assurance-case">Assurance case<a class="headerlink" href="#assurance-case" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-15"><button class="zoom" aria-label="Enlarge figure 15"><img src="diagrams/15-sacm.svg" alt="The assurance case: five goals under one claim" loading="lazy"></button><figcaption><b>Figure 15.</b> The assurance case: five goals under one claim<br><span><code>sacm.py</code> writes <code>sacm-&lt;M&gt;.json</code> (an in-toto envelope with sha256 subjects) and exits 0 only if G1 is SUPPORTED. Dashed boxes are sub-goals; defeaters D1, D2, D3 and D3.1 attach to G2 and G3.</span><span class="code">Code: <code>scripts/sacm.py</code> <code>build_case</code> L274; goals L318-995; <code>weakest()</code> L108; <code>coverage_cap</code> L88</span></figcaption></figure>
+
+<p>The assurance case is a structured argument in <a class="term" href="glossary.html#sacm" data-def="Structured Assurance Case Metamodel. The assurance case is an argument whose leaves cite evidence files; a claim with no evidence is marked UNDEVELOPED.">SACM</a>, the Structured Assurance Case Metamodel. It has a top claim
+(G1) and four goals under it: faithfulness (G2), coverage (G3), non-vacuity (G4) and proof validity (G5). Each leaf of
+the argument cites an evidence file. Each <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">hole</a> label becomes a named <code>Assumption</code>, and a claim with no evidence is
+kept and marked <code>UNDEVELOPED</code>.</p>
+<table>
+<thead>
+<tr>
+<th>status</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUPPORTED</code></td>
+<td>threshold met, no unaddressed defeater</td>
+</tr>
+<tr>
+<td><code>WEAK</code></td>
+<td>threshold met, but a defeater is unaddressed or the evidence is not attributable to this subject</td>
+</tr>
+<tr>
+<td><code>UNSUPPORTED</code></td>
+<td>checked, and the evidence does not reach the threshold</td>
+</tr>
+<tr>
+<td><code>DEFEATED</code></td>
+<td>checked, and the evidence <em>contradicts</em> the claim</td>
+</tr>
+<tr>
+<td><code>UNDEVELOPED</code></td>
+<td>not checked; no evidence is cited</td>
+</tr>
+</tbody>
+</table>
+<p>A claim is only as strong as the weakest of the goals under it. On a real corpus the top claim is often
+<code>UNDEVELOPED</code>, and that is the expected result.</p><nav class='pn'><a class="prev" href="evidence.html"><small>Previous</small>Evidence and conformance</a><a class="next" href="autoformalize.html"><small>Next</small>Autoformalize</a></nav>
+    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/assurance.md">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#mutation-testing">Mutation testing</a></li><li><a href="#synthesised-observation-theorems">Synthesised observation theorems</a></li><li><a href="#audit">Audit</a></li><li><a href="#guarantee">Guarantee</a></li><li><a href="#assurance-case">Assurance case</a></li></ul></aside>
+</div>
+<div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

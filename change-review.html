@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Regress, PR and machine code · autoform</title>
+<meta name="description" content="Compare two commits by what each can prove, review a change per function, and lift compiled code.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://mbhatt1.github.io/autoform/change-review.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="autoform">
+<meta property="og:title" content="Regress, PR and machine code · autoform">
+<meta property="og:description" content="Compare two commits by what each can prove, review a change per function, and lift compiled code.">
+<meta property="og:url" content="https://mbhatt1.github.io/autoform/change-review.html">
+<meta property="og:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Regress, PR and machine code · autoform">
+<meta name="twitter:description" content="Compare two commits by what each can prove, review a change per function, and lift compiled code.">
+<meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="theme-color" content="#1d5fd1">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="change-review">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">Regress, PR and machine code</h1>
+    <p class="lede">Compare two commits by what each can prove, review a change per function, and lift compiled code.</p>
+    <h2 id="regress-compare-two-commits"><code>regress</code>: compare two commits<a class="headerlink" href="#regress-compare-two-commits" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-18"><button class="zoom" aria-label="Enlarge figure 18"><img src="diagrams/18-regress.svg" alt="regress and pr: two ways to ask “did this change matter?”" loading="lazy"></button><figcaption><b>Figure 18.</b> regress and pr: two ways to ask “did this change matter?”<br><span><code>regress</code> runs the whole pipeline at both refs and diffs the reports. <code>pr</code> only analyses functions that changed, and reports the highest level of evidence reached for each; behaviour is tracked separately (changed, unchanged-on-inputs, not-compared).</span><span class="code">Code: <code>src/autoform/cli.py</code> L877-980; <code>scripts/regression.py</code> L161-317; <code>scripts/pr_mode.py</code> L158 (levels), L415, L1017, L2322, L2616</span></figcaption></figure>
+
+<p><code>autoform regress SRC --base REF [--head REF]</code> runs the pipeline at two commits and compares what could be proved
+at each. It exits with <code>1</code> if anything that held at the base commit no longer holds, or if the two diverge.</p>
+<h2 id="pr-review-a-pull-request"><code>pr</code>: review a pull request<a class="headerlink" href="#pr-review-a-pull-request" title="Permanent link">#</a></h2>
+<p><code>autoform pr SRC Module --base REF</code> reports on each function the change touched: its evidence level and the reason,
+its artifacts, <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">holes</a>, <a class="term" href="glossary.html#oracle" data-def="A check that does not rely on the assumptions of the thing it checks: the real runtime, mutation testing, execution coverage, or a fresh kernel replay.">oracle</a> counts, theorems and <a class="term" href="glossary.html#mutation" data-def="Deliberately changing the code and checking a theorem again. A theorem that still holds after every change does not constrain the code.">mutation</a> verdicts. The report is written as <a class="term" href="glossary.html#sarif" data-def="A standard format for static analysis results, which GitHub code scanning accepts. autoform pr can write it.">SARIF</a> and as Markdown.
+The command exits with <code>1</code> when a function is refuted, or, with <code>--fail-on behaviour-changed</code>, when a changed
+function behaves differently. It exits with <code>3</code> when, with <code>--fail-on behaviour-changed</code> or <code>no-evidence</code>, the
+behaviour of no changed non-test function could be compared.</p>
+<h2 id="machine-binaries-and-assembly"><code>machine</code>: binaries and assembly<a class="headerlink" href="#machine-binaries-and-assembly" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-19"><button class="zoom" aria-label="Enlarge figure 19"><img src="diagrams/19-machine.svg" alt="Machine code: binary → p-code → Lean, and diverging inputs proved in the kernel" loading="lazy"></button><figcaption><b>Figure 19.</b> Machine code: binary → p-code → Lean, and diverging inputs proved in the kernel<br><span>The Lean side of the machine path lives in <code>Autoform/Lang/PCode</code>; values are naturals reduced modulo 2^8·size, and each concrete assertion is a <code>theorem checked_i … := by rfl</code>.</span><span class="code">Code: <code>scripts/formalize_machine.py</code> L49-424; <code>binary_loader.py</code> L40-204; <code>machine_regress.py</code> L96-664; <code>Autoform/Lang/PCode/Semantics.lean</code></span></figcaption></figure>
+
+<p><code>autoform machine INPUT [Module]</code> translates a binary or assembly file into SLEIGH p-code, builds a Lean model of
+it, and checks concrete assertions against the model. <code>regress --machine --files F…</code> compares compiled code at two
+commits in the same way, with the results checked by the <a class="term" href="glossary.html#kernel" data-def="Lean&#x27;s small proof checker, and the only component trusted to accept a proof.">kernel</a> on the p-code. See
+<a href="https://github.com/mbhatt1/autoform/blob/main/docs/machine-code.md">machine-code.md</a>.</p><nav class='pn'><a class="prev" href="autoformalize.html"><small>Previous</small>Autoformalize</a><a class="next" href="trust.html"><small>Next</small>Trust model</a></nav>
+    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/change-review.md">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#regress-compare-two-commits">regress: compare two commits</a></li><li><a href="#pr-review-a-pull-request">pr: review a pull request</a></li><li><a href="#machine-binaries-and-assembly">machine: binaries and assembly</a></li></ul></aside>
+</div>
+<div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

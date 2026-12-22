@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mbhatt1.github.io/autoform/sitemap.xml

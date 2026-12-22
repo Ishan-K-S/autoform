@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autoformalize · autoform</title>
+<meta name="description" content="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://mbhatt1.github.io/autoform/autoformalize.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="autoform">
+<meta property="og:title" content="Autoformalize · autoform">
+<meta property="og:description" content="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">
+<meta property="og:url" content="https://mbhatt1.github.io/autoform/autoformalize.html">
+<meta property="og:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Autoformalize · autoform">
+<meta name="twitter:description" content="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">
+<meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="theme-color" content="#1d5fd1">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="autoformalize">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">Autoformalize</h1>
+    <p class="lede">An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.</p>
+    <p><code>autoform autoformalize SRC [Module]</code> uses an AI model to write a Lean model of the code and checks it against real
+runs. It then writes English properties of the code, turns them into Lean statements, and tries to prove them in
+the <a class="term" href="glossary.html#kernel" data-def="Lean&#x27;s small proof checker, and the only component trusted to accept a proof.">kernel</a>.</p>
+<figure class="diagram" id="fig-10"><button class="zoom" aria-label="Enlarge figure 10"><img src="diagrams/10-nl.svg" alt="autoformalize: code → English → Lean → kernel" loading="lazy"></button><figcaption><b>Figure 10.</b> autoformalize: code → English → Lean → kernel<br><span>Every stage reads and writes JSON in one run directory. A failing stage is recorded and later stages run on whatever exists; a stage with missing inputs is <code>blocked</code>, and the report is always written.</span><span class="code">Code: <code>src/autoform/nl/pipeline.py</code> docstring; <code>nl/schema.py</code></span></figcaption></figure>
+
+<h2 id="stages">Stages<a class="headerlink" href="#stages" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>stage</th>
+<th>writes</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>model</td>
+<td><code>translation.json</code></td>
+<td>the AI writes one Lean definition per function, which is checked against real runs and against a second, independent translation. <code>--deep</code> uses the <a class="term" href="glossary.html#joern" data-def="An open-source code analysis tool that parses source code into a CPG. Autoform exports its AST from the CPG.">Joern</a> translation instead</td>
+</tr>
+<tr>
+<td>describe</td>
+<td><code>english.json</code></td>
+<td>English properties from docs, tests and the implementation (untrusted)</td>
+</tr>
+<tr>
+<td>select</td>
+<td><code>selection.json</code></td>
+<td>a judge model ranks the properties and decides which fit the budget</td>
+</tr>
+<tr>
+<td>formalize</td>
+<td><code>statements.json</code></td>
+<td>Lean statements over the translation's call template; each must elaborate</td>
+</tr>
+<tr>
+<td>check</td>
+<td><code>checks.json</code></td>
+<td>bounded <code>decide +kernel</code> over a finite domain plus real CPython runs</td>
+</tr>
+<tr>
+<td>adjudicate</td>
+<td><code>adjudication.json</code></td>
+<td>a judge model classifies counterexamples and repairs statements</td>
+</tr>
+<tr>
+<td>prove</td>
+<td><code>proofs.json</code></td>
+<td>a prover agent; every proof is re-checked by the kernel</td>
+</tr>
+<tr>
+<td>emit</td>
+<td><code>emit.json</code></td>
+<td>the remaining properties are written as pytest tests and run with the real interpreter</td>
+</tr>
+<tr>
+<td>report</td>
+<td><code>report.json</code>, <code>report.md</code></td>
+<td>always written, even if a stage failed</td>
+</tr>
+</tbody>
+</table>
+<p>Each stage reads and writes JSON files in one run directory. <code>run.json</code> records each stage's input hash, output
+hash, status, time and cost, and a rerun skips any stage whose inputs and outputs have not changed.</p>
+<div class="callout"><b>The budget is shared.</b> One <code>--budget-usd</code> limit covers every stage. If the model
+stage spends all of it, the later stages report <code>ok</code> on empty input, and a report with no findings then
+means nothing was checked. Set the budget with the model stage's cost in mind.</div>
+
+<h2 id="trust-levels">Trust levels<a class="headerlink" href="#trust-levels" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>level</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>L1</strong></td>
+<td>the model is proved, by the kernel, equal to the deep translation for the statement's argument shape</td>
+</tr>
+<tr>
+<td><strong>L0</strong></td>
+<td>the proof is about an AI-written model that agreed with the real code on all N tested inputs, and with an independent second translation. This is evidence that the model is faithful, but not a proof</td>
+</tr>
+<tr>
+<td>deep</td>
+<td>the statement is about the deep translation itself (<code>--deep</code>)</td>
+</tr>
+<tr>
+<td>none</td>
+<td>there is no validated model, so the results say nothing reliable about the code</td>
+</tr>
+</tbody>
+</table>
+<p>Only the kernel can set <code>PROVED</code>, <code>BOUNDED_HOLDS</code> or <code>REFUTED_MODEL</code>. The English properties and the Lean statements are not trusted.</p>
+<h2 id="backends-and-limits">Backends and limits<a class="headerlink" href="#backends-and-limits" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-9"><button class="zoom" aria-label="Enlarge figure 9"><img src="diagrams/09-harness.svg" alt="The formalize harness: propose, verify, repair, reverify" loading="lazy"></button><figcaption><b>Figure 9.</b> The formalize harness: propose, verify, repair, reverify<br><span>Used by <code>autoform formalize</code>. Judges choose what to try and how to read a witness; the verifier alone assigns a status.</span><span class="code">Code: <code>src/autoform/harness/pipeline.py</code> (docstring, <code>HELD</code>, <code>MODEL_STATUSES</code>)</span></figcaption></figure>
+
+<p><code>AUTOFORM_CLAUDE_AUTH</code> selects the backend: <code>login</code>, <code>api-key</code>, <code>api</code> or <code>bedrock</code>. All calls share one concurrency
+limit, which adjusts to throttling. Transient failures are retried with backoff; credential errors are not retried.</p>
+<table>
+<thead>
+<tr>
+<th>variable</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTOFORM_LLM_CONCURRENCY</code></td>
+<td>maximum concurrent model calls (default 8; backs off on throttling)</td>
+</tr>
+<tr>
+<td><code>AUTOFORM_LLM_RETRIES</code>, <code>AUTOFORM_LLM_BACKOFF</code>, <code>AUTOFORM_LLM_BACKOFF_MAX</code></td>
+<td>retry count and backoff for transient failures</td>
+</tr>
+<tr>
+<td><code>AUTOFORM_AWS_PROFILE</code></td>
+<td>AWS profile for the <code>bedrock</code> backend (falls back to <code>AWS_PROFILE</code>); validated against the AWS config before any call</td>
+</tr>
+<tr>
+<td><code>AUTOFORM_LLM_ALLOWED_BACKENDS</code></td>
+<td>egress policy: which backends a run may use</td>
+</tr>
+</tbody>
+</table>
+<p>Methods are modelled only when a test directory (<code>--tests</code>) is given, so the tracer can record real receiver
+states. Details are in <a href="https://github.com/mbhatt1/autoform/blob/main/docs/autoformalize.md">autoformalize.md</a> and <a href="https://github.com/mbhatt1/autoform/blob/main/docs/harness.md">harness.md</a>.</p><nav class='pn'><a class="prev" href="assurance.html"><small>Previous</small>Assurance: mutation, audit, guarantee</a><a class="next" href="change-review.html"><small>Next</small>Regress, PR and machine code</a></nav>
+    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/autoformalize.md">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#stages">Stages</a></li><li><a href="#trust-levels">Trust levels</a></li><li><a href="#backends-and-limits">Backends and limits</a></li></ul></aside>
+</div>
+<div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
+<script src="assets/site.js"></script>
+</body>
+</html>

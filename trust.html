@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trust model · autoform</title>
+<meta name="description" content="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://mbhatt1.github.io/autoform/trust.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="autoform">
+<meta property="og:title" content="Trust model · autoform">
+<meta property="og:description" content="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">
+<meta property="og:url" content="https://mbhatt1.github.io/autoform/trust.html">
+<meta property="og:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Trust model · autoform">
+<meta name="twitter:description" content="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">
+<meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
+<meta name="theme-color" content="#1d5fd1">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-slug="trust">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
+  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
+  <button id="theme" aria-label="Toggle dark mode">◐</button>
+  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <main id="main"><article>
+    <h1 class="pagetitle">Trust model</h1>
+    <p class="lede">What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.</p>
+    <p>A check that relies on the same assumptions as the thing it checks tends to agree with it, even when both are wrong.
+This has happened in the project four times:</p>
+<ul>
+<li>A coverage count computed from the AST could not show what the interpreter actually does with that AST.</li>
+<li>A vacuity check could not show whether a theorem constrains the code it mentions.</li>
+<li>A translated specification could not show that the translation had lost its meaning.</li>
+<li>An <a class="term" href="glossary.html#oracle" data-def="A check that does not rely on the assumptions of the thing it checks: the real runtime, mutation testing, execution coverage, or a fresh kernel replay.">oracle</a> that read a stale cache inherited the assumptions of the older artifact.</li>
+</ul>
+<p>So each claim is checked by an oracle that does not rely on those assumptions.</p>
+<figure class="diagram" id="fig-8"><button class="zoom" aria-label="Enlarge figure 8"><img src="diagrams/08-trust.svg" alt="Where trust sits" loading="lazy"></button><figcaption><b>Figure 8.</b> Where trust sits<br><span>The harness docstring states the invariant. A gate on every build enforces the rule that the trusted path has no <code>sorry</code>, no <code>native_decide</code> and no added axiom.</span><span class="code">Code: <code>src/autoform/harness/pipeline.py</code> docstring; README; <code>docs/trust-model.md</code></span></figcaption></figure>
+
+<h2 id="the-four-oracles">The four oracles<a class="headerlink" href="#the-four-oracles" title="Permanent link">#</a></h2>
+<p>Each oracle catches a kind of failure that the other three cannot detect.</p>
+<table>
+<thead>
+<tr>
+<th>oracle</th>
+<th>catches</th>
+<th>script</th>
+<th>independent of</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>differential testing</td>
+<td>semantics that disagree with reality</td>
+<td><code>scripts/differential.py</code></td>
+<td>the translation: it is the real runtime</td>
+</tr>
+<tr>
+<td><a class="term" href="glossary.html#mutation" data-def="Deliberately changing the code and checking a theorem again. A theorem that still holds after every change does not constrain the code.">mutation</a></td>
+<td>specifications that constrain nothing</td>
+<td><code>scripts/mutate.py</code></td>
+<td>the theorem: it changes the code the theorem is about</td>
+</tr>
+<tr>
+<td>execution coverage</td>
+<td>coverage claims the interpreter never exercises</td>
+<td><code>scripts/core_oracle.py</code></td>
+<td>static <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">hole</a> counting</td>
+</tr>
+<tr>
+<td><a class="term" href="glossary.html#kernel" data-def="Lean&#x27;s small proof checker, and the only component trusted to accept a proof.">kernel</a> replay</td>
+<td>proofs that only hold inside the build's own state</td>
+<td><code>scripts/audit_all.py</code></td>
+<td>the build: a fresh <code>leanchecker</code> pass</td>
+</tr>
+</tbody>
+</table>
+<h2 id="how-big-is-the-trusted-base">How big is the trusted base?<a class="headerlink" href="#how-big-is-the-trusted-base" title="Permanent link">#</a></h2>
+<div class="tablewrap"><table class=""><thead><tr><th>component</th><th>lines</th><th>files</th><th>notes</th></tr></thead><tbody><tr><td><code>lean-kernel</code></td><td>57</td><td>2</td><td>outside the repo: Lean 4 kernel, elaborator, lake, leanchecker (shipped with the toolchain)</td></tr><tr><td><code>core-semantics</code></td><td>6,125</td><td>1</td><td></td></tr><tr><td><code>core-support</code></td><td>7,326</td><td>11</td><td></td></tr><tr><td><code>renderer</code></td><td>1,011</td><td>1</td><td></td></tr><tr><td><code>lowering</code></td><td>1,024</td><td>5</td><td></td></tr><tr><td><code>exporter</code></td><td>362</td><td>4</td><td></td></tr><tr><td><code>source-compiler</code></td><td>15,095</td><td>1</td><td></td></tr><tr><td><code>python-sidecar</code></td><td>1,116</td><td>0</td><td>embedded in source-compiler, not in TOTAL: cartographer/compiler/SourceCompiler.scala:140-1255</td></tr><tr><td><code>joern</code></td><td>11</td><td>2</td><td>outside the repo: <a class="term" href="glossary.html#joern" data-def="An open-source code analysis tool that parses source code into a CPG. Autoform exports its AST from the CPG.">Joern</a> (version pinned in joern-version) and the <a class="term" href="glossary.html#cpg" data-def="Code property graph: the graph of a program&#x27;s syntax, calls and data flow that Joern builds from source.">CPG</a> it builds</td></tr><tr><td><code>differential-oracle</code></td><td>7,165</td><td>2</td><td></td></tr><tr><td><code>runtimes</code></td><td>2,504</td><td>3</td><td>outside the repo: CPython, Node, JVM, Go, the C compiler as installed on the host</td></tr><tr><td><code>sandbox</code></td><td>456</td><td>1</td><td>outside the repo: sandbox-exec, bwrap, unshare</td></tr><tr><td><code>synth-specs</code></td><td>3,333</td><td>1</td><td></td></tr><tr><td><code>mutate</code></td><td>1,616</td><td>1</td><td></td></tr><tr><td><code>audit</code></td><td>883</td><td>2</td><td></td></tr><tr><td><code>guarantee</code></td><td>329</td><td>1</td><td></td></tr><tr><td><code>sacm</code></td><td>1,522</td><td>1</td><td></td></tr><tr><td><strong>TOTAL</strong></td><td><strong>48,819</strong></td><td>39</td><td>distinct repository files; external components not counted</td></tr></tbody></table></div>
+<p class='note'>From <code>scripts/tcb_size.py</code>, run when the site is built. What each component can get wrong, and the check that bounds it, is in <a class="src" href="https://github.com/mbhatt1/autoform/blob/main/docs/trusted-base.md"><code>docs/trusted-base.md</code></a>.</p>
+
+<h2 id="guard-rails">Guard rails<a class="headerlink" href="#guard-rails" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-21"><button class="zoom" aria-label="Enlarge figure 21"><img src="diagrams/21-guards.svg" alt="Guard rails around the codebase" loading="lazy"></button><figcaption><b>Figure 21.</b> Guard rails around the codebase<br><span>Highlighted rows are the ones that run automatically. On the current tree, <code>check_wiring.py</code> still exits 1 for one module, <code>Autoform.NLModel.TestFixturePython</code>, which is used only by tests. <code>CharLiteralSpec</code> and <code>VariadicSpec</code> are imported by <code>Autoform.lean</code> and <code>Autoform/CI.lean</code>, so they are built and audited.</span><span class="code">Code: <code>scripts/check_wiring.py</code>; <code>check_cli_docs.py</code>; <code>conformance_coverage.py</code>; <code>tcb_size.py</code>; <code>docs/trusted-base.md</code></span></figcaption></figure>
+
+<h2 id="sandbox">Sandbox<a class="headerlink" href="#sandbox" title="Permanent link">#</a></h2>
+<p>Every process that runs the code under test is started through the sandbox in <code>scripts/sandbox.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>host</th>
+<th>mechanism</th>
+<th>confines</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td><code>sandbox-exec</code> with a generated seatbelt profile</td>
+<td>network denied, writes limited to the work directory</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>bwrap</code> when it runs</td>
+<td>read-only host tree, writable work directory, empty network namespace</td>
+</tr>
+<tr>
+<td>Linux fallback</td>
+<td><code>unshare -rn</code></td>
+<td>network only, and the record states that writes are <em>not</em> limited. <code>AUTOFORM_SANDBOX=strict</code> refuses this mode</td>
+</tr>
+<tr>
+<td>none</td>
+<td>the launch <strong>fails</strong></td>
+<td><code>AUTOFORM_SANDBOX=off</code> turns the sandbox off, and every artifact records that it was off</td>
+</tr>
+</tbody>
+</table>
+<figure class="diagram" id="fig-22"><button class="zoom" aria-label="Enlarge figure 22"><img src="diagrams/22-sandbox.svg" alt="Sandbox coverage: what is confined now" loading="lazy"></button><figcaption><b>Figure 22.</b> Sandbox coverage: what is confined now<br><span>Only the macOS seatbelt sandbox has been run. The bwrap and unshare paths were checked by reading <code>sandbox.py</code>, and the wasm compile steps have not run, because no clang with wasm support was installed. <code>RLIMIT_AS</code> is not reliably enforced on macOS, and a low <code>RLIMIT_NPROC</code> counts all of the user’s processes.</span><span class="code">Code: <code>scripts/sandbox.py</code> <code>limits()</code>, <code>_limit_prefix()</code>; <code>native_c.py</code> <code>_compile_run()</code>; <code>wasm_backend.py</code> <code>WasmCaller.run</code></span></figcaption></figure>
+
+<h2 id="cross-checks">Cross-checks<a class="headerlink" href="#cross-checks" title="Permanent link">#</a></h2>
+<figure class="diagram" id="fig-23"><button class="zoom" aria-label="Enlarge figure 23"><img src="diagrams/23-crosscheck.svg" alt="guarantee.json and the assurance case now check each other" loading="lazy"></button><figcaption><b>Figure 23.</b> guarantee.json and the assurance case now check each other<br><span>Before this check, <code>sacm.py</code> never read <code>guarantee.json</code>, so the two could disagree without any error. The tests use synthetic files; no <code>guarantee.json</code> produced by a real Lean run has been checked with it yet.</span><span class="code">Code: <code>scripts/sacm.py</code> <code>guarantee_disagreement()</code>; <code>tests/test_guarantee_sacm_consistency.py</code></span></figcaption></figure>
+
+<p>The assurance case and <code>guarantee.json</code> are checked against each other, so one cannot claim more than the other without the check failing.</p>
+<h2 id="what-autoform-does-not-establish">What Autoform does not establish<a class="headerlink" href="#what-autoform-does-not-establish" title="Permanent link">#</a></h2>
+<p>Autoform does not show that a whole program is correct, that it is correct on inputs no test recorded, or anything
+about code it could not translate. The full list is in section 5 of <a href="https://github.com/mbhatt1/autoform/blob/main/docs/trust-model.md">trust-model.md</a>.</p><nav class='pn'><a class="prev" href="change-review.html"><small>Previous</small>Regress, PR and machine code</a><a class="next" href="cli.html"><small>Next</small>Command reference</a></nav>
+    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/trust.md">Edit this page</a></footer>
+  </article></main>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#the-four-oracles">The four oracles</a></li><li><a href="#how-big-is-the-trusted-base">How big is the trusted base?</a></li><li><a href="#guard-rails">Guard rails</a></li><li><a href="#sandbox">Sandbox</a></li><li><a href="#cross-checks">Cross-checks</a></li><li><a href="#what-autoform-does-not-establish">What Autoform does not establish</a></li></ul></aside>
+</div>
+<div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
+<script src="assets/site.js"></script>
+</body>
+</html>
