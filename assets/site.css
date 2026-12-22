@@ -32,7 +32,7 @@ h2{margin:2.2em 0 .5em;font-size:1.5rem;padding-top:.6em;border-top:1px solid va
 .tablewrap{overflow-x:auto;margin:1em 0;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
 th{background:var(--code);position:sticky;top:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}tr:last-child td{border-bottom:0}
-td code{white-space:pre-wrap;word-break:break-word}table.modules td:nth-child(2){text-align:right;white-space:nowrap}
+td code{white-space:pre-wrap;overflow-wrap:break-word}table.modules td:nth-child(2){text-align:right;white-space:nowrap}
 .tfilter,.gfilter{width:100%;max-width:420px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;font-size:.9rem;margin-top:1em}
 .note{color:var(--mut);font-size:.85rem}
 figure.diagram{margin:1.6em 0;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
@@ -69,7 +69,7 @@ figure.diagram figcaption{padding:12px 16px;font-size:.88rem;border-top:1px soli
 .term{border-bottom:1px dotted var(--acc);color:inherit;position:relative;cursor:help}.term:hover,.term:focus{text-decoration:none;color:var(--acc)}
 .term::after{content:attr(data-def);position:absolute;left:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,80vw);background:var(--fg);color:var(--bg);padding:9px 12px;border-radius:8px;font-size:.82rem;line-height:1.45;font-weight:400;z-index:30;opacity:0;pointer-events:none;transition:opacity .12s;box-shadow:0 6px 20px #0004}
 .term:hover::after,.term:focus::after{opacity:1}
-pre{position:relative}.copy{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:6px;padding:2px 9px;font-size:.75rem;cursor:pointer;opacity:0;transition:opacity .12s}pre:hover .copy,.copy:focus{opacity:1}
+pre{position:relative}.copy{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:6px;padding:2px 9px;font-size:.75rem;cursor:pointer;opacity:.8;transition:opacity .12s}pre:hover .copy,.copy:focus{opacity:1}
 figure.diagram .zoom{position:relative}figure.diagram .zoom::after{content:"⤢ Enlarge";position:absolute;right:12px;top:12px;background:var(--fg);color:var(--bg);font-size:.75rem;padding:4px 10px;border-radius:99px;opacity:.85}
 figure.diagram .zoom:hover::after{opacity:1;background:var(--acc);color:#fff}
 @media(min-width:1280px){figure.diagram{margin-inline:-36px}}
@@ -91,3 +91,8 @@ figure.diagram .zoom:hover::after{opacity:1;background:var(--acc);color:#fff}
 table.results td:nth-child(2){min-width:170px}.bar{height:7px;border-radius:99px;background:var(--code);margin:5px 0 3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
 table.results small{color:var(--mut)}
 .finds{display:grid;gap:12px;margin:1.2em 0}.finds div{border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 10px 10px 0;background:var(--card);padding:12px 16px}.finds b{display:block;margin-bottom:3px}.finds p{margin:0;font-size:.92rem;color:var(--mut)}
+/* off-site links: a visible arrow, and words for screen readers */
+a.ext::after{content:"\00a0\2197";font-size:.8em;opacity:.7}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* the glossary row a link points at */
+tr:has(:target) td{background:color-mix(in srgb,var(--acc) 14%,transparent)}

@@ -28,10 +28,10 @@
   <a class="brand" href="index.html"><b>autoform</b><span>executable Lean models of real code</span></a>
   <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd class="slash">/</kbd><div id="results" role="listbox"></div></div>
   <button id="theme" aria-label="Toggle dark mode">◐</button>
-  <a class="gh" href="https://github.com/mbhatt1/autoform">GitHub</a>
+  <a href="https://github.com/mbhatt1/autoform" class="ext gh" target="_blank" rel="noopener">GitHub<span class="vh"> (opens in a new tab)</span></a>
 </header>
 <div class="layout">
-  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the toolchain, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How changes are checked, and the CI workflows that run on them.">Contributing and CI</a></div></nav>
+  <nav class="side" id="side" aria-label="Pages"><div class="navgroup" data-g="start"><h4>Start here</h4><a data-slug="index" href="index.html" title="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">autoform</a><a data-slug="quickstart" href="quickstart.html" title="Install Autoform, check the install with the bundled demo, and run it on a repository.">Quickstart</a><a data-slug="results" href="results.html" title="What autoform has been measured on, what it found, and what it could not compare.">Results</a></div><div class="navgroup" data-g="understand"><h4>Learn, in order</h4><a data-slug="pipeline" href="pipeline.html" title="The stages from source tree to evidence folder, and what each one reads and writes.">The pipeline</a><a data-slug="core-language" href="core-language.html" title="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">The Core language</a><a data-slug="evidence" href="evidence.html" title="The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.">Evidence and conformance</a><a data-slug="assurance" href="assurance.html" title="The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.">Assurance: mutation, audit, guarantee</a><a data-slug="autoformalize" href="autoformalize.html" title="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">Autoformalize</a><a data-slug="change-review" href="change-review.html" title="Compare two commits by what each can prove, review a change per function, and lift compiled code.">Regress, PR and machine code</a></div><div class="navgroup" data-g="trust"><h4>Trust and evidence</h4><a data-slug="trust" href="trust.html" title="What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.">Trust model</a></div><div class="navgroup" data-g="reference"><h4>Look things up</h4><a data-slug="cli" href="cli.html" title="Every subcommand, environment variable and artifact, built from docs/cli.md.">Command reference</a><a data-slug="modules" href="modules.html" title="Every source file, with its size and the first line of its docstring.">Source map</a><a data-slug="diagrams" href="diagrams.html" title="All 24 figures. Search or filter by topic, and click a figure to enlarge it.">Diagram gallery</a><a data-slug="docs" href="docs.html" title="Every document in docs/, with its title and opening line.">Documentation index</a><a data-slug="glossary" href="glossary.html" title="Definitions of the terms used on this site.">Glossary</a></div><div class="navgroup" data-g="project"><h4>Project</h4><a data-slug="contributing" href="contributing.html" title="How to set up a checkout, check a change, and open a pull request.">Contributing and CI</a></div></nav>
   <main id="main"><article>
     <h1 class="pagetitle">autoform</h1>
     <p class="lede">Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.</p>
@@ -42,6 +42,9 @@ the model, and compares the results. It then proves theorems about what it obser
 find theorems that say nothing. The output is an evidence folder, and each claim in it points to the files that
 support it.</p>
 <p>Code that Autoform cannot translate exactly is marked with a named <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">hole</a> instead of an approximation.</p>
+<p><strong>Languages:</strong> Python, C and C++, Java and Kotlin, Go, JavaScript and TypeScript, and machine code (ELF, PE and
+Mach-O binaries, and assembly). Python is the reference language, and the published measurements so far are all on
+Python libraries. Coverage for each language is in <a href="https://github.com/mbhatt1/autoform/blob/main/docs/languages.md" class="ext" target="_blank" rel="noopener">languages.md<span class="vh"> (opens in a new tab)</span></a>.</p>
 <div class="cta"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="results.html">See the results</a><a class="btn" href="trust.html">Trust model</a></div>
 </div>
 <div class="callout warn"><b>Alpha.</b> Autoform does not show that a program is correct, and its reports do not
@@ -66,29 +69,16 @@ named <a class="term" href="glossary.html#hole" data-def="A named placeholder fo
 <div class="three">
 <div><b>Run it</b><p>Install it, check the toolchain with <code>autoform doctor</code>, and run one command. <a href="quickstart.html">Quickstart →</a></p></div>
 <div><b>Evaluate it</b><p>Measurements on four Python libraries, the bugs the checks found, and the limits of the results. <a href="results.html">Results →</a> · <a href="trust.html">Trust model →</a></p></div>
-<div><b>Contribute</b><p>The pipeline stage by stage, the Core language, and a searchable list of every source file. <a href="pipeline.html">Pipeline →</a> · <a href="modules.html">Source map →</a></p></div>
+<div><b>Contribute</b><p>How to set up a checkout, run the checks, and what a pull request needs. <a href="contributing.html">Contributing →</a> · <a href="pipeline.html">Pipeline →</a></p></div>
 </div>
 
-<h2 id="reading-order">Reading order<a class="headerlink" href="#reading-order" title="Permanent link">#</a></h2>
-<p>The pages under <strong>Learn, in order</strong> in the sidebar can be read on their own, but each assumes the ones before it:</p>
-<ol class="steps">
-<li><b><a href="pipeline.html">The pipeline</a></b>: the stages between the source code and the evidence folder.</li>
-<li><b><a href="core-language.html">The Core language</a></b>: the small interpreter that all code is translated into.</li>
-<li><b><a href="evidence.html">Evidence and conformance</a></b>: the evidence levels a function can reach, from <code>none</code> to <code>proved</code>.</li>
-<li><b><a href="assurance.html">Assurance</a></b>: the checks that look for proofs and claims with no real content.</li>
-<li><b><a href="autoformalize.html">Autoformalize</a></b>: the AI-assisted workflow, from a model to English properties to proofs.</li>
-<li><b><a href="change-review.html">Regress, PR and machine code</a></b>: comparing two commits, reviewing a pull request, and working with compiled code.</li>
-</ol>
-
-<p>Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
+<p>The numbered pages under <strong>Learn, in order</strong> in the sidebar explain how it works, one step at a time. Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
 Press <kbd>/</kbd> on any page to search.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">#</a></h2>
 <figure class="diagram" id="fig-2"><button class="zoom" aria-label="Enlarge figure 2"><img src="diagrams/02-front.svg" alt="Source → Lean model, and the oracle that checks it" loading="lazy"></button><figcaption><b>Figure 2.</b> Source → Lean model, and the oracle that checks it<br><span>The top row builds the model. The bottom row checks it: the project’s own tests run on the real runtime, each call is traced, and each traced call is replayed through the Lean interpreter on the translated program.</span><span class="code">Code: README “How it works”; <code>scripts/differential.py</code>; <code>cartographer/export_ast.sc</code></span></figcaption></figure>
 
-<p>The top row builds the model. The bottom row checks it: the project's own tests run on the real runtime, and each
-recorded call is replayed on the model. Click the figure to enlarge it.</p>
 <h2 id="components">Components<a class="headerlink" href="#components" title="Permanent link">#</a></h2>
-<div class="stats"><div class="stat"><b>141</b><span>test files</span></div><div class="stat"><b>69</b><span>scripts</span></div><div class="stat"><b>45</b><span>hand-written Lean modules</span></div><div class="stat"><b>10</b><span>CI workflows</span></div><div class="stat"><b>50</b><span>documents</span></div><div class="stat"><b>24</b><span>diagrams</span></div></div>
+<div markdown="0"><div class="stats"><div class="stat"><b>141</b><span>test files</span></div><div class="stat"><b>69</b><span>scripts</span></div><div class="stat"><b>45</b><span>hand-written Lean modules</span></div><div class="stat"><b>10</b><span>CI workflows</span></div><div class="stat"><b>50</b><span>documents</span></div><div class="stat"><b>24</b><span>diagrams</span></div></div></div>
 
 <table>
 <thead>
@@ -105,7 +95,7 @@ recorded call is replayed on the model. Click the figure to enlarge it.</p>
 <td>the interpreter that every model runs on, and that every theorem is about</td>
 </tr>
 <tr>
-<td>Exporter and renderer</td>
+<td><a class="term" href="glossary.html#exporter" data-def="The Joern script (cartographer/export_ast.sc) that turns the code property graph into the language-neutral JSON AST. Anything it does not recognise becomes a hole.">Exporter</a> and renderer</td>
 <td><a class="term" href="glossary.html#joern" data-def="An open-source code analysis tool that parses source code into a CPG. Autoform exports its AST from the CPG.">Joern</a> script, Python</td>
 <td>source → neutral JSON AST → generated Lean</td>
 </tr>
@@ -122,9 +112,9 @@ recorded call is replayed on the model. Click the figure to enlarge it.</p>
 </tbody>
 </table>
 <p>The size of each trusted component is listed on the <a href="trust.html#how-big-is-the-trusted-base">trust page</a>.</p><nav class='pn'><span></span><a class="next" href="quickstart.html"><small>Next</small>Quickstart</a></nav>
-    <footer class="foot">Built from commit <code>88d7b70</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/index.md">Edit this page</a></footer>
+    <footer class="foot">Built from commit <code>66a4bac</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/index.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
   </article></main>
-  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#input-and-output">Input and output</a></li><li><a href="#where-to-start">Where to start</a></li><li><a href="#reading-order">Reading order</a></li><li><a href="#overview">Overview</a></li><li><a href="#components">Components</a></li></ul></aside>
+  <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#input-and-output">Input and output</a></li><li><a href="#where-to-start">Where to start</a></li><li><a href="#overview">Overview</a></li><li><a href="#components">Components</a></li></ul></aside>
 </div>
 <div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
 <script src="assets/site.js"></script>
