@@ -104,3 +104,18 @@ tr:has(:target) td{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .back{display:inline-block;margin:0 0 1em;font-size:.9rem}td .back{margin:0 0 0 .4em;font-size:.85rem;white-space:nowrap}
 /* a hidden tooltip still takes up room and made tables scroll sideways; lay it out only while shown */
 .term:not(:hover):not(:focus)::after{display:none}
+@media (max-width: 640px) {
+
+  /* core-language.html: first table fits instead of scrolling sideways */
+  .tablewrap { overflow-x: visible; }
+  .tablewrap table { font-size: .8rem; }
+  .tablewrap th, .tablewrap td { padding: 6px 6px; }
+  .tablewrap th { white-space: normal; overflow-wrap: anywhere; }
+  .tablewrap td code { overflow-wrap: anywhere; }
+
+  /* homepage: Input/Output block stops stretching the page */
+  .io { grid-template-columns: minmax(0, 1fr); }
+  .io > div { min-width: 0; }
+  .io pre { max-width: 100%; overflow-x: auto; }
+
+}
