@@ -18,7 +18,7 @@
 <meta name="twitter:description" content="Lean 4 models of real code, checked against the project&#x27;s own tests on the real runtime.">
 <meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
 <meta name="theme-color" content="#1d5fd1">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=b91b7e0">
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body data-slug="index">
@@ -45,7 +45,12 @@ support it.</p>
 <p><strong>Languages:</strong> Python, C and C++, Java and Kotlin, Go, JavaScript and TypeScript, and machine code (ELF, PE and
 Mach-O binaries, and assembly). Python is the reference language, and the published measurements so far are all on
 Python libraries. Coverage for each language is in <a href="https://github.com/mbhatt1/autoform/blob/main/docs/languages.md" class="ext" target="_blank" rel="noopener">languages.md<span class="vh"> (opens in a new tab)</span></a>.</p>
-<div class="cta"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="results.html">See the results</a><a class="btn" href="trust.html">Trust model</a></div>
+<p><strong>What a run needs:</strong> Lean, <a class="term" href="glossary.html#joern" data-def="An open-source code analysis tool that parses source code into a CPG. Autoform exports its AST from the CPG.">Joern</a> and a JDK, which <code>autoform setup</code> installs, plus the runtime of each language
+you want compared. The first run also builds the Lean library, which takes a while. Only <code>autoformalize</code> and
+<code>formalize</code> use an AI model; they need access to Claude (a login, an API key, or AWS Bedrock).</p>
+<div class="cta"><a class="btn primary" href="quickstart.html">Run it on a repository</a></div>
+<p class="ctalinks">Or <a href="pipeline.html">see how it works</a> · <a href="results.html">see the results</a> · <a href="trust.html">read the trust model</a></p>
+<p class="tip">Terms with a dotted underline show a definition when you hover over them; all of them are in the <a href="glossary.html">glossary</a>. Press <kbd>/</kbd> on any page to search.</p>
 </div>
 <div class="callout warn"><b>Alpha.</b> Autoform does not show that a program is correct, and its reports do not
 claim to. On a real repository the usual exit code is <code>1</code>: the run finished, and some code was left as
@@ -72,10 +77,9 @@ named <a class="term" href="glossary.html#hole" data-def="A named placeholder fo
 <div><b>Contribute</b><p>How to set up a checkout, run the checks, and what a pull request needs. <a href="contributing.html">Contributing →</a> · <a href="pipeline.html">Pipeline →</a></p></div>
 </div>
 
-<p>The numbered pages under <strong>Learn, in order</strong> in the sidebar explain how it works, one step at a time. Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
-Press <kbd>/</kbd> on any page to search.</p>
+<p>The numbered pages under <strong>Learn, in order</strong> in the sidebar explain how it works, one step at a time.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">#</a></h2>
-<figure class="diagram" id="fig-2"><button class="zoom" aria-label="Enlarge figure 2"><img src="diagrams/02-front.svg" alt="Source → Lean model, and the oracle that checks it" loading="lazy"></button><figcaption><b>Figure 2.</b> Source → Lean model, and the oracle that checks it<br><span>The top row builds the model. The bottom row checks it: the project’s own tests run on the real runtime, each call is traced, and each traced call is replayed through the Lean interpreter on the translated program.</span><span class="code">Code: README “How it works”; <code>scripts/differential.py</code>; <code>cartographer/export_ast.sc</code></span></figcaption></figure>
+<figure class="diagram" id="fig-2"><button class="zoom" aria-label="Enlarge figure 2"><img src="diagrams/02-front.svg" alt="Source → Lean model, and the oracle that checks it" loading="lazy"></button><figcaption><b>Figure 2.</b> Source → Lean model, and the oracle that checks it<br><span>The top row builds the model. The bottom row checks it: the project’s own tests run on the real runtime, each call is traced, and each traced call is replayed through the Lean interpreter on the translated program.</span><span class="code">Code: README “How it works”; <a href="https://github.com/mbhatt1/autoform/blob/main/scripts/differential.py" class="ext src" target="_blank" rel="noopener"><code>scripts/<wbr>differential<wbr>.py</code><span class="vh"> (opens in a new tab)</span></a>; <a href="https://github.com/mbhatt1/autoform/blob/main/cartographer/export_ast.sc" class="ext src" target="_blank" rel="noopener"><code>cartographer/<wbr>export_<wbr>ast<wbr>.sc</code><span class="vh"> (opens in a new tab)</span></a></span></figcaption></figure>
 
 <h2 id="components">Components<a class="headerlink" href="#components" title="Permanent link">#</a></h2>
 <div markdown="0"><div class="stats"><div class="stat"><b>141</b><span>test files</span></div><div class="stat"><b>69</b><span>scripts</span></div><div class="stat"><b>45</b><span>hand-written Lean modules</span></div><div class="stat"><b>10</b><span>CI workflows</span></div><div class="stat"><b>50</b><span>documents</span></div><div class="stat"><b>24</b><span>diagrams</span></div></div></div>
@@ -96,7 +100,7 @@ Press <kbd>/</kbd> on any page to search.</p>
 </tr>
 <tr>
 <td><a class="term" href="glossary.html#exporter" data-def="The Joern script (cartographer/export_ast.sc) that turns the code property graph into the language-neutral JSON AST. Anything it does not recognise becomes a hole.">Exporter</a> and renderer</td>
-<td><a class="term" href="glossary.html#joern" data-def="An open-source code analysis tool that parses source code into a CPG. Autoform exports its AST from the CPG.">Joern</a> script, Python</td>
+<td>Joern script, Python</td>
 <td>source → neutral JSON AST → generated Lean</td>
 </tr>
 <tr>
@@ -112,11 +116,11 @@ Press <kbd>/</kbd> on any page to search.</p>
 </tbody>
 </table>
 <p>The size of each trusted component is listed on the <a href="trust.html#how-big-is-the-trusted-base">trust page</a>.</p><nav class='pn'><span></span><a class="next" href="quickstart.html"><small>Next</small>Quickstart</a></nav>
-    <footer class="foot">Built from commit <code>66a4bac</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/index.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
+    <footer class="foot">Built from commit <code>b91b7e0</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/index.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
   </article></main>
   <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#input-and-output">Input and output</a></li><li><a href="#where-to-start">Where to start</a></li><li><a href="#overview">Overview</a></li><li><a href="#components">Components</a></li></ul></aside>
 </div>
 <div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=b91b7e0"></script>
 </body>
 </html>

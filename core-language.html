@@ -18,7 +18,7 @@
 <meta name="twitter:description" content="The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.">
 <meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
 <meta name="theme-color" content="#1d5fd1">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=b91b7e0">
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body data-slug="core-language">
@@ -39,17 +39,17 @@
 theorem about how that value evaluates. A <em><a class="term" href="glossary.html#dialect" data-def="Which source language&#x27;s semantics a program carries: python, cLike, javascript, java or go.">dialect</a></em> records the parts of the semantics that depend on the source
 language, such as integer width, overflow and truthiness, so one interpreter handles Python, C-like languages,
 JavaScript, Java and Go.</p>
-<figure class="diagram" id="fig-17"><button class="zoom" aria-label="Enlarge figure 17"><img src="diagrams/17-core.svg" alt="The Core language, as the Lean kernel sees it" loading="lazy"></button><figcaption><b>Figure 17.</b> The Core language, as the Lean kernel sees it<br><span>Constructor counts and names are read from the inductive types. A call frame is an association list; heap objects carry a class, fields, captured variables, an optional payload and a version.</span><span class="code">Code: <code>Autoform/Lang/Core/Syntax.lean</code> L54, L212, L359, L426, L452, L632, L790, L828; <code>Semantics.lean</code> L89, L2550, L3449, L3569; <code>Numeric.lean</code> L194</span></figcaption></figure>
+<figure class="diagram" id="fig-17"><button class="zoom" aria-label="Enlarge figure 17"><img src="diagrams/17-core.svg" alt="The Core language, as the Lean kernel sees it" loading="lazy"></button><figcaption><b>Figure 17.</b> The Core language, as the Lean kernel sees it<br><span>Constructor counts and names are read from the inductive types. A call frame is an association list; heap objects carry a class, fields, captured variables, an optional payload and a version.</span><span class="code">Code: <a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Syntax.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Syntax<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a> L54, L212, L359, L426, L452, L632, L790, L828; <code>Semantics.lean</code> L89, L2550, L3449, L3569; <code>Numeric.lean</code> L194</span></figcaption></figure>
 
 <h2 id="the-shape-of-the-language">The shape of the language<a class="headerlink" href="#the-shape-of-the-language" title="Permanent link">#</a></h2>
-<div markdown="0"><div class="tablewrap"><table class=""><thead><tr><th>type</th><th>constructors</th><th>is</th><th>all constructors</th></tr></thead><tbody><tr><td><code>Dialect</code></td><td>5</td><td>the language whose semantics a program carries</td><td><code>python</code> <code>cLike</code> <code>javascript</code> <code>java</code> <code>go</code></td></tr><tr><td><code>Val</code></td><td>14</td><td>runtime values</td><td><code>int</code> <code>str</code> <code>bool</code> <code>float</code> <code>unit</code> <code>list</code> <code>tuple</code> <code>dict</code> <code>ref</code> <code>iref</code> <code>fn</code> <code>clsClos</code> <code>clos</code> <code>bobj</code></td></tr><tr><td><code>Expr</code></td><td>32</td><td>expressions</td><td><code>lit</code> <code>name</code> <code>binop</code> <code>unop</code> <code>call</code> <code>index</code> <code>field</code> <code>mcall</code> <code>callValue</code> <code>alloc</code> <code>fnref</code> <code>closure</code> <code>classClosure</code> <code>listE</code> <code>tupleE</code> <code>dictE</code> <code>cond</code> <code>isOp</code> <code>inOp</code> <code>starred</code> <code>kwargE</code> <code>dstarred</code> <code>hole</code> <code>boxNew</code> <code>boxFields</code> <code>boxArray</code> <code>irefIndex</code> <code>irefField</code> <code>derefIref</code> <code>strByte</code> <code>strFrom</code> <code>slice</code></td></tr><tr><td><code>Stmt</code></td><td>24</td><td>statements</td><td><code>skip</code> <code>expr</code> <code>assign</code> <code>setField</code> <code>setIndex</code> <code>delIndex</code> <code>setSlice</code> <code>delSlice</code> <code>setDerefIref</code> <code>seq</code> <code>ifte</code> <code>loop</code> <code>breakBlock</code> <code>forIn</code> <code>ret</code> <code>brk</code> <code>cont</code> <code>tryCatch</code> <code>tryFinally</code> <code>raise</code> <code>del</code> <code>setGlobal</code> <code>declGlobal</code> <code>hole</code></td></tr><tr><td><code>EResult</code></td><td>4</td><td>outcome of evaluating an expression</td><td><code>val</code> <code>exn</code> <code>hole</code> <code>outOfFuel</code></td></tr></tbody></table></div><p class='note'>Counted from <code>Autoform/Lang/Core/Syntax.lean</code> when the site is built.</p></div>
+<div markdown="0"><div class="tablewrap"><table class=""><thead><tr><th>type</th><th>constructors</th><th>is</th><th>all constructors</th></tr></thead><tbody><tr><td><code>Dialect</code></td><td>5</td><td>the language whose semantics a program carries</td><td><code>python</code> <code>cLike</code> <code>javascript</code> <code>java</code> <code>go</code></td></tr><tr><td><code>Val</code></td><td>14</td><td>runtime values</td><td><code>int</code> <code>str</code> <code>bool</code> <code>float</code> <code>unit</code> <code>list</code> <code>tuple</code> <code>dict</code> <code>ref</code> <code>iref</code> <code>fn</code> <code>clsClos</code> <code>clos</code> <code>bobj</code></td></tr><tr><td><code>Expr</code></td><td>32</td><td>expressions</td><td><code>lit</code> <code>name</code> <code>binop</code> <code>unop</code> <code>call</code> <code>index</code> <code>field</code> <code>mcall</code> <code>callValue</code> <code>alloc</code> <code>fnref</code> <code>closure</code> <code>classClosure</code> <code>listE</code> <code>tupleE</code> <code>dictE</code> <code>cond</code> <code>isOp</code> <code>inOp</code> <code>starred</code> <code>kwargE</code> <code>dstarred</code> <code>hole</code> <code>boxNew</code> <code>boxFields</code> <code>boxArray</code> <code>irefIndex</code> <code>irefField</code> <code>derefIref</code> <code>strByte</code> <code>strFrom</code> <code>slice</code></td></tr><tr><td><code>Stmt</code></td><td>24</td><td>statements</td><td><code>skip</code> <code>expr</code> <code>assign</code> <code>setField</code> <code>setIndex</code> <code>delIndex</code> <code>setSlice</code> <code>delSlice</code> <code>setDerefIref</code> <code>seq</code> <code>ifte</code> <code>loop</code> <code>breakBlock</code> <code>forIn</code> <code>ret</code> <code>brk</code> <code>cont</code> <code>tryCatch</code> <code>tryFinally</code> <code>raise</code> <code>del</code> <code>setGlobal</code> <code>declGlobal</code> <code>hole</code></td></tr><tr><td><code>EResult</code></td><td>4</td><td>outcome of evaluating an expression</td><td><code>val</code> <code>exn</code> <code>hole</code> <code>outOfFuel</code></td></tr></tbody></table></div><p class='note'>Counted from <a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Syntax.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Syntax<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a> when the site is built.</p></div>
 
 <p>The evaluator is <strong><a class="term" href="glossary.html#fuel" data-def="A natural number that bounds how long the evaluator runs. At fuel 0 it returns outOfFuel, so a program that does not terminate produces a result instead of running forever.">fuel</a>-indexed</strong>: <code>evalExpr</code>, <code>execStmt</code> and <code>applyFunc</code> take a natural number called fuel, and at
 fuel <code>0</code> they return <code>outOfFuel</code> and leave the heap unchanged. A theorem about a loop therefore has to hold for every
 amount of fuel, and a program that does not terminate returns <code>outOfFuel</code> instead of running forever.</p>
 <h2 id="numeric-presets">Numeric presets<a class="headerlink" href="#numeric-presets" title="Permanent link">#</a></h2>
 <p>A <code>NumConfig</code> selects integer width, overflow policy and shift behaviour. The presets defined in
-<code>Autoform/Lang/Core/Numeric.lean</code> are:</p>
+<a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Numeric.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Numeric<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a> are:</p>
 <div markdown="0"><p><code>NumConfig.python</code> <code>NumConfig.c32</code> <code>NumConfig.c32Wrapv</code> <code>NumConfig.c64Wrapv</code> <code>NumConfig.u32</code> <code>NumConfig.java32</code> <code>NumConfig.java64</code> <code>NumConfig.go64</code></p></div>
 
 <p><code>c32</code> and <code>c32Wrapv</code> differ on purpose. In <code>c32</code>, signed overflow is undefined behaviour and becomes a <a class="term" href="glossary.html#hole" data-def="A named placeholder for code that the translation cannot model exactly. The number of holes is the coverage measure.">hole</a>; in
@@ -66,37 +66,37 @@ specify.</p>
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Syntax.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Syntax.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Syntax.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Syntax<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td>the types above: <code>Program</code>, <code>Func</code>, <code>Stmt</code>, <code>Expr</code>, <code>Val</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Semantics.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Semantics.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Semantics.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Semantics<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td><code>evalExpr</code>, <code>execStmt</code>, <code>applyFunc</code> and the heap</td>
 </tr>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Numeric.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Numeric.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Numeric.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Numeric<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td><code>NumConfig</code> and the overflow, shift and division policies</td>
 </tr>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Stdlib.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Stdlib.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Stdlib.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Stdlib<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td>the modelled standard library</td>
 </tr>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Float.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Float.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/Float.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>Float<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td>IEEE floating point</td>
 </tr>
 <tr>
-<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/ExcSafe.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>ExcSafe.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
+<td><a href="https://github.com/mbhatt1/autoform/blob/main/Autoform/Lang/Core/ExcSafe.lean" class="ext src" target="_blank" rel="noopener"><code>Autoform/<wbr>Lang/<wbr>Core/<wbr>ExcSafe<wbr>.lean</code><span class="vh"> (opens in a new tab)</span></a></td>
 <td>exception-safety results</td>
 </tr>
 </tbody>
 </table>
 <p>For the long form see <a href="https://github.com/mbhatt1/autoform/blob/main/docs/core-language.md" class="ext" target="_blank" rel="noopener">core-language.md<span class="vh"> (opens in a new tab)</span></a>, <a href="https://github.com/mbhatt1/autoform/blob/main/docs/fuel.md" class="ext" target="_blank" rel="noopener">fuel.md<span class="vh"> (opens in a new tab)</span></a> and <a href="https://github.com/mbhatt1/autoform/blob/main/docs/typed-numerics.md" class="ext" target="_blank" rel="noopener">typed-numerics.md<span class="vh"> (opens in a new tab)</span></a>.</p><nav class='pn'><a class="prev" href="pipeline.html"><small>Previous</small>The pipeline</a><a class="next" href="evidence.html"><small>Next</small>Evidence and conformance</a></nav>
-    <footer class="foot">Built from commit <code>66a4bac</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/core-language.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
+    <footer class="foot">Built from commit <code>b91b7e0</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/core-language.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
   </article></main>
   <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#the-shape-of-the-language">The shape of the language</a></li><li><a href="#numeric-presets">Numeric presets</a></li><li><a href="#source-files">Source files</a></li></ul></aside>
 </div>
 <div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=b91b7e0"></script>
 </body>
 </html>

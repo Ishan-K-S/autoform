@@ -18,7 +18,7 @@
 <meta name="twitter:description" content="An AI writes a Lean model per function, validated against real runs, then English properties, statements and proofs.">
 <meta name="twitter:image" content="https://mbhatt1.github.io/autoform/assets/og.png">
 <meta name="theme-color" content="#1d5fd1">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=b91b7e0">
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body data-slug="autoformalize">
@@ -38,7 +38,7 @@
     <p><code>autoform autoformalize SRC [Module]</code> uses an AI model to write a Lean model of the code and checks it against real
 runs. It then writes English properties of the code, turns them into Lean statements, and tries to prove them in
 the <a class="term" href="glossary.html#kernel" data-def="Lean&#x27;s small proof checker, and the only component trusted to accept a proof.">kernel</a>.</p>
-<figure class="diagram" id="fig-10"><button class="zoom" aria-label="Enlarge figure 10"><img src="diagrams/10-nl.svg" alt="autoformalize: code → English → Lean → kernel" loading="lazy"></button><figcaption><b>Figure 10.</b> autoformalize: code → English → Lean → kernel<br><span>Every stage reads and writes JSON in one run directory. A failing stage is recorded and later stages run on whatever exists; a stage with missing inputs is <code>blocked</code>, and the report is always written.</span><span class="code">Code: <code>src/autoform/nl/pipeline.py</code> docstring; <code>nl/schema.py</code></span></figcaption></figure>
+<figure class="diagram" id="fig-10"><button class="zoom" aria-label="Enlarge figure 10"><img src="diagrams/10-nl.svg" alt="autoformalize: code → English → Lean → kernel" loading="lazy"></button><figcaption><b>Figure 10.</b> autoformalize: code → English → Lean → kernel<br><span>Every stage reads and writes JSON in one run directory. A failing stage is recorded and later stages run on whatever exists; a stage with missing inputs is <code>blocked</code>, and the report is always written.</span><span class="code">Code: <a href="https://github.com/mbhatt1/autoform/blob/main/src/autoform/nl/pipeline.py" class="ext src" target="_blank" rel="noopener"><code>src/<wbr>autoform/<wbr>nl/<wbr>pipeline<wbr>.py</code><span class="vh"> (opens in a new tab)</span></a> docstring; <code>nl/schema.py</code></span></figcaption></figure>
 
 <h2 id="stages">Stages<a class="headerlink" href="#stages" title="Permanent link">#</a></h2>
 <table>
@@ -132,7 +132,7 @@ means nothing was checked. Set the budget with the model stage's cost in mind.</
 </table>
 <p>Only the kernel can set <code>PROVED</code>, <code>BOUNDED_HOLDS</code> or <code>REFUTED_MODEL</code>. The English properties and the Lean statements are not trusted.</p>
 <h2 id="backends-and-limits">Backends and limits<a class="headerlink" href="#backends-and-limits" title="Permanent link">#</a></h2>
-<figure class="diagram" id="fig-9"><button class="zoom" aria-label="Enlarge figure 9"><img src="diagrams/09-harness.svg" alt="The formalize harness: propose, verify, repair, reverify" loading="lazy"></button><figcaption><b>Figure 9.</b> The formalize harness: propose, verify, repair, reverify<br><span>Used by <code>autoform formalize</code>. Judges choose what to try and how to read a witness; the verifier alone assigns a status.</span><span class="code">Code: <code>src/autoform/harness/pipeline.py</code> (docstring, <code>HELD</code>, <code>MODEL_STATUSES</code>)</span></figcaption></figure>
+<figure class="diagram" id="fig-9"><button class="zoom" aria-label="Enlarge figure 9"><img src="diagrams/09-harness.svg" alt="The formalize harness: propose, verify, repair, reverify" loading="lazy"></button><figcaption><b>Figure 9.</b> The formalize harness: propose, verify, repair, reverify<br><span>Used by <code>autoform formalize</code>. Judges choose what to try and how to read a witness; the verifier alone assigns a status.</span><span class="code">Code: <a href="https://github.com/mbhatt1/autoform/blob/main/src/autoform/harness/pipeline.py" class="ext src" target="_blank" rel="noopener"><code>src/<wbr>autoform/<wbr>harness/<wbr>pipeline<wbr>.py</code><span class="vh"> (opens in a new tab)</span></a> (docstring, <code>HELD</code>, <code>MODEL_STATUSES</code>)</span></figcaption></figure>
 
 <p><code>AUTOFORM_CLAUDE_AUTH</code> selects the backend: <code>login</code>, <code>api-key</code>, <code>api</code> or <code>bedrock</code>. All calls share one concurrency
 limit, which adjusts to throttling. Transient failures are retried with backoff; credential errors are not retried.</p>
@@ -164,11 +164,11 @@ limit, which adjusts to throttling. Transient failures are retried with backoff;
 </table>
 <p>Methods are modelled only when a test directory (<code>--tests</code>) is given, so the tracer can record real receiver
 states. Details are in <a href="https://github.com/mbhatt1/autoform/blob/main/docs/autoformalize.md" class="ext" target="_blank" rel="noopener">autoformalize.md<span class="vh"> (opens in a new tab)</span></a> and <a href="https://github.com/mbhatt1/autoform/blob/main/docs/harness.md" class="ext" target="_blank" rel="noopener">harness.md<span class="vh"> (opens in a new tab)</span></a>.</p><nav class='pn'><a class="prev" href="assurance.html"><small>Previous</small>Assurance: mutation, audit, guarantee</a><a class="next" href="change-review.html"><small>Next</small>Regress, PR and machine code</a></nav>
-    <footer class="foot">Built from commit <code>66a4bac</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/autoformalize.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
+    <footer class="foot">Built from commit <code>b91b7e0</code>. Tables marked “built from the repository” are regenerated on every build. <a href="https://github.com/mbhatt1/autoform/edit/main/site/pages/autoformalize.md" class="ext" target="_blank" rel="noopener">Edit this page<span class="vh"> (opens in a new tab)</span></a></footer>
   </article></main>
   <aside class="toc" aria-label="On this page"><h4>On this page</h4><ul><li><a href="#stages">Stages</a></li><li><a href="#trust-levels">Trust levels</a></li><li><a href="#backends-and-limits">Backends and limits</a></li></ul></aside>
 </div>
 <div id="lightbox" hidden><div class="lbbar"><button class="lbfit" aria-label="Toggle size">Actual size</button><button class="lbclose" aria-label="Close">×</button></div><div class="lbscroll"><img alt=""></div></div>
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=b91b7e0"></script>
 </body>
 </html>

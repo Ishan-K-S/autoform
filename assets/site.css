@@ -70,7 +70,7 @@ figure.diagram figcaption{padding:12px 16px;font-size:.88rem;border-top:1px soli
 .term::after{content:attr(data-def);position:absolute;left:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,80vw);background:var(--fg);color:var(--bg);padding:9px 12px;border-radius:8px;font-size:.82rem;line-height:1.45;font-weight:400;z-index:30;opacity:0;pointer-events:none;transition:opacity .12s;box-shadow:0 6px 20px #0004}
 .term:hover::after,.term:focus::after{opacity:1}
 pre{position:relative}.copy{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:6px;padding:2px 9px;font-size:.75rem;cursor:pointer;opacity:.8;transition:opacity .12s}pre:hover .copy,.copy:focus{opacity:1}
-figure.diagram .zoom{position:relative}figure.diagram .zoom::after{content:"⤢ Enlarge";position:absolute;right:12px;top:12px;background:var(--fg);color:var(--bg);font-size:.75rem;padding:4px 10px;border-radius:99px;opacity:.85}
+figure.diagram .zoom{position:relative}figure.diagram .zoom::after{content:"⤢ Enlarge";position:absolute;right:12px;top:12px;background:var(--fg);color:var(--bg);font-size:.75rem;padding:4px 10px;border-radius:99px;opacity:0;transition:opacity .12s}.zoom:hover::after,.zoom:focus-visible::after{opacity:.85}@media(hover:none){.zoom::after{opacity:.85;top:auto;bottom:8px;right:8px;padding:2px 8px}}
 figure.diagram .zoom:hover::after{opacity:1;background:var(--acc);color:#fff}
 @media(min-width:1280px){figure.diagram{margin-inline:-36px}}
 #lightbox{display:flex;flex-direction:column;padding:0;cursor:default;align-items:stretch;justify-content:flex-start}
@@ -96,3 +96,11 @@ a.ext::after{content:"\00a0\2197";font-size:.8em;opacity:.7}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* the glossary row a link points at */
 tr:has(:target) td{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+/* narrow screens: drop the line counts and let long words break, so tables fit */
+@media(max-width:900px){table.modules td:nth-child(2),table.modules th:nth-child(2){display:none}td{overflow-wrap:anywhere}td code{overflow-wrap:break-word}}
+/* homepage: one main button, the other routes as text links */
+.ctalinks{margin:.7em 0 0;color:var(--mut)}.tip{color:var(--mut);font-size:.9rem}
+/* glossary: a way back to the page the reader came from */
+.back{display:inline-block;margin:0 0 1em;font-size:.9rem}td .back{margin:0 0 0 .4em;font-size:.85rem;white-space:nowrap}
+/* a hidden tooltip still takes up room and made tables scroll sideways; lay it out only while shown */
+.term:not(:hover):not(:focus)::after{display:none}
