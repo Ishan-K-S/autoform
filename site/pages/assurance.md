@@ -2,24 +2,24 @@
 title: Assurance: mutation, audit, guarantee
 group: understand
 order: 4
-summary: The gates that attack the proofs, and how the final claims are bound to artifact hashes.
+summary: The checks that test whether the proofs mean anything, and how the final claims are tied to artifact hashes.
 ---
-`assure` is `source` plus everything that tries to show the evidence is hollow.
+`assure` runs everything `source` does, plus the checks described on this page, which look for evidence that proves nothing.
 
-## Specifications with teeth: mutation
+## Mutation testing
 
 {{fig 11}}
 
-`scripts/mutate.py` applies mutants to the subject and re-checks each theorem. A theorem that still holds after
-every mutant constrains nothing. Each theorem receives a verdict:
+`scripts/mutate.py` makes small changes (mutants) to the code a theorem is about, and checks the theorem again.
+A theorem that still holds after every mutant does not constrain the code. Each theorem gets one verdict:
 
 | verdict | meaning |
 |---|---|
 | `HAS TEETH` | every on-subject mutant was caught (score 1.0) |
 | `WEAK` | some, not all, were caught |
-| `VACUOUS` | none were caught: the theorem does not constrain the subject |
+| `VACUOUS` | none were caught: the theorem does not constrain the code |
 
-Every survivor is listed in `mutation.json`.
+Each surviving mutant is listed in `mutation.json`.
 
 ## Synthesised observation theorems
 
@@ -29,32 +29,33 @@ Every survivor is listed in `mutation.json`.
 
 {{fig 13}}
 
-The audit sweeps for axioms, scans for escapes (`sorry`, `native_decide`) and replays the proofs with
-`leanchecker --fresh`, an independent kernel pass. The result is `audit.json`.
+The audit lists the axioms each proof uses, searches the source for `sorry` and `native_decide`, and replays the
+proofs with `leanchecker --fresh`, a separate kernel run. The results are written to `audit.json`.
 
 ## Guarantee
 
 {{fig 14}}
 
-`guarantee.json` has `status: verified_scoped` only when every required check passed and every listed claim's
-artifacts hash as recorded. Otherwise it is `unverified`, with the failed checks named. It never claims
-whole-program correctness.
+`guarantee.json` has `status: verified_scoped` only when every required check passed and the artifacts behind
+each claim still match their recorded hashes. Otherwise the status is `unverified`, and the failed checks are listed.
+It does not claim that the whole program is correct.
 
 ## Assurance case
 
 {{fig 15}}
 
-The assurance case is a structured argument (SACM): top claim G1, faithfulness G2, coverage G3, non-vacuity G4 and
-proof validity G5. Each leaf cites an evidence file. Every hole label becomes a named `Assumption`, and a claim
-with no evidence is emitted as `UNDEVELOPED` rather than dropped.
+The assurance case is a structured argument in SACM, the Structured Assurance Case Metamodel. It has a top claim
+(G1) and four goals under it: faithfulness (G2), coverage (G3), non-vacuity (G4) and proof validity (G5). Each leaf of
+the argument cites an evidence file. Each hole label becomes a named `Assumption`, and a claim with no evidence is
+kept and marked `UNDEVELOPED`.
 
 | status | meaning |
 |---|---|
 | `SUPPORTED` | threshold met, no unaddressed defeater |
 | `WEAK` | threshold met, but a defeater is unaddressed or the evidence is not attributable to this subject |
-| `UNSUPPORTED` | **we checked** and the evidence does not reach the threshold |
-| `DEFEATED` | we checked and the evidence *contradicts* the claim |
-| `UNDEVELOPED` | **we never checked**; no evidence is cited |
+| `UNSUPPORTED` | checked, and the evidence does not reach the threshold |
+| `DEFEATED` | checked, and the evidence *contradicts* the claim |
+| `UNDEVELOPED` | not checked; no evidence is cited |
 
-Combination is conjunctive: an argument is as strong as its weakest leg. A top claim that is `UNDEVELOPED` on a real
-corpus is the correct answer, not a bug.
+A claim is only as strong as the weakest of the goals under it. On a real corpus the top claim is often
+`UNDEVELOPED`, and that is the expected result.

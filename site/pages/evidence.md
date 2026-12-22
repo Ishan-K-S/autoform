@@ -2,11 +2,11 @@
 title: Evidence and conformance
 group: understand
 order: 3
-summary: How a function earns a level, from none to proved, and how the model is compared with the real runtime.
+summary: The evidence levels a function can reach, from none to proved, and how the model is compared with the real runtime.
 ---
 ## Six levels
 
-Every function receives exactly one level. The table shows what each level means and what it never means.
+Each function is assigned one level. The table gives what each level means, and what it does not mean.
 
 {{fig 5}}
 
@@ -23,13 +23,13 @@ Every function receives exactly one level. The table shows what each level means
 
 {{fig 4}}
 
-The differential oracle runs the repository's own test suite under a `sys.settrace` hook, records
-`(function, receiver, args, outcome)` for every call that lands in a translated function, replays exactly those
-tuples against the Lean interpreter, and compares structured values and exceptions. It covers a blind spot of every
-other oracle: a proof about a semantics that does not match the runtime is a proof about the wrong `eval`.
+The differential oracle runs the repository's own test suite with a `sys.settrace` hook. For each call into a
+translated function it records `(function, receiver, args, outcome)`. It then replays those calls on the Lean
+interpreter and compares the values and exceptions. No other oracle covers this: if the semantics do not match the
+runtime, a proof about them is a proof about a different program.
 
-Each comparison is one of **agree**, **diverge** or **inconclusive**. A divergence is a defect in the translation,
-the semantics or the harness, never evidence about which side is right.
+Each comparison is **agree**, **diverge** or **inconclusive**. A divergence means there is a defect in the
+translation, the semantics or the test harness. It does not show which side is right.
 
 ## The ledger
 

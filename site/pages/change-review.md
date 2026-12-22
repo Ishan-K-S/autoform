@@ -4,24 +4,26 @@ group: understand
 order: 6
 summary: Compare two commits by what each can prove, review a change per function, and lift compiled code.
 ---
-## `regress`: nothing that held at base is lost
+## `regress`: compare two commits
 
 {{fig 18}}
 
-`autoform regress SRC --base REF [--head REF]` runs the pipeline at two commits and compares them by what each could
-prove. Exit `1` on a regression or divergence.
+`autoform regress SRC --base REF [--head REF]` runs the pipeline at two commits and compares what could be proved
+at each. It exits with `1` if anything that held at the base commit no longer holds, or if the two diverge.
 
-## `pr`: evidence level of every function a change touched
+## `pr`: review a pull request
 
-`autoform pr SRC Module --base REF` reports, for each changed function, its evidence level, reason, artifacts, holes,
-oracle counts, theorems and mutation verdicts, as SARIF and Markdown. Exit `1` when a function is refuted, or, with
-`--fail-on behaviour-changed`, when a changed function's behaviour changed. Exit `3` means the gate compared nothing:
-with `--fail-on behaviour-changed` or `no-evidence`, not one changed non-test function was behaviour-compared.
+`autoform pr SRC Module --base REF` reports on each function the change touched: its evidence level and the reason,
+its artifacts, holes, oracle counts, theorems and mutation verdicts. The report is written as SARIF and as Markdown.
+The command exits with `1` when a function is refuted, or, with `--fail-on behaviour-changed`, when a changed
+function behaves differently. It exits with `3` when, with `--fail-on behaviour-changed` or `no-evidence`, the
+behaviour of no changed non-test function could be compared.
 
-## `machine`: binary and assembly
+## `machine`: binaries and assembly
 
 {{fig 19}}
 
-`autoform machine INPUT [Module]` lifts binary or assembly to SLEIGH p-code, builds a Lean model of it and checks
-concrete assertions. `regress --machine --files F…` runs the same comparison on compiled code, kernel-checked on lifted
-p-code. See {{doc machine-code.md machine-code.md}}.
+`autoform machine INPUT [Module]` translates a binary or assembly file into SLEIGH p-code, builds a Lean model of
+it, and checks concrete assertions against the model. `regress --machine --files F…` compares compiled code at two
+commits in the same way, with the results checked by the kernel on the p-code. See
+{{doc machine-code.md machine-code.md}}.

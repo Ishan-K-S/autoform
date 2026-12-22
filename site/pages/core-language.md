@@ -2,11 +2,12 @@
 title: The Core language
 group: understand
 order: 2
-summary: The small Lean interpreter every model runs on. Its shape is counted from the source on every build.
+summary: The small Lean interpreter that every model runs on. The figures on this page are read from the source at build time.
 ---
 Every translated program, whatever its source language, becomes a value of one Lean type, and every property is a
-theorem about its evaluation. A *dialect* carries the source language's semantics (integer width, overflow policy,
-truthiness) so one interpreter covers Python, C-like languages, JavaScript, Java and Go.
+theorem about how that value evaluates. A *dialect* records the parts of the semantics that depend on the source
+language, such as integer width, overflow and truthiness, so one interpreter handles Python, C-like languages,
+JavaScript, Java and Go.
 
 {{fig 17}}
 
@@ -14,9 +15,9 @@ truthiness) so one interpreter covers Python, C-like languages, JavaScript, Java
 
 {{gen core}}
 
-The evaluator is **fuel-indexed**: `evalExpr`, `execStmt` and `applyFunc` take a natural-number fuel, and fuel `0`
-returns `outOfFuel` with the heap unchanged. A theorem about a loop is therefore a theorem about all fuels, and
-non-termination is an outcome, not a hang.
+The evaluator is **fuel-indexed**: `evalExpr`, `execStmt` and `applyFunc` take a natural number called fuel, and at
+fuel `0` they return `outOfFuel` and leave the heap unchanged. A theorem about a loop therefore has to hold for every
+amount of fuel, and a program that does not terminate returns `outOfFuel` instead of running forever.
 
 ## Numeric presets
 
@@ -25,12 +26,13 @@ A `NumConfig` selects integer width, overflow policy and shift behaviour. The pr
 
 {{gen numconfig}}
 
-The asymmetry between `c32` (signed overflow is undefined behaviour, so it surfaces as a hole) and `c32Wrapv` (wraps)
-is deliberate: a model should not pick a meaning for undefined behaviour on the code's behalf.
+`c32` and `c32Wrapv` differ on purpose. In `c32`, signed overflow is undefined behaviour and becomes a hole; in
+`c32Wrapv` it wraps. The model does not choose a meaning for undefined behaviour that the code itself does not
+specify.
 
 ## Source files
 
-Built from the repository.
+This table is generated from the repository.
 
 | file | what it holds |
 |---|---|

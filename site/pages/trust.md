@@ -2,25 +2,28 @@
 title: Trust model
 group: trust
 order: 1
-summary: What the four oracles each catch, what the trusted base is made of, and what is never claimed.
+summary: What each of the four oracles catches, what the trusted base contains, and what Autoform does not claim.
 ---
-> **A check that shares an assumption with the thing it checks will flatter it.**
+A check that relies on the same assumptions as the thing it checks tends to agree with it, even when both are wrong.
+This has happened in the project four times:
 
-This is the observed failure mode of the project, four separate times: a coverage metric computed by folding over an
-AST cannot see what the interpreter does with that AST; a vacuity check cannot see whether a theorem constrains what it
-mentions; a translated specification cannot see that the translation destroyed its content; an oracle reading a stale
-cache shares the previous artefact's assumptions. The defence is an oracle that does not share them.
+- A coverage count computed from the AST could not show what the interpreter actually does with that AST.
+- A vacuity check could not show whether a theorem constrains the code it mentions.
+- A translated specification could not show that the translation had lost its meaning.
+- An oracle that read a stale cache inherited the assumptions of the older artifact.
+
+So each claim is checked by an oracle that does not rely on those assumptions.
 
 {{fig 8}}
 
 ## The four oracles
 
-They are not redundant. Each sees a class of failure the others are structurally blind to.
+Each oracle catches a kind of failure that the other three cannot detect.
 
 | oracle | catches | script | independent of |
 |---|---|---|---|
 | differential testing | semantics that disagree with reality | `scripts/differential.py` | the translation: it is the real runtime |
-| mutation | specifications that constrain nothing | `scripts/mutate.py` | the theorem: it attacks the subject |
+| mutation | specifications that constrain nothing | `scripts/mutate.py` | the theorem: it changes the code the theorem is about |
 | execution coverage | coverage claims the interpreter never exercises | `scripts/core_oracle.py` | static hole counting |
 | kernel replay | proofs that only hold inside the build's own state | `scripts/audit_all.py` | the build: a fresh `leanchecker` pass |
 
@@ -34,14 +37,14 @@ They are not redundant. Each sees a class of failure the others are structurally
 
 ## Sandbox
 
-Every process that runs the code under test goes through one sandbox in `scripts/sandbox.py`.
+Every process that runs the code under test is started through the sandbox in `scripts/sandbox.py`.
 
 | host | mechanism | confines |
 |---|---|---|
 | macOS | `sandbox-exec` with a generated seatbelt profile | network denied, writes limited to the work directory |
 | Linux | `bwrap` when it runs | read-only host tree, writable work directory, empty network namespace |
-| Linux fallback | `unshare -rn` | network only; the record says writes are *not* limited. `AUTOFORM_SANDBOX=strict` refuses it |
-| none | the launch **fails** | opt out with `AUTOFORM_SANDBOX=off`, recorded in every artifact |
+| Linux fallback | `unshare -rn` | network only, and the record states that writes are *not* limited. `AUTOFORM_SANDBOX=strict` refuses this mode |
+| none | the launch **fails** | `AUTOFORM_SANDBOX=off` turns the sandbox off, and every artifact records that it was off |
 
 {{fig 22}}
 
@@ -49,9 +52,9 @@ Every process that runs the code under test goes through one sandbox in `scripts
 
 {{fig 23}}
 
-The assurance case and `guarantee.json` are checked against each other, so neither can quietly claim more than the other.
+The assurance case and `guarantee.json` are checked against each other, so one cannot claim more than the other without the check failing.
 
-## What is never established
+## What Autoform does not establish
 
-Autoform does not establish whole-program correctness, correctness on unrecorded inputs, or anything about code
-outside the translated subset. The full list is in {{doc trust-model.md trust-model.md}} section 5.
+Autoform does not show that a whole program is correct, that it is correct on inputs no test recorded, or anything
+about code it could not translate. The full list is in section 5 of {{doc trust-model.md trust-model.md}}.

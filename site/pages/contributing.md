@@ -2,11 +2,11 @@
 title: Contributing and CI
 group: project
 order: 1
-summary: How changes are checked, and the workflows that run on them.
+summary: How changes are checked, and the CI workflows that run on them.
 ---
 ## Workflows
 
-Built from `.github/workflows`.
+This list is generated from `.github/workflows`.
 
 {{gen workflows}}
 
@@ -14,8 +14,9 @@ Built from `.github/workflows`.
 
 {{fig 24}}
 
-`scripts/tidy.py` formats `src/`, `tests/`, `scripts/` and `cartographer/` with `ruff format --line-length 100`. It skips any
-file named in a `provenance/` record, because those records bind digests of the scripts that produced artifacts and
-a reformat would invalidate them. The `tidy` workflow runs it on demand and opens its own pull request.
+`scripts/tidy.py` formats `src/`, `tests/`, `scripts/` and `cartographer/` with `ruff format --line-length 100`. It
+skips any file named in a `provenance/` record: those records store hashes of the scripts that produced each
+artifact, and reformatting a script would change its hash. The `tidy` workflow runs it on request and opens a pull
+request with the result.
 
-See {{file CONTRIBUTING.md}} for the rules a change must meet.
+{{file CONTRIBUTING.md}} lists the requirements for a change.

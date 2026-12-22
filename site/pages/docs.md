@@ -4,6 +4,6 @@ group: reference
 order: 4
 summary: Every document in docs/, with its title and opening line.
 ---
-The long-form documents live in the repository. This index is built from them.
+The full documents are in the repository's `docs/` folder. This index is generated from them.
 
 {{gen docs_index}}
