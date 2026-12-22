@@ -24,8 +24,8 @@ the kernel.
 | emit | `emit.json` | the remaining properties are written as pytest tests and run with the real interpreter |
 | report | `report.json`, `report.md` | always written, even if a stage failed |
 
-Each stage reads and writes JSON files in one run directory. `run.json` records each stage's input hash, output
-hash, status, time and cost, and a rerun skips any stage whose inputs and outputs have not changed.
+`run.json` records each stage's input hash, output hash, status, time and cost, and a rerun skips any stage
+whose inputs and outputs have not changed.
 
 <div class="callout"><b>The budget is shared.</b> One <code>--budget-usd</code> limit covers every stage. If the model
 stage spends all of it, the later stages report <code>ok</code> on empty input, and a report with no findings then

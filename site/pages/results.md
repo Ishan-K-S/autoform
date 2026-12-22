@@ -2,6 +2,7 @@
 title: Results
 group: start
 order: 3
+next: trust
 summary: What autoform has been measured on, what it found, and what it could not compare.
 ---
 This page lists the project's own measurements, from the "Fidelity, measured" and "Findings" sections of the
@@ -49,7 +50,7 @@ Each of these problems was found by one of the project's own checks.
 <div><b>One theorem used 63 GB of memory</b><p>A spec module for click ran in swap for 90 minutes, although 47 of its 59 theorems prove in seconds on their own. Each candidate theorem is now tried alone, under a resource budget.</p></div>
 </div>
 
-Details are in `STRATEGY.md` and in the README's list of findings.
+Details are in {{file STRATEGY.md}} and in the README's list of findings.
 
 ## Limits
 

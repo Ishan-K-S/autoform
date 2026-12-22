@@ -52,9 +52,14 @@ def need(path: str) -> str:
     return path
 
 
+def wrap_path(p: str) -> str:
+    """Escape a path and allow line breaks only after its slashes."""
+    return esc(p).replace("/", "/<wbr>")
+
+
 def gh(path: str, text: str | None = None) -> str:
     need(path)
-    return f'<a class="src" href="{BLOB}{esc(path)}"><code>{esc(text or path)}</code></a>'
+    return f'<a class="src" href="{BLOB}{esc(path)}"><code>{wrap_path(text or path)}</code></a>'
 
 
 # ---- generated facts -----------------------------------------------------------------------
@@ -178,7 +183,7 @@ def first_doc_line(path: Path) -> str:
             return re.sub(r"^#+\s*", "", line)
         return ""
     for l in text.splitlines()[:25]:
-        s = l.strip().lstrip("/*#-").strip()
+        s = re.sub(r"\s*\*+/\s*$", "", l.strip().lstrip("/*#-").strip())
         if len(s) > 12 and not s.startswith(("import", "package", "!")):
             return s
     return ""
@@ -210,7 +215,7 @@ def gen_modules() -> str:
             seen.add(str(p))
             rel = p.relative_to(ROOT).as_posix()
             n = sum(1 for _ in p.open(encoding="utf-8", errors="ignore"))
-            rows.append([f'<a class="src" href="{BLOB}{rel}"><code>{esc(rel)}</code></a>', f"{n:,}", esc(first_doc_line(p))])
+            rows.append([f'<a class="src" href="{BLOB}{rel}"><code>{wrap_path(rel)}</code></a>', f"{n:,}", esc(first_doc_line(p))])
         out.append(f"<h3>{esc(title)}</h3>")
         out.append(table(["file", "lines", "what it says it is"], rows, cls="modules"))
     return "".join(out)
@@ -351,13 +356,13 @@ def gen_install() -> str:
     cfg = json.loads((SITE / "release.json").read_text())
     if cfg.get("on_pypi"):
         return (
-            "```sh\npython -m pip install 'autoform-lean[machine]'   # omit [machine] for source code only\nautoform doctor\n```\n\n"
+            "```sh\npython -m pip install autoform-lean\nautoform setup     # installs any missing Lean, Joern or JDK\nautoform doctor    # checks every tool against the pinned versions\n```\n\n"
             "Then, to work from source instead: `git clone https://github.com/mbhatt1/autoform`."
         )
     return (
+        "Autoform is not on PyPI yet, so install it from a checkout:\n\n"
         "```sh\ngit clone https://github.com/mbhatt1/autoform && cd autoform\n"
-        "python -m pip install '.[machine]'      # omit [machine] for source code only\nautoform doctor\n```\n\n"
-        "A PyPI release (`autoform-lean`) is being prepared; until it is published, install from a checkout."
+        "python -m pip install .\nautoform setup     # installs any missing Lean, Joern or JDK\nautoform doctor    # checks every tool against the pinned versions\n```"
     )
 
 
@@ -431,7 +436,10 @@ def expand(text: str) -> str:
         if m[1] not in SHORT:
             errors.append(f"unknown generator {m[1]}")
             return ""
-        return f"\n\n{SHORT[m[1]]()}\n\n"
+        out = SHORT[m[1]]()
+        if out.lstrip().startswith("<"):
+            out = f'<div markdown="0">{out}</div>'
+        return f"\n\n{out}\n\n"
 
     return re.sub(r"\{\{gen (\w+)\}\}", gen, text)
 
@@ -471,6 +479,27 @@ def toc_html(tokens, depth=0):
         out.append("</li>")
     out.append("</ul>")
     return "".join(out)
+
+
+_EXT = re.compile(r'<a ([^>]*?)href="(https?://[^"]+)"([^>]*)>(.*?)</a>', re.S)
+
+
+def mark_external(html_text: str) -> str:
+    """Off-site links open in a new tab and carry a visible and a spoken marker."""
+
+    def one(m):
+        before, href, after, inner = m.groups()
+        attrs = before + after
+        if href.startswith(URL):
+            return m[0]
+        if 'class="' in attrs:
+            attrs = attrs.replace('class="', 'class="ext ', 1)
+        else:
+            attrs += ' class="ext"'
+        attrs = " ".join(attrs.split())
+        return f'<a href="{href}" {attrs} target="_blank" rel="noopener">{inner}<span class="vh"> (opens in a new tab)</span></a>'
+
+    return _EXT.sub(one, html_text)
 
 
 def plain(html_text: str) -> str:
@@ -521,6 +550,8 @@ def main():
     for i, (p, h, toc) in enumerate(rendered):
         prev = rendered[i - 1][0] if i else None
         nxt = rendered[i + 1][0] if i + 1 < len(rendered) else None
+        if p.get("next"):
+            nxt = next(q for q, _, _ in rendered if q["slug"] == p["next"])
         pn = "<nav class='pn'>" + (f'<a class="prev" href="{prev["slug"]}.html"><small>Previous</small>{esc(prev["title"])}</a>' if prev else "<span></span>") + (f'<a class="next" href="{nxt["slug"]}.html"><small>Next</small>{esc(nxt["title"])}</a>' if nxt else "<span></span>") + "</nav>"
         page_html = (
             template.replace("{{title}}", esc(p["title"]))
@@ -533,6 +564,9 @@ def main():
             .replace("{{sha}}", sha)
             .replace("{{url}}", URL + ("" if p["slug"] == "index" else p["slug"] + ".html"))
         )
+        if "<a " not in toc_html(toc):
+            page_html = re.sub(r'\s*<aside class="toc".*?</aside>', "", page_html, flags=re.S)
+        page_html = mark_external(page_html)
         (out / f"{p['slug']}.html").write_text(page_html, encoding="utf-8")
         heads = [dict(t=t["name"], a=t["id"]) for t in toc]
         for t in toc:
@@ -546,9 +580,10 @@ def main():
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {URL}sitemap.xml\n")
     nf = (SITE / "template.html").read_text(encoding="utf-8")
     nf = nf.replace("{{title}}", "Page not found").replace("{{summary}}", "That page does not exist.").replace("{{nav}}", "".join(nav)).replace("{{toc}}", "").replace("{{slug}}", "404").replace("{{edit}}", f"https://github.com/{REPO}").replace("{{sha}}", sha).replace("{{url}}", URL)
+    nf = re.sub(r'\s*<aside class="toc".*?</aside>', "", nf, flags=re.S)
     nf = nf.replace("{{content}}", '<p>Try the <a href="index.html">home page</a>, the <a href="glossary.html">glossary</a>, or press <kbd>/</kbd> to search.</p>')
     nf = nf.replace('href="assets/', 'href="/autoform/assets/').replace('src="assets/', 'src="/autoform/assets/').replace('href="index.html"', 'href="/autoform/"')
-    (out / "404.html").write_text(nf, encoding="utf-8")
+    (out / "404.html").write_text(mark_external(nf), encoding="utf-8")
     print(f"built {len(pages)} pages -> {out}")
 
 

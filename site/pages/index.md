@@ -14,6 +14,10 @@ support it.
 
 Code that Autoform cannot translate exactly is marked with a named {{term hole}} instead of an approximation.
 
+**Languages:** Python, C and C++, Java and Kotlin, Go, JavaScript and TypeScript, and machine code (ELF, PE and
+Mach-O binaries, and assembly). Python is the reference language, and the published measurements so far are all on
+Python libraries. Coverage for each language is in {{doc languages.md languages.md}}.
+
 <div class="cta" markdown="0"><a class="btn primary" href="quickstart.html">Run it on a repository</a><a class="btn" href="pipeline.html">See how it works</a><a class="btn" href="results.html">See the results</a><a class="btn" href="trust.html">Trust model</a></div>
 </div>
 
@@ -41,31 +45,15 @@ named holes.</div>
 <div class="three">
 <div><b>Run it</b><p>Install it, check the toolchain with <code>autoform doctor</code>, and run one command. <a href="quickstart.html">Quickstart →</a></p></div>
 <div><b>Evaluate it</b><p>Measurements on four Python libraries, the bugs the checks found, and the limits of the results. <a href="results.html">Results →</a> · <a href="trust.html">Trust model →</a></p></div>
-<div><b>Contribute</b><p>The pipeline stage by stage, the Core language, and a searchable list of every source file. <a href="pipeline.html">Pipeline →</a> · <a href="modules.html">Source map →</a></p></div>
+<div><b>Contribute</b><p>How to set up a checkout, run the checks, and what a pull request needs. <a href="contributing.html">Contributing →</a> · <a href="pipeline.html">Pipeline →</a></p></div>
 </div>
 
-## Reading order
-
-The pages under **Learn, in order** in the sidebar can be read on their own, but each assumes the ones before it:
-
-<ol class="steps">
-<li><b><a href="pipeline.html">The pipeline</a></b>: the stages between the source code and the evidence folder.</li>
-<li><b><a href="core-language.html">The Core language</a></b>: the small interpreter that all code is translated into.</li>
-<li><b><a href="evidence.html">Evidence and conformance</a></b>: the evidence levels a function can reach, from <code>none</code> to <code>proved</code>.</li>
-<li><b><a href="assurance.html">Assurance</a></b>: the checks that look for proofs and claims with no real content.</li>
-<li><b><a href="autoformalize.html">Autoformalize</a></b>: the AI-assisted workflow, from a model to English properties to proofs.</li>
-<li><b><a href="change-review.html">Regress, PR and machine code</a></b>: comparing two commits, reviewing a pull request, and working with compiled code.</li>
-</ol>
-
-Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
+The numbered pages under **Learn, in order** in the sidebar explain how it works, one step at a time. Terms with a dotted underline show a definition on hover, and all of them are listed in the <a href="glossary.html">glossary</a>.
 Press <kbd>/</kbd> on any page to search.
 
 ## Overview
 
 {{fig 2}}
-
-The top row builds the model. The bottom row checks it: the project's own tests run on the real runtime, and each
-recorded call is replayed on the model. Click the figure to enlarge it.
 
 ## Components
 

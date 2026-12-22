@@ -17,5 +17,8 @@
  {"term":"L0","auto":"","def":"A proof about an AI-written model that agreed with the real code on every tested input, and with an independent second translation. This is evidence that the model is faithful, but not a proof."},
  {"term":"L1","auto":"","def":"The AI-written model is proved, by the kernel, equal to the deep translation for the statement's argument shape."},
  {"term":"SARIF","auto":"SARIF","def":"A standard format for static analysis results, which GitHub code scanning accepts. autoform pr can write it."},
- {"term":"workspace","auto":"workspace","def":"The directory (by default .autoform-work) that holds the build cache and the evidence, so the installed package files are never modified."}
+ {"term":"workspace","auto":"workspace","def":"The directory (by default .autoform-work) that holds the build cache and the evidence, so the installed package files are never modified."},
+ {"term":"verifiable core","auto":"verifiable core","def":"The functions that are hole-free and whose every callee resolves within the program. This is the part that proofs can reach; the hole-free count is an upper bound on it."},
+ {"term":"exporter","auto":"exporter","def":"The Joern script (cartographer/export_ast.sc) that turns the code property graph into the language-neutral JSON AST. Anything it does not recognise becomes a hole."},
+ {"term":"elan","auto":"elan","def":"The installer and version manager for Lean. It reads the version pinned in lean-toolchain."}
 ]

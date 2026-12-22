@@ -11,7 +11,7 @@ summary: The checks that test whether the proofs mean anything, and how the fina
 {{fig 11}}
 
 `scripts/mutate.py` makes small changes (mutants) to the code a theorem is about, and checks the theorem again.
-A theorem that still holds after every mutant does not constrain the code. Each theorem gets one verdict:
+Each theorem gets one verdict:
 
 | verdict | meaning |
 |---|---|
