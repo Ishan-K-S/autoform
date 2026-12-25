@@ -5,7 +5,10 @@ const slug=document.body.dataset.slug;
 const cur=$(`.side a[data-slug="${slug}"]`);if(cur){cur.classList.add('cur');cur.scrollIntoView({block:'center'})}
 // theme + menu
 $('#theme').onclick=()=>{const r=document.documentElement;const d=getComputedStyle(r).getPropertyValue('--bg').trim()==='#14161a';const n=d?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){}};
-$('#menu').onclick=e=>{const o=$('#side').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o)};
+const setMenu=o=>{$('#side').classList.toggle('open',o);document.documentElement.classList.toggle('menu-open',o);$('#menu').setAttribute('aria-expanded',o)};
+$('#menu').onclick=()=>setMenu(!$('#side').classList.contains('open'));
+// a menu left open would keep the page locked once the screen is wide enough to hide the button
+addEventListener('resize',()=>{if(getComputedStyle($('#menu')).display==='none')setMenu(false)});
 // lightbox
 const lb=$('#lightbox');const fit=$('.lbfit',lb);const setSize=a=>{lb.classList.toggle('actual',a);fit.textContent=a?'Fit to window':'Actual size'};
 document.addEventListener('click',e=>{const z=e.target.closest('.zoom');if(z){$('img',lb).src=$('img',z).src;setSize(false);lb.hidden=false;return}if(lb.hidden)return;if(e.target.closest('.lbfit')||e.target.matches('#lightbox img')){setSize(!lb.classList.contains('actual'));return}if(e.target.closest('.lbclose')||e.target===lb||e.target.matches('.lbscroll,.lbbar'))lb.hidden=true});
@@ -38,7 +41,7 @@ res.style.display='block';sel=-1}
 q.addEventListener('input',run);q.addEventListener('focus',()=>{load();if(q.value)run()});
 document.addEventListener('click',e=>{if(!e.target.closest('.search'))res.style.display='none'});
 q.addEventListener('keydown',e=>{const as=$$('a[href]',res);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+as.length)%as.length;as.forEach((a,i)=>a.classList.toggle('sel',i===sel))}else if(e.key==='Enter'&&as.length){location.href=as[Math.max(sel,0)].href}else if(e.key==='Escape'){res.style.display='none';q.blur()}});
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();q.focus()}if(e.key==='Escape')lb.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();q.focus()}if(e.key==='Escape'){lb.hidden=true;setMenu(false)}});
 // glossary: offer a way back to the page the reader came from
 if(document.body.dataset.slug==='glossary'&&document.referrer){const u=new URL(document.referrer);if(u.origin===location.origin&&!u.pathname.endsWith('/glossary.html')){const a=document.createElement('a');a.className='back';a.href=document.referrer;a.textContent='← Back to the page you were reading';a.onclick=e=>{if(history.length>1){e.preventDefault();history.back()}};a.textContent='← Back';const t=location.hash&&document.getElementById(decodeURIComponent(location.hash.slice(1))),row=t&&t.closest('tr');if(row){row.lastElementChild.append(' ',a)}else{a.textContent='← Back to the page you were reading';const h=$('article .lede');h&&h.after(a)}}}
 })();
