@@ -3,8 +3,8 @@
 
 Usage: scripts/c_fixture_check.py <fixture.c>... [--keep DIR] [--cflags "..."]
 Several fixtures run in one Joern parse/export (case function names must be distinct).
---oracle: export once, answer the export's `factRequests` with scripts/layout_probe.py on
-the fixture tree, then export again with those facts (layout/sizeof.json) in factsDir.
+--oracle: export once, answer the export's `factRequests` with scripts/layout_probe.py and
+scripts/type_probe.py on the fixture tree, then export again with those facts in factsDir.
 
 A fixture is ordinary C plus a `CASES` comment, one call per line:
 
@@ -160,6 +160,8 @@ def main(argv):
         (work / "nodefs.txt").write_text("")
         print(run([sys.executable, ROOT / "scripts/layout_probe.py", work / "src", work / "requests.json",
                    fx_facts / "layout/sizeof.json", work / "nodefs.txt"], ROOT, env).strip())
+        print(run([sys.executable, ROOT / "scripts/type_probe.py", work / "src", work / "requests.json",
+                   fx_facts / "layout/types.json", work / "nodefs.txt"], ROOT, env).strip())
         facts = fx_facts
         export()
     funcs = {f["name"]: f for f in json.loads((work / "ast.json").read_text())}

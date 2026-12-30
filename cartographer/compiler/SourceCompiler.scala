@@ -100,6 +100,14 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
   // each per file, refused by the oracle where T is redeclared inside a function.
   val layoutTable: Option[ujson.Value] = treeBoundFacts("layout/sizeof.json").map { j =>
     requireFields("layout/sizeof.json", j, Set("_provenance", "sites", "types", "offsets")); j }
+  // `layout/types.json` (scripts/type_probe.py): the C compiler's integer type of an
+  // expression, keyed `relpath:line` then the expression's text without whitespace. Used
+  // only where the exporter's own typing found nothing (see `numericType`).
+  val exprTypeFacts: Map[(String, String), String] = treeBoundFacts("layout/types.json").map { j =>
+    requireFields("layout/types.json", j, Set("_provenance", "exprs"))
+    j("exprs").obj.iterator.flatMap { case (site, m) =>
+      m.obj.iterator.map { case (code, t) => (site, code) -> t.str } }.toMap
+  }.getOrElse(Map.empty)
   def layoutInt(where: String, n: ujson.Value): Int = {
     val v = n.num
     if (v < 0 || v != v.floor || v > Int.MaxValue) throw new IllegalArgumentException(s"layout/sizeof.json $where: bad value $n")
@@ -7797,7 +7805,18 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       ((plainChar(a) && ascii(b)) || (plainChar(b) && ascii(a)))
   }
 
-  def numericType(n: AstNode, depth: Int = 0): Option[String] = {
+  def exprSite(n: AstNode): Option[(Int, String)] = n match {
+    case e: Expression if numericFamily == "c" =>
+      e.lineNumber.map(l => (l, e.code.replace("<unknown> ", "").replaceAll("\\s+", "")))
+    case _ => None
+  }
+
+  def numericType(n: AstNode, depth: Int = 0): Option[String] =
+    structuralNumericType(n, depth).orElse(exprSite(n).flatMap { case (line, code) =>
+      exprTypeFacts.get((s"${Option(currentFile).getOrElse("")}:$line", code)).flatMap(primitiveInt)
+    })
+
+  def structuralNumericType(n: AstNode, depth: Int): Option[String] = {
     if (depth > 64) None
     // C 6.4.4.4p10: a character constant has type `int`.
     else if (cAsciiCharConstant(n).nonEmpty) primitiveInt("int")
@@ -7896,9 +7915,14 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val referenceEquality = family != "c" && Set("==", "!=").contains(op) &&
       types.forall(t => t.nonEmpty && t != "ANY") && numericType(a).isEmpty && numericType(b).isEmpty
     if (Set("c", "java", "go").contains(family) && numeric.contains(op) &&
-        ty.isEmpty && !pointer && !nonInteger && !referenceEquality)
+        ty.isEmpty && !pointer && !nonInteger && !referenceEquality) {
+      // Ask the compiler next time about each operand that has no type.
+      for (k <- List(a, b) if family == "c" && numericType(k).isEmpty;
+           e <- List(k).collect { case e: Expression => e }; line <- e.lineNumber)
+        factRequests += (("exprType", Option(currentFile).getOrElse(""), line, e.code))
       if (whatIfNumeric) unrefusedNumeric(ujson.Obj("k" -> "binop", "op" -> code, "a" -> ae, "b" -> be))
       else hole("numeric:unknown-type:" + op)
+    }
     else ujson.Obj("k" -> "binop", "op" -> code, "a" -> ae, "b" -> be)
   }
 
