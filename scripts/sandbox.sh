@@ -47,7 +47,14 @@ if [ -n "${AUTOFORM_SANDBOX_TMP:-}" ]; then
 fi
 tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
 
+# A name lets a watchdog (scripts/guarded_run.py) slow, pause or kill this container.
+# AUTOFORM_SANDBOX_EXTRA adds docker arguments (words split on spaces).
+extra=()
+[ -n "${AUTOFORM_SANDBOX_NAME:-}" ] && extra+=(--name "$AUTOFORM_SANDBOX_NAME")
+[ -n "${AUTOFORM_SANDBOX_EXTRA:-}" ] && read -r -a more <<<"$AUTOFORM_SANDBOX_EXTRA" && extra+=("${more[@]}")
+
 exec docker run --rm -i ${tty[@]+"${tty[@]}"} --init \
+  ${extra[@]+"${extra[@]}"} \
   --memory "$MEM" --memory-swap "$MEM" --oom-score-adj 500 \
   --cpus "$CPUS" --cpuset-cpus "0-$((CPUS - 1))" \
   --pids-limit 4096 --ulimit nofile=65536:65536 \
