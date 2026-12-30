@@ -13528,8 +13528,12 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // OutOfMemoryErrors regardless of stack safety), so compact (`indent = -1`) is used
     // instead -- valid here per data-model.md, since a run that crosses this threshold
     // never produced byte-identical (or any) output before this fix.
-    val jsonIndent = if (maxSeqChainLen >= seqChainCompactThreshold) -1 else 1
-    os.write.over(os.Path(out, os.pwd), writeJson(ujson.Arr.from(all), indent = jsonIndent))
+    // Streamed to the file, never held as one string: a whole-program export does not fit.
+    val jsonIndent =
+      if (maxSeqChainLen >= seqChainCompactThreshold || all.size >= compactEntryThreshold) -1 else 1
+    val writer = java.nio.file.Files.newBufferedWriter(
+      os.Path(out, os.pwd).toNIO, java.nio.charset.StandardCharsets.UTF_8)
+    try writeJson(ujson.Arr.from(all), jsonIndent, writer) finally writer.close()
 
     val doc = ujson.Arr.from(all)
     val metadata = ujson.Obj(
