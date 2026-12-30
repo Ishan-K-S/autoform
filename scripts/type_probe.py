@@ -11,7 +11,8 @@ An expression gets an answer only if
   * both targets give that type,
   * nothing under it came from clang's error recovery: no `RecoveryExpr`, no reference to
     a declaration clang marks invalid or declared implicitly,
-  * the type is an integer type other than plain `char` (whose signedness differs).
+  * the type is an integer type or plain `char` (the exporter only tests `char` for equality).
+Both the file as written and its preprocessed form are asked.
 Anything else is left unanswered and the exporter keeps its hole.
 """
 from __future__ import annotations
@@ -101,6 +102,41 @@ def expression_types(ast, path: str, data: bytes):
     return out
 
 
+def clang_ast(base, source, dump: Path):
+    with open(dump, "wb") as fh:
+        subprocess.run([*base, "-fsyntax-only", "-Xclang", "-ast-dump=json", "-ferror-limit=0",
+                        *source], stdout=fh, stderr=subprocess.DEVNULL)
+    with open(dump, encoding="utf-8", errors="replace") as fh:
+        return json.load(fh)
+
+
+LINE_MARKER = re.compile(rb'^# (\d+) "((?:[^"\\]|\\.)*)"')
+
+
+def expanded_types(base, path: str, dump: Path, body: Path):
+    """`expression_types` of the preprocessed file, keyed by the original file's lines."""
+    text = subprocess.run([*base, "-E", path], capture_output=True).stdout
+    lines = text.split(b"\n")
+    origin, file, number = [None] * len(lines), None, 0
+    for i, line in enumerate(lines):
+        marker = LINE_MARKER.match(line)
+        if marker:
+            number, file = int(marker.group(1)), marker.group(2).decode("utf-8", "replace")
+            lines[i] = b""
+        else:
+            origin[i] = (file, number)
+            number += 1
+    data = b"\n".join(lines)
+    body.write_bytes(data)
+    out = defaultdict(set)
+    ast = clang_ast(base, ["-x", "cpp-output", str(body)], dump)
+    for (line, code), types in expression_types(ast, str(body), data).items():
+        where = origin[line - 1] if line <= len(origin) else None
+        if where and where[0] == path:
+            out[(where[1], code)] |= types
+    return out
+
+
 def main(argv):
     if len(argv) < 5:
         print(__doc__)
@@ -135,15 +171,16 @@ def main(argv):
             data = Path(path).read_bytes()
             per_target = []
             for target in TARGETS:
-                cmd = [CLANG, "-target", target, "-ffreestanding", "-nostdlibinc", "-fsyntax-only",
-                       "-Xclang", "-ast-dump=json", "-ferror-limit=0", "-w",
-                       *["-D" + d for d in defines], "-I", str((tree / rel).parent),
-                       *[x for d in incdirs for x in ("-I", d)], "-idirafter", str(stubdir), path]
-                with open(dump, "wb") as fh:
-                    subprocess.run(cmd, stdout=fh, stderr=subprocess.DEVNULL)
+                base = [CLANG, "-target", target, "-ffreestanding", "-nostdlibinc", "-w",
+                        *["-D" + d for d in defines], "-I", str((tree / rel).parent),
+                        *[x for d in incdirs for x in ("-I", d)], "-idirafter", str(stubdir)]
                 try:
-                    with open(dump, encoding="utf-8", errors="replace") as fh:
-                        per_target.append(expression_types(json.load(fh), path, data))
+                    found = expression_types(clang_ast(base, [path], dump), path, data)
+                    # Joern records text from inside a macro as expanded, so ask there too;
+                    # both views must agree wherever both have the text.
+                    for key, types in expanded_types(base, path, dump, Path(td) / "body.i").items():
+                        found[key] |= types
+                    per_target.append(found)
                 except (ValueError, RecursionError, MemoryError):
                     stats["files-unreadable"] += 1
                     per_target.append({})
@@ -155,7 +192,7 @@ def main(argv):
                     stats["ambiguous-or-error"] += 1
                 else:
                     ty = next(iter(seen[0]))
-                    if INTEGER.fullmatch(ty):
+                    if INTEGER.fullmatch(ty) or ty == "char":
                         exprs.setdefault(f"{rel}:{line}", {})[code] = ty
                         stats["answered"] += 1
                     else:

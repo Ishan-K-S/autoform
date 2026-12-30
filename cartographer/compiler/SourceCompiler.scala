@@ -7795,14 +7795,17 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     else charLiteralValue(code.substring(1, code.length - 1)).filter(v => v >= 0 && v <= 127)
   }
 
-  /** `==`/`!=` between a plain `char` and a constant in 0..127 gives the same answer
-    * whether `char` is signed or unsigned, so it needs no assumption about the target. */
-  def charAsciiEquality(op: String, a: AstNode, b: AstNode): Boolean = {
-    def plainChar(n: AstNode) = bareType(staticTypeOf(n)) == "char"
+  /** `==`/`!=` on a plain `char` against a constant in 0..127 or another plain `char`.
+    * Compared as `u8` the answer is C's whether `char` is signed or not. The comparison
+    * itself truncates, which matters: a value stored into a `char` is not truncated at
+    * the store (signedness unknown), so comparing it any wider gives wrong answers. */
+  def charByteEquality(op: String, a: AstNode, b: AstNode): Boolean = {
+    def plainChar(n: AstNode) = bareType(staticTypeOf(n)) == "char" ||
+      (primitiveInt(staticTypeOf(n)).isEmpty && exprTypeFact(n).contains("char"))
     def ascii(n: AstNode) = cAsciiCharConstant(n).nonEmpty || (n.isInstanceOf[Literal] &&
       n.code.trim.matches("[0-9]+") && BigInt(n.code.trim) <= 127)
     numericFamily == "c" && (op == "==" || op == "!=") &&
-      ((plainChar(a) && ascii(b)) || (plainChar(b) && ascii(a)))
+      ((plainChar(a) && (ascii(b) || plainChar(b))) || (plainChar(b) && ascii(a)))
   }
 
   def exprSite(n: AstNode): Option[(Int, String)] = n match {
@@ -7811,10 +7814,13 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     case _ => None
   }
 
+  def exprTypeFact(n: AstNode): Option[String] = exprSite(n).flatMap { case (line, code) =>
+    exprTypeFacts.get((s"${Option(currentFile).getOrElse("")}:$line", code))
+  }
+
   def numericType(n: AstNode, depth: Int = 0): Option[String] =
-    structuralNumericType(n, depth).orElse(exprSite(n).flatMap { case (line, code) =>
-      exprTypeFacts.get((s"${Option(currentFile).getOrElse("")}:$line", code)).flatMap(primitiveInt)
-    })
+    structuralNumericType(n, depth)
+      .orElse(exprTypeFact(n).filterNot(_.contains("*")).flatMap(primitiveInt))
 
   def structuralNumericType(n: AstNode, depth: Int): Option[String] = {
     if (depth > 64) None
@@ -7875,7 +7881,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val bitwise = Set("&", "|", "^", "<<", ">>", ">>>")
     val ty = if (family == "js" && bitwise.contains(op)) Some("i32")
              else if (Set("c", "java", "go").contains(family) && numeric.contains(op))
-               operationInt(op, a, b).orElse(if (charAsciiEquality(op, a, b)) primitiveInt("int") else None)
+               operationInt(op, a, b).orElse(if (charByteEquality(op, a, b)) Some("u8") else None)
              else None
     // Untyped constant arithmetic is arbitrary precision, including intermediates
     // outside int64. Fold it before applying any runtime width. These are constants
