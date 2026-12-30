@@ -7778,8 +7778,29 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     } else for (l <- x; r <- y) yield commonInt(l, r)
   }
 
+  /** The value of a C (not C++) character constant in 0..127, whose value and type are
+    * the same on every target that uses ASCII. */
+  def cAsciiCharConstant(n: AstNode): Option[Long] = {
+    val code = n.code.trim
+    if (numericFamily != "c" || currentFile.matches(".*\\.(cc|cpp|cxx|hh|hpp|hxx)$") ||
+        !n.isInstanceOf[Literal] || code.length < 3 || code.head != '\'' || code.last != '\'') None
+    else charLiteralValue(code.substring(1, code.length - 1)).filter(v => v >= 0 && v <= 127)
+  }
+
+  /** `==`/`!=` between a plain `char` and a constant in 0..127 gives the same answer
+    * whether `char` is signed or unsigned, so it needs no assumption about the target. */
+  def charAsciiEquality(op: String, a: AstNode, b: AstNode): Boolean = {
+    def plainChar(n: AstNode) = bareType(staticTypeOf(n)) == "char"
+    def ascii(n: AstNode) = cAsciiCharConstant(n).nonEmpty || (n.isInstanceOf[Literal] &&
+      n.code.trim.matches("[0-9]+") && BigInt(n.code.trim) <= 127)
+    numericFamily == "c" && (op == "==" || op == "!=") &&
+      ((plainChar(a) && ascii(b)) || (plainChar(b) && ascii(a)))
+  }
+
   def numericType(n: AstNode, depth: Int = 0): Option[String] = {
     if (depth > 64) None
+    // C 6.4.4.4p10: a character constant has type `int`.
+    else if (cAsciiCharConstant(n).nonEmpty) primitiveInt("int")
     else if (numericFamily == "c" && n.isInstanceOf[Literal] && n.code.trim.matches("[+-]?[0-9].*"))
       cIntegerLiteralType(n.code)
     else n match {
@@ -7834,7 +7855,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val numeric = Set("+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", ">>>", "<", "<=", ">", ">=", "==", "!=")
     val bitwise = Set("&", "|", "^", "<<", ">>", ">>>")
     val ty = if (family == "js" && bitwise.contains(op)) Some("i32")
-             else if (Set("c", "java", "go").contains(family) && numeric.contains(op)) operationInt(op, a, b)
+             else if (Set("c", "java", "go").contains(family) && numeric.contains(op))
+               operationInt(op, a, b).orElse(if (charAsciiEquality(op, a, b)) primitiveInt("int") else None)
              else None
     // Untyped constant arithmetic is arbitrary precision, including intermediates
     // outside int64. Fold it before applying any runtime width. These are constants
