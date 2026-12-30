@@ -490,6 +490,11 @@ a string against a non-null pointer, one past the end against a different object
 that to equal the next object's start), or two views of one object that are not positions. -/
 def ptrEqV (h : Heap) : Val → Val → Option Bool
   | .unit, .unit => some true
+  -- C 6.3.2.3p3: a `0` stored in a pointer is the same null pointer as `NULL`, which Core
+  -- spells `.unit`. A non-zero integer is not decided here.
+  | .unit, .int 0 | .int 0, .unit | .int 0, .int 0 => some true
+  | .int 0, .iref _ _ | .int 0, .ref _ | .int 0, .str _ => some false
+  | .iref _ _, .int 0 | .ref _, .int 0 | .str _, .int 0 => some false
   | .unit, .iref _ _ => some false
   | .unit, .ref _    => some false
   | .unit, .str _    => some false
@@ -528,6 +533,12 @@ def ptrCmpV (h : Heap) (s : Nat) (op : String) (a b : Val) : EResult :=
             else if op == ">=" then .val (.bool (decide (i ≥ j)))
             else .hole ("ptrCmp:op:" ++ op)
         | _, _ => .hole "ptrCmp:elem-mismatch"
+
+/-- C only: the null pointer is `.unit` when it was spelled `NULL` and `.int 0` when it was
+spelled `0`, and the two are equal (C 6.3.2.3p3). Elsewhere `None`/`nil` is not `0`. -/
+def cNullPair (d : Dialect) : Val → Val → Bool
+  | .unit, .int n | .int n, .unit => d == .cLike && n == 0
+  | _, _ => false
 
 /-- Built-in binary operators. Unknown operators are holes, not guesses.
 
@@ -671,8 +682,8 @@ def applyBinop (d : Dialect) (op : String) (a b : Val) : EResult :=
            | _,      _      => .hole "iref:cmp-non-index"
   | "==", .iref r1 s1, .iref r2 s2 => .val (.bool (r1 == r2 && s1 == s2))
   | "!=", .iref r1 s1, .iref r2 s2 => .val (.bool !(r1 == r2 && s1 == s2))
-  | "==", x, y           => .val (.bool (Val.beq x y))
-  | "!=", x, y           => .val (.bool (!Val.beq x y))
+  | "==", x, y           => .val (.bool (cNullPair d x y || Val.beq x y))
+  | "!=", x, y           => .val (.bool (!(cNullPair d x y || Val.beq x y)))
   -- Reached only when the left operand did not decide the result, so the value
   -- of the expression is the RIGHT operand under value semantics.
   | "&&", _, y           => .val (if d.boolOpsAreValues then y else .bool y.truthy)
