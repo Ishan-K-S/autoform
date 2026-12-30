@@ -31,6 +31,13 @@ LIMITS = {
     'lag':       ((2.0, 3.5, 6.0), True), # benchmark time / idle time
 }
 CPUS_FULL, CPUS_SLOW = '3', '1'
+# --careful: act earlier, for long runs.
+CAREFUL = {
+    'batt_c':   ((36, 39, 42), True),
+    'mem_free': ((25, 15, 9), False),
+    'battery':  ((50, 40, 30), False),
+    'lag':      ((1.8, 3.0, 5.0), True),
+}
 
 
 def sh(*cmd):
@@ -96,11 +103,16 @@ def main():
     ap.add_argument('--minutes', type=float, default=30)
     ap.add_argument('--memory', default='5g')
     ap.add_argument('--fake')
+    ap.add_argument('--careful', action='store_true', help='tighter limits and 2 CPUs')
     ap.add_argument('cmd', nargs=argparse.REMAINDER)
     args = ap.parse_args()
     cmd = args.cmd[1:] if args.cmd[:1] == ['--'] else args.cmd
     if not cmd:
         ap.error('nothing to run')
+    global CPUS_FULL
+    if args.careful:
+        LIMITS.update(CAREFUL)
+        CPUS_FULL = '2'
     if os.path.exists(STOP):
         os.remove(STOP)
 
