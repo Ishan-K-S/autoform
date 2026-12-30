@@ -2775,10 +2775,22 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * all (`td.member.l` is empty), so there is no risk of a real member list being
     * overwritten by an empty one after normalizing the key. */
   def stripDuplicateSuffix(name: String): String = name.replaceAll("""<duplicate>\d+$""", "")
-  lazy val memberTypes: Map[(String, String), String] =
-    cpg.typeDecl.l.flatMap { td =>
-      td.member.l.map(mm => (stripDuplicateSuffix(bareType(td.fullName)), mm.name) -> mm.typeFullName)
+  // A struct or union declared together with its first use (`struct _ht {..} *ht;`,
+  // `union {..} u;`) keeps its MEMBERs as AST children only, so `td.member` alone misses them.
+  def declaredMembers(td: TypeDecl): List[Member] =
+    (td.member.l ++ td.astChildren.collect { case m: Member => m }.l).distinct
+  lazy val memberTypes: Map[(String, String), String] = {
+    val byFullName = cpg.typeDecl.l.flatMap { td =>
+      declaredMembers(td).map(mm => (stripDuplicateSuffix(bareType(td.fullName)), mm.name) -> mm.typeFullName)
     }.toMap
+    // A nested tag is filed as `Outer._ht` but used as plain `_ht` (C has one tag
+    // namespace). Alias it only when exactly one nested declaration has that name and no
+    // top-level declaration does; otherwise the lookup stays unanswered.
+    val owners = byFullName.keys.map(_._1).toSet
+    val alias = owners.filter(_.contains('.')).groupBy(o => o.substring(o.lastIndexOf('.') + 1))
+      .collect { case (short, full) if full.size == 1 && !owners.contains(short) => full.head -> short }
+    byFullName ++ byFullName.collect { case ((o, f), t) if alias.contains(o) => (alias(o), f) -> t }
+  }
 
   /** The static type of an expression, **recovered from declarations when the node does
     * not carry one**.
@@ -2902,7 +2914,19 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           r match {
             case i: Identifier if inlineStructFields.contains(i.name) =>
               inlineStructFields(i.name).find(_._1 == f).map(_._2)
-            case _ => memberTypes.get((owner, f))
+            case _ => memberTypes.get((owner, f)).orElse {
+              // `p->u.aHash`: `u`'s own type is just `union`/`struct`; its members are
+              // filed under `<Owner>.u`.
+              if (owner != "union" && owner != "struct") None
+              else r match {
+                case inner: Call if fieldOps.contains(callName(inner)) =>
+                  asField(inner).flatMap { case (r2, f2) =>
+                    val outer = bareType(staticTypeOf(r2)).reverse.dropWhile(_ == '*').reverse
+                    memberTypes.get((outer + "." + f2, f))
+                  }
+                case _ => None
+              }
+            }
           }
         }.getOrElse(direct)
       // `*p` has the type `p` points to.
@@ -2929,7 +2953,9 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
             // referencing that `val` from this earlier `def` is a genuine forward-
             // reference error in this file's script-object compilation, not merely a
             // style choice -- confirmed by trying it first.
-            else """^(.+)\[\d*\]$""".r.findFirstMatchIn(t) match {
+            else """^(.+)\[\d*\]$""".r.findFirstMatchIn(t)
+              // a one-dimensional array whose bound is a constant expression (`u32[(512/4)]`)
+              .orElse("""^([^\[\]]+)\[[^\[\]]*\]$""".r.findFirstMatchIn(t)) match {
               case Some(m) => m.group(1)
               case None    => direct
             }
@@ -7775,6 +7801,13 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         operationInt(">>", kidsOf(c)(0), kidsOf(c)(1), depth)
       case c: Call if unops.get(callName(c)).exists(op => op == "-" || op == "~") && kidsOf(c).size == 1 =>
         numericType(kidsOf(c).head, depth + 1).map(promoteInt)
+      // C 6.5.3.3p5, 6.5.8p6, 6.5.9p3, 6.5.13p3, 6.5.14p3: relational, equality and logical
+      // operators yield `int`, whatever their operands are.
+      case c: Call if numericFamily == "c" && Set("<operator>.lessThan", "<operator>.lessEqualsThan",
+          "<operator>.greaterThan", "<operator>.greaterEqualsThan", "<operator>.equals",
+          "<operator>.notEquals", "<operator>.logicalAnd", "<operator>.logicalOr",
+          "<operator>.logicalNot").contains(callName(c)) =>
+        primitiveInt("int")
       case c: Call if numericFamily == "c" && callName(c) == "<operator>.plus" && kidsOf(c).size == 1 =>
         numericType(kidsOf(c).head, depth + 1).map(promoteInt)
       // C 6.5.6p9: the difference of two pointers has type `ptrdiff_t`.
