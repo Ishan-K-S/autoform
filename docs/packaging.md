@@ -1,4 +1,7 @@
-# Installing the Python package
+# The Python package: building, installing from a wheel, and releasing
+
+**To just install autoform, use [install.md](install.md)** (one command, no Python setup needed).
+This page is for people building the package or installing it into a Python they manage.
 
 Autoform requires Python 3.10+ on macOS or Linux. Build/install from this repository:
 
@@ -17,17 +20,17 @@ distribution also installs with pip. This does not require a Git checkout at run
 time. Editable development installs (`pip install -e .`) are supported.
 
 `autoform-lean` is the distribution name; `autoform` is the command and import name.
-Once a release is published to PyPI, it can be installed with
-`python -m pip install 'autoform-lean[machine]'`. Configuring the workflow alone
-does not publish a release.
+The supported install route does not use PyPI: [install.md](install.md) installs the wheel from
+this repository's Releases, together with a mirrored wheelhouse, so no package index is contacted.
+Publishing to PyPI is optional (see the end of this page) and is not configured by default.
 
 ## Tools and workspace
 
-Install elan/Lean and Joern as described in [running.md](running.md). Source runs
+`autoform setup` installs elan/Lean, Joern and a JDK from the project mirror ([install.md](install.md)); Source runs
 also need the corresponding runtime: CPython, `cc`/`c++`, Java/Javac, Go, Node,
 or Kotlin/JVM. Kotlin can use Joern's bundled Kotlin compiler. Machine runs need
-Lean and the `machine` extra; assembling `.s` files also needs clang. These external
-toolchains are not silently installed by pip. Initial Lean builds fetch the pinned
+Lean and the `machine` extra; assembling `.s` files also needs clang. pip never installs these external
+toolchains; `autoform setup` does, and only when you run it. Initial Lean builds fetch the pinned
 Lake dependencies and may need network access.
 `autoform doctor` prints a summary with one `install:` line per problem, chosen for
 the host OS (Homebrew on macOS, apt on Linux, otherwise a URL), and `autoform doctor
@@ -122,8 +125,8 @@ installed source CLI. The machine workflow checks the p-code models and host-nat
 conformance and is also a required publication gate. Source CI includes the installed
 Git URL acceptance test for both proved and false requested security properties.
 
-For PyPI releases, configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/)
-for project `autoform-lean`, owner `mbhatt1`, repository `autoform`, workflow
+To additionally publish to PyPI (optional), configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/)
+for project `autoform-lean`, owner `Ishan-K-S`, repository `autoform`, workflow
 `package.yml`, environment `pypi`. Create that GitHub environment as well. Bump both
 `pyproject.toml` and `src/autoform/__init__.py`, then publish a GitHub release tagged
 `v<version>`. The publishing job waits for package installation, installed machine

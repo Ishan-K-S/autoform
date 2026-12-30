@@ -37,11 +37,14 @@ EXPORTER = "cartographer/export_ast.sc"
 T_SIGNATURES = "tests/test_python_signatures.py"
 T_GAPS = "tests/test_production_gaps.py"
 T_NUMERIC = "tests/test_source_numeric.py"
+# The measured-status page. These sections used to live in the top-level README; they moved to keep
+# the README a short introduction, and the checks moved with them.
+STATUS = "docs/status.md"
 
 
 def not_yet_built_bullets() -> list[str]:
-    """The four bullets of README's 'Not yet built' section, one string each."""
-    text = read("README.md")
+    """The four bullets of docs/status.md's 'Not yet built' section, one string each."""
+    text = read(STATUS)
     section = text.split("## Not yet built", 1)[1].split("## Dependencies", 1)[0]
     bullets = re.findall(r"^\* \*\*(.+?)\*\*(.*?)(?=^\* \*\*|^\S|\Z)", section,
                          re.S | re.M)
@@ -49,7 +52,7 @@ def not_yet_built_bullets() -> list[str]:
     return [head + body for head, body in bullets]
 
 
-# Each README bullet, the phrase that marks it as a claim rather than a plan, and the
+# Each status bullet, the phrase that marks it as a claim rather than a plan, and the
 # evidence that must exist for the claim to be allowed to stand. A bullet that says
 # "done" with none of its evidence present is the drift this file exists to catch.
 CLAIMS = {
@@ -87,7 +90,7 @@ class TestReadmeNotYetBuilt:
         for bullet in not_yet_built_bullets():
             head = bullet.split("—", 1)[0].split(" - ", 1)[0]
             assert any(m in bullet.lower() for m in DONE_MARKERS) or "remain" in bullet.lower(), (
-                f"README bullet {head!r} neither claims a result nor says what remains")
+                f"status bullet {head!r} neither claims a result nor says what remains")
 
     @pytest.mark.parametrize("item", sorted(CLAIMS))
     def test_a_done_claim_has_its_evidence(self, item):
@@ -96,18 +99,18 @@ class TestReadmeNotYetBuilt:
             pytest.skip(f"{item} is not claimed as done")
         missing = [ident for ident, files in CLAIMS[item] if not present(ident, *files)]
         assert not missing, (
-            f"README says {item!r} is done, but its evidence is gone: {missing}. "
+            f"docs/status.md says {item!r} is done, but its evidence is gone: {missing}. "
             f"Either the code was reverted and the claim must go, or the identifier was "
             f"renamed and this table must follow it.")
 
     def test_the_hole_table_is_marked_as_a_snapshot_to_re_measure(self):
         """Other passes close labels concurrently; a count in prose is stale the day it
         is written. The table must say so and give the command, not pose as current."""
-        section = read("README.md").split("## Not yet built", 1)[1]
+        section = read(STATUS).split("## Not yet built", 1)[1]
         assert "re-measure" in section.lower(), (
-            "README's hole table must be marked as a snapshot to re-measure")
+            "docs/status.md's hole table must be marked as a snapshot to re-measure")
         assert "lang_matrix.py" in section, (
-            "README's hole table must name the command that reproduces it")
+            "docs/status.md's hole table must name the command that reproduces it")
 
 
 class TestStatusLinesMatchTheCode:
@@ -132,11 +135,11 @@ class TestStatusLinesMatchTheCode:
                 assert present(thm, rel), f"docs name `{thm}` but {rel} no longer has it"
 
     def test_trust_chain_hole_row_is_bound_by_check_docs(self):
-        """`scripts/check_docs.py` binds README's `N holes, all named` cell to the tracked
+        """`scripts/check_docs.py` binds docs/status.md's `N holes, all named` cell to the tracked
         AST. The row must keep the exact shape the regex expects, or the check goes quiet
         -- which is the failure mode check_docs itself warns about."""
-        readme = read("README.md")
+        readme = read(STATUS)
         assert re.search(r"\|\s*\d+ holes, all named\s*\|", readme), (
-            "README trust-chain hole row changed shape; check_docs would stop checking it")
+            "docs/status.md trust-chain hole row changed shape; check_docs would stop checking it")
         checker = read("scripts/check_docs.py")
         assert "holes, all named" in checker

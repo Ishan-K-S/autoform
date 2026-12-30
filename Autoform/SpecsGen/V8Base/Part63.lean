@@ -19,7 +19,7 @@ theorem charact_v8_base_SetFatalFunction_void_void_at_FUEL : ((dom_charact_v8_ba
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_base_SetFatalFunction_void_void : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_SetFatalFunction_void_void).all (lawConform C fuel f_v8_base_SetFatalFunction_void_void_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_SetFatalFunction_void_void_) (lawConform C FUEL f_v8_base_SetFatalFunction_void_void_) (lawConform C fuel f_v8_base_SetFatalFunction_void_void_)
+  exact all_transfer dom_charact_v8_base_SetFatalFunction_void_void (gRunObs C FUEL f_v8_base_SetFatalFunction_void_void_) (lawConform C FUEL f_v8_base_SetFatalFunction_void_void_) (lawConform C fuel f_v8_base_SetFatalFunction_void_void_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_SetFatalFunction_void_void_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -37,7 +37,7 @@ theorem charact_v8_base_PosixInitializeCommon_void_char_at_FUEL : ((dom_charact_
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_base_PosixInitializeCommon_void_char : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_PosixInitializeCommon_void_char).all (lawConform C fuel f_v8_base_PosixInitializeCommon_void_char__)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawConform C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawConform C fuel f_v8_base_PosixInitializeCommon_void_char__)
+  exact all_transfer dom_charact_v8_base_PosixInitializeCommon_void_char (gRunObs C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawConform C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawConform C fuel f_v8_base_PosixInitializeCommon_void_char__)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_PosixInitializeCommon_void_char__.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

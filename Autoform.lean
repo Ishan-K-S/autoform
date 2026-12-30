@@ -2,9 +2,12 @@ import Autoform.Lang.Imp.Syntax
 import Autoform.Lang.Imp.Semantics
 import Autoform.Lang.PCode.Semantics
 import Autoform.Lang.PCode.Properties
+import Autoform.Lang.Wasm.Semantics
+import Autoform.Lang.Wasm.Properties
 import Autoform.Harness.Audit
 import Autoform.Lang.Core.Syntax
 import Autoform.Lang.Core.Semantics
+import Autoform.Lang.Core.NameIndex
 import Autoform.Lang.Core.Observation
 import Autoform.Lang.Core.ExcSafe
 import Autoform.Ledger
@@ -13,6 +16,8 @@ import Autoform.Tactics.Portfolio
 import Autoform.Refine
 import Autoform.Overflow
 import Autoform.FuelMono
+-- spec 011 W2: element-typed C pointer operations, with build-failing guards.
+import Autoform.PtrModel
 import Autoform.CallingConvention
 
 -- The synthesised specification modules. These were NOT in the build until this merge,

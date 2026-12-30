@@ -17,7 +17,7 @@ theorem charact_v8_base_hash_value_size_t_shortunsigned_at_FUEL : ((dom_charact_
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_base_hash_value_size_t_shortunsigned : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_hash_value_size_t_shortunsigned).all (lawConform C fuel f_v8_base_hash_value_size_t_shortunsigned_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawConform C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawConform C fuel f_v8_base_hash_value_size_t_shortunsigned_)
+  exact all_transfer dom_charact_v8_base_hash_value_size_t_shortunsigned (gRunObs C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawConform C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawConform C fuel f_v8_base_hash_value_size_t_shortunsigned_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_hash_value_size_t_shortunsigned_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -35,7 +35,7 @@ theorem charact_v8_base_internal_MakeStrictNum_StrictNumeric_T_at_FUEL : ((dom_c
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_base_internal_MakeStrictNum_StrictNumeric_T : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_internal_MakeStrictNum_StrictNumeric_T).all (lawConform C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawConform C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawConform C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
+  exact all_transfer dom_charact_v8_base_internal_MakeStrictNum_StrictNumeric_T (gRunObs C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawConform C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawConform C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_internal_MakeStrictNum_StrictNumeric_T_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

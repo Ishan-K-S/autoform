@@ -51,7 +51,9 @@ shared by the supported source front ends. Sharing a vocabulary does not establi
 support for every Joern language or construct; the native fixture tests and explicit
 holes define the checked boundary. Compared with the alternative (compile
 everything to Wasm and write one Wasm semantics), source-level structure survives, which
-keeps the deep≈shallow refinement tractable.
+keeps the deep≈shallow refinement tractable. For C, Wasm is used as a *second* IR
+beside this one, not instead of it: an independent clang-to-Wasm translation that
+cross-checks the Core path's results ([wasm-ir.md](wasm-ir.md)).
 
 The exporter entry point loads the CPG and creates one compilation instance. JSON
 encoding and typed numeric operations live in `compiler/Json.scala` and

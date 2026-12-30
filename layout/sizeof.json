@@ -1,0 +1,4429 @@
+{
+ "_provenance": {
+  "producer": "scripts/layout_probe.py",
+  "oracle": "clang _Static_assert evaluation in place; value must agree on x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu; rejected when the expression involves a declaration clang marks invalid (error recovery)",
+  "cc": "Apple clang version 16.0.0 (clang-1600.0.26.6)",
+  "defines": [
+   "SQLITE_OS_UNIX",
+   "SQLITE_ENABLE_MEMSYS3",
+   "SQLITE_ENABLE_MEMSYS5",
+   "SQLITE_MEMDEBUG",
+   "SQLITE_ENABLE_SESSION",
+   "SQLITE_ENABLE_PREUPDATE_HOOK",
+   "SQLITE_TEST",
+   "SQLITE_TCLAPI=/**/",
+   "CONST=const",
+   "EXTERN=extern",
+   "va_arg(ap,t)=__va_arg(ap)"
+  ],
+  "stats": {
+   "requested": 1759,
+   "text-not-on-line": 399,
+   "requested-sizeofType": 738,
+   "type-declared-in-function": 73,
+   "answered-sizeofType": 567,
+   "answered": 1174,
+   "not-constant-or-incomplete": 186,
+   "requested-offsetof": 59,
+   "answered-offsetof": 56,
+   "unanswered-offsetof": 3,
+   "unanswered-sizeofType": 80,
+   "type-string-refused": 18,
+   "assertions-rejected-as-error-recovery-or-unverifiable": 824
+  },
+  "treeDigest": "306beb3f2af7b69e772708d44fbec458146bd91e619c0b7bf073b126ba25db13"
+ },
+ "sites": {
+  "autosetup/jimsh0.c:10024": {
+   "sizeof(default_trim_chars)": 5
+  },
+  "autosetup/jimsh0.c:10370": {
+   "sizeof(ParseToken)": 24,
+   "sizeof(tokenlist->static_list)": 480
+  },
+  "autosetup/jimsh0.c:10398": {
+   "sizeof(*tokenlist->list)": 24
+  },
+  "autosetup/jimsh0.c:10690": {
+   "sizeof(*script)": 40
+  },
+  "autosetup/jimsh0.c:10990": {
+   "sizeof(*cmdPtr)": 88
+  },
+  "autosetup/jimsh0.c:11169": {
+   "sizeof(*cmdPtr)": 88
+  },
+  "autosetup/jimsh0.c:12004": {
+   "sizeof(*cf)": 152
+  },
+  "autosetup/jimsh0.c:12136": {
+   "sizeof(*i)": 568
+  },
+  "autosetup/jimsh0.c:12808": {
+   "sizeof(*jim_true_false_strings)": 8,
+   "sizeof(jim_true_false_strings)": 64
+  },
+  "autosetup/jimsh0.c:13569": {
+   "sizeof(*static_idxes)": 4
+  },
+  "autosetup/jimsh0.c:13865": {
+   "sizeof(*dict->ht)": 8
+  },
+  "autosetup/jimsh0.c:13897": {
+   "sizeof(*dict)": 48
+  },
+  "autosetup/jimsh0.c:13938": {
+   "sizeof(*oldDict->ht)": 8
+  },
+  "autosetup/jimsh0.c:15450": {
+   "sizeof(*jim_true_false_strings)": 8,
+   "sizeof(jim_true_false_strings)": 64
+  },
+  "autosetup/jimsh0.c:15879": {
+   "sizeof(struct JimExprNode)": 40
+  },
+  "autosetup/jimsh0.c:16302": {
+   "sizeof(ScanFmtStringObj)": 88
+  },
+  "autosetup/jimsh0.c:16303": {
+   "sizeof(ScanFmtPartDescr)": 32
+  },
+  "autosetup/jimsh0.c:16886": {
+   "sizeof(*frame)": 56
+  },
+  "autosetup/jimsh0.c:23258": {
+   "sizeof(*preg)": 112
+  },
+  "autosetup/jimsh0.c:3833": {
+   "sizeof(*af)": 96
+  },
+  "ext/expert/sqlite3expert.c:1281": {
+   "sizeof(IdxWrite)": 24
+  },
+  "ext/expert/sqlite3expert.c:1832": {
+   "sizeof(struct IdxRemCtx)": 56,
+   "sizeof(struct IdxRemSlot)": 48
+  },
+  "ext/expert/sqlite3expert.c:192": {
+   "sizeof(IdxHash)": 8192
+  },
+  "ext/expert/sqlite3expert.c:1992": {
+   "sizeof(sqlite3expert)": 8288
+  },
+  "ext/expert/sqlite3expert.c:209": {
+   "sizeof(IdxHash)": 8192
+  },
+  "ext/expert/sqlite3expert.c:2117": {
+   "sizeof(IdxStatement)": 40
+  },
+  "ext/expert/sqlite3expert.c:246": {
+   "sizeof(IdxHashEntry)": 40
+  },
+  "ext/expert/sqlite3expert.c:302": {
+   "sizeof(IdxConstraint)": 40
+  },
+  "ext/expert/sqlite3expert.c:431": {
+   "sizeof(ExpertVtab)": 40
+  },
+  "ext/expert/sqlite3expert.c:464": {
+   "sizeof(IdxScan)": 56
+  },
+  "ext/expert/sqlite3expert.c:541": {
+   "sizeof(ExpertCsr)": 16
+  },
+  "ext/expert/sqlite3expert.c:711": {
+   "sizeof(IdxTable)": 32
+  },
+  "ext/expert/sqlite3expert.c:732": {
+   "sizeof(IdxColumn)": 24
+  },
+  "ext/expert/test_expert.c:75": {
+   "sizeof(aSub[0])": 24
+  },
+  "ext/fts3/fts3.c:1045": {
+   "sizeof(struct Fts3Index)": 40
+  },
+  "ext/fts3/fts3.c:1051": {
+   "sizeof(struct Fts3Index)": 40
+  },
+  "ext/fts3/fts3.c:1415": {
+   "sizeof(Fts3Table)": 536
+  },
+  "ext/fts3/fts3.c:1417": {
+   "sizeof(struct Fts3Index)": 40
+  },
+  "ext/fts3/fts3.c:1447": {
+   "sizeof(struct Fts3Index)": 40
+  },
+  "ext/fts3/fts3.c:1754": {
+   "sizeof(Fts3Cursor)": 128
+  },
+  "ext/fts3/fts3.c:1758": {
+   "sizeof(Fts3Cursor)": 128
+  },
+  "ext/fts3/fts3.c:1792": {
+   "sizeof(Fts3Cursor)": 128,
+   "sizeof(sqlite3_vtab_cursor)": 8
+  },
+  "ext/fts3/fts3.c:3077": {
+   "sizeof(Fts3MultiSegReader)": 88
+  },
+  "ext/fts3/fts3.c:3124": {
+   "sizeof(Fts3MultiSegReader)": 88
+  },
+  "ext/fts3/fts3.c:3193": {
+   "sizeof(TermSelect)": 192
+  },
+  "ext/fts3/fts3.c:4015": {
+   "sizeof(azName)": 40
+  },
+  "ext/fts3/fts3.c:4153": {
+   "sizeof(Fts3HashWrapper)": 40
+  },
+  "ext/fts3/fts3.c:4786": {
+   "sizeof(a)": 128
+  },
+  "ext/fts3/fts3.c:5218": {
+   "sizeof(Fts3TokenAndCost)": 40
+  },
+  "ext/fts3/fts3.c:6190": {
+   "sizeof(Fts3Doclist)": 56
+  },
+  "ext/fts3/fts3_aux.c:100": {
+   "sizeof(Fts3Table)": 536,
+   "sizeof(Fts3auxTable)": 32
+  },
+  "ext/fts3/fts3_aux.c:232": {
+   "sizeof(Fts3auxCursor)": 168
+  },
+  "ext/fts3/fts3_aux.c:234": {
+   "sizeof(Fts3auxCursor)": 168
+  },
+  "ext/fts3/fts3_aux.c:260": {
+   "sizeof(struct Fts3auxColstats)": 16
+  },
+  "ext/fts3/fts3_aux.c:264": {
+   "sizeof(struct Fts3auxColstats)": 16
+  },
+  "ext/fts3/fts3_aux.c:306": {
+   "sizeof(struct Fts3auxColstats)": 16
+  },
+  "ext/fts3/fts3_expr.c:1000": {
+   "sizeof(ParseContext)": 56
+  },
+  "ext/fts3/fts3_expr.c:226": {
+   "sizeof(Fts3Expr)": 64
+  },
+  "ext/fts3/fts3_expr.c:313": {
+   "sizeof(Fts3Expr)": 64
+  },
+  "ext/fts3/fts3_expr.c:346": {
+   "sizeof(Fts3PhraseToken)": 40
+  },
+  "ext/fts3/fts3_expr.c:355": {
+   "sizeof(Fts3PhraseToken)": 40
+  },
+  "ext/fts3/fts3_expr.c:372": {
+   "sizeof(Fts3PhraseToken)": 40
+  },
+  "ext/fts3/fts3_expr.c:457": {
+   "sizeof(aKeyword)": 64,
+   "sizeof(struct Fts3Keyword)": 16
+  },
+  "ext/fts3/fts3_expr.c:486": {
+   "sizeof(Fts3Expr)": 64
+  },
+  "ext/fts3/fts3_expr.c:665": {
+   "sizeof(Fts3Expr)": 64
+  },
+  "ext/fts3/fts3_expr.c:699": {
+   "sizeof(Fts3Expr)": 64
+  },
+  "ext/fts3/fts3_hash.c:202": {
+   "sizeof(struct _fts3ht)": 16
+  },
+  "ext/fts3/fts3_hash.c:361": {
+   "sizeof(Fts3HashElem)": 40
+  },
+  "ext/fts3/fts3_porter.c:68": {
+   "sizeof(*t)": 8
+  },
+  "ext/fts3/fts3_porter.c:70": {
+   "sizeof(*t)": 8
+  },
+  "ext/fts3/fts3_porter.c:98": {
+   "sizeof(*c)": 48
+  },
+  "ext/fts3/fts3_snippet.c:1158": {
+   "sizeof(LcsIterator)": 32
+  },
+  "ext/fts3/fts3_snippet.c:1371": {
+   "sizeof(MatchInfo)": 40
+  },
+  "ext/fts3/fts3_snippet.c:1495": {
+   "sizeof(*pFragment)": 24
+  },
+  "ext/fts3/fts3_snippet.c:1628": {
+   "sizeof(sCtx)": 32
+  },
+  "ext/fts3/fts3_snippet.c:1636": {
+   "sizeof(TermOffset)": 24
+  },
+  "ext/fts3/fts3_snippet.c:533": {
+   "sizeof(sIter)": 40
+  },
+  "ext/fts3/fts3_snippet.c:546": {
+   "sizeof(SnippetPhrase)": 48
+  },
+  "ext/fts3/fts3_term.c:100": {
+   "sizeof(Fts3termTable)": 40
+  },
+  "ext/fts3/fts3_term.c:105": {
+   "sizeof(Fts3Table)": 536
+  },
+  "ext/fts3/fts3_term.c:180": {
+   "sizeof(Fts3termCursor)": 160
+  },
+  "ext/fts3/fts3_term.c:182": {
+   "sizeof(Fts3termCursor)": 160
+  },
+  "ext/fts3/fts3_tokenize_vtab.c:197": {
+   "sizeof(Fts3tokTable)": 40
+  },
+  "ext/fts3/fts3_tokenize_vtab.c:204": {
+   "sizeof(Fts3tokTable)": 40
+  },
+  "ext/fts3/fts3_tokenize_vtab.c:267": {
+   "sizeof(Fts3tokCursor)": 56
+  },
+  "ext/fts3/fts3_tokenize_vtab.c:271": {
+   "sizeof(Fts3tokCursor)": 56
+  },
+  "ext/fts3/fts3_tokenizer1.c:122": {
+   "sizeof(*c)": 48
+  },
+  "ext/fts3/fts3_tokenizer1.c:67": {
+   "sizeof(*t)": 136
+  },
+  "ext/fts3/fts3_tokenizer1.c:69": {
+   "sizeof(*t)": 136
+  },
+  "ext/fts3/fts3_unicode.c:227": {
+   "sizeof(unicode_tokenizer)": 24
+  },
+  "ext/fts3/fts3_unicode.c:229": {
+   "sizeof(unicode_tokenizer)": 24
+  },
+  "ext/fts3/fts3_unicode.c:279": {
+   "sizeof(unicode_cursor)": 48
+  },
+  "ext/fts3/fts3_unicode.c:283": {
+   "sizeof(unicode_cursor)": 48
+  },
+  "ext/fts3/fts3_write.c:1659": {
+   "sizeof(Fts3SegReader)": 136
+  },
+  "ext/fts3/fts3_write.c:1663": {
+   "sizeof(Fts3SegReader)": 136
+  },
+  "ext/fts3/fts3_write.c:1791": {
+   "sizeof(Fts3SegReader)": 136
+  },
+  "ext/fts3/fts3_write.c:2129": {
+   "sizeof(SegmentNode)": 72
+  },
+  "ext/fts3/fts3_write.c:2133": {
+   "sizeof(SegmentNode)": 72
+  },
+  "ext/fts3/fts3_write.c:2276": {
+   "sizeof(SegmentWriter)": 72
+  },
+  "ext/fts3/fts3_write.c:2278": {
+   "sizeof(SegmentWriter)": 72
+  },
+  "ext/fts3/fts3_write.c:3307": {
+   "sizeof(Fts3SegFilter)": 24
+  },
+  "ext/fts3/fts3_write.c:3678": {
+   "sizeof(*pCsr)": 88
+  },
+  "ext/fts3/fts3_write.c:3861": {
+   "sizeof(NodeReader)": 56
+  },
+  "ext/fts3/fts3_write.c:4385": {
+   "sizeof(reader)": 56
+  },
+  "ext/fts3/fts3_write.c:4963": {
+   "sizeof(*pCsr)": 88,
+   "sizeof(*pFilter)": 24,
+   "sizeof(*pWriter)": 704
+  },
+  "ext/fts3/fts3_write.c:5258": {
+   "sizeof(filter)": 24
+  },
+  "ext/fts3/fts3_write.c:5259": {
+   "sizeof(csr)": 88
+  },
+  "ext/fts3/fts3_write.c:5628": {
+   "sizeof(*pDeferred)": 32
+  },
+  "ext/fts3/fts3_write.c:5632": {
+   "sizeof(*pDeferred)": 32
+  },
+  "ext/fts3/fts3_write.c:670": {
+   "sizeof(*p)": 48
+  },
+  "ext/fts3/fts3_write.c:680": {
+   "sizeof(*p)": 48
+  },
+  "ext/fts3/fts3_write.c:781": {
+   "sizeof(Fts3HashElem)": 40
+  },
+  "ext/fts3/fts3_write.c:783": {
+   "sizeof(Fts3HashElem)": 40
+  },
+  "ext/fts3/fts3_write.c:797": {
+   "sizeof(Fts3HashElem)": 40
+  },
+  "ext/fts3/fts3_write.c:798": {
+   "sizeof(Fts3HashElem)": 40
+  },
+  "ext/fts5/fts5_aux.c:251": {
+   "sizeof(HighlightContext)": 104
+  },
+  "ext/fts5/fts5_aux.c:448": {
+   "sizeof(HighlightContext)": 104
+  },
+  "ext/fts5/fts5_aux.c:466": {
+   "sizeof(Fts5SFinder)": 32
+  },
+  "ext/fts5/fts5_aux.c:638": {
+   "sizeof(Fts5Bm25Data)": 32
+  },
+  "ext/fts5/fts5_aux.c:93": {
+   "sizeof(CInstIter)": 40
+  },
+  "ext/fts5/fts5_buffer.c:141": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_buffer.c:223": {
+   "sizeof(*pIter)": 32
+  },
+  "ext/fts5/fts5_buffer.c:345": {
+   "sizeof(Fts5Termset)": 4096
+  },
+  "ext/fts5/fts5_buffer.c:383": {
+   "sizeof(Fts5TermsetEntry)": 24
+  },
+  "ext/fts5/fts5_config.c:579": {
+   "sizeof(Fts5Config)": 256
+  },
+  "ext/fts5/fts5_config.c:581": {
+   "sizeof(Fts5Config)": 256
+  },
+  "ext/fts5/fts5_hash.c:277": {
+   "sizeof(Fts5HashEntry)": 48
+  },
+  "ext/fts5/fts5_hash.c:290": {
+   "sizeof(Fts5HashEntry)": 48
+  },
+  "ext/fts5/fts5_hash.c:298": {
+   "sizeof(Fts5HashEntry)": 48
+  },
+  "ext/fts5/fts5_hash.c:510": {
+   "sizeof(Fts5HashEntry)": 48
+  },
+  "ext/fts5/fts5_hash.c:583": {
+   "sizeof(Fts5HashEntry)": 48
+  },
+  "ext/fts5/fts5_hash.c:94": {
+   "sizeof(Fts5Hash)": 40
+  },
+  "ext/fts5/fts5_hash.c:99": {
+   "sizeof(Fts5Hash)": 40
+  },
+  "ext/fts5/fts5_index.c:1095": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1181": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1244": {
+   "sizeof(Fts5StructureLevel)": 16
+  },
+  "ext/fts5/fts5_index.c:1269": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1273": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1275": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1277": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1437": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:1523": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:1640": {
+   "sizeof(Fts5DlidxLvl)": 32
+  },
+  "ext/fts5/fts5_index.c:1691": {
+   "sizeof(Fts5DlidxLvl)": 32
+  },
+  "ext/fts5/fts5_index.c:1744": {
+   "sizeof(Fts5DlidxLvl)": 32
+  },
+  "ext/fts5/fts5_index.c:1796": {
+   "sizeof(Fts5DlidxLvl)": 32
+  },
+  "ext/fts5/fts5_index.c:2042": {
+   "sizeof(*pIter)": 128
+  },
+  "ext/fts5/fts5_index.c:2724": {
+   "sizeof(*pIter)": 128
+  },
+  "ext/fts5/fts5_index.c:2836": {
+   "sizeof(*pIter)": 128
+  },
+  "ext/fts5/fts5_index.c:2893": {
+   "sizeof(Fts5Data)": 16
+  },
+  "ext/fts5/fts5_index.c:2907": {
+   "sizeof(Fts5Data)": 16
+  },
+  "ext/fts5/fts5_index.c:2977": {
+   "sizeof(Fts5SegIter)": 128
+  },
+  "ext/fts5/fts5_index.c:3480": {
+   "sizeof(Fts5CResult)": 4
+  },
+  "ext/fts5/fts5_index.c:3677": {
+   "sizeof(sCtx)": 24
+  },
+  "ext/fts5/fts5_index.c:4259": {
+   "sizeof(Fts5DlidxWriter)": 32
+  },
+  "ext/fts5/fts5_index.c:4264": {
+   "sizeof(Fts5DlidxWriter)": 32
+  },
+  "ext/fts5/fts5_index.c:4668": {
+   "sizeof(Fts5SegWriter)": 120
+  },
+  "ext/fts5/fts5_index.c:4711": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:4809": {
+   "sizeof(Fts5SegWriter)": 120
+  },
+  "ext/fts5/fts5_index.c:4810": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:4919": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:5198": {
+   "sizeof(aEmpty)": 4
+  },
+  "ext/fts5/fts5_index.c:5890": {
+   "sizeof(Fts5StructureLevel)": 16
+  },
+  "ext/fts5/fts5_index.c:5896": {
+   "sizeof(Fts5StructureSegment)": 56
+  },
+  "ext/fts5/fts5_index.c:6047": {
+   "sizeof(*pIter)": 32
+  },
+  "ext/fts5/fts5_index.c:6118": {
+   "sizeof(out)": 16
+  },
+  "ext/fts5/fts5_index.c:6208": {
+   "sizeof(aMerger)": 1024,
+   "sizeof(aMerger[0])": 64
+  },
+  "ext/fts5/fts5_index.c:6209": {
+   "sizeof(PrefixMerger)": 64
+  },
+  "ext/fts5/fts5_index.c:6498": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:6501": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:6522": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:6551": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:6570": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:6726": {
+   "sizeof(s)": 72
+  },
+  "ext/fts5/fts5_index.c:6727": {
+   "sizeof(s2)": 16
+  },
+  "ext/fts5/fts5_index.c:6750": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:6783": {
+   "sizeof(*pData)": 16
+  },
+  "ext/fts5/fts5_index.c:6873": {
+   "sizeof(uFts.tmpSpace)": 48
+  },
+  "ext/fts5/fts5_index.c:6898": {
+   "sizeof(Fts5Index)": 168
+  },
+  "ext/fts5/fts5_index.c:7160": {
+   "sizeof(Fts5PoslistReader)": 32
+  },
+  "ext/fts5/fts5_index.c:7187": {
+   "sizeof(Fts5TokenDataMap)": 24
+  },
+  "ext/fts5/fts5_index.c:7326": {
+   "sizeof(Fts5SegIter)": 128
+  },
+  "ext/fts5/fts5_index.c:7327": {
+   "sizeof(Fts5SegIter)": 128
+  },
+  "ext/fts5/fts5_index.c:7599": {
+   "sizeof(ctx)": 16
+  },
+  "ext/fts5/fts5_index.c:8071": {
+   "sizeof(Fts5Data)": 16
+  },
+  "ext/fts5/fts5_index.c:886": {
+   "sizeof(Fts5Data)": 16
+  },
+  "ext/fts5/fts5_index.c:9038": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:9061": {
+   "sizeof(Fts5DlidxLvl)": 32
+  },
+  "ext/fts5/fts5_index.c:9106": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:9158": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_index.c:9323": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/fts5/fts5_index.c:9373": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/fts5/fts5_main.c:1477": {
+   "sizeof(Fts5Cursor)": 184
+  },
+  "ext/fts5/fts5_main.c:2390": {
+   "sizeof(Fts5PoslistReader)": 32
+  },
+  "ext/fts5/fts5_main.c:2586": {
+   "sizeof(Fts5Auxdata)": 32
+  },
+  "ext/fts5/fts5_main.c:2999": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_main.c:3231": {
+   "sizeof(Fts5Auxiliary)": 48
+  },
+  "ext/fts5/fts5_main.c:3279": {
+   "sizeof(Fts5TokenizerModule)": 96
+  },
+  "ext/fts5/fts5_main.c:3324": {
+   "sizeof(*pNew)": 72
+  },
+  "ext/fts5/fts5_main.c:3522": {
+   "sizeof(*pTokenizer)": 24
+  },
+  "ext/fts5/fts5_main.c:3718": {
+   "sizeof(azName)": 40
+  },
+  "ext/fts5/fts5_main.c:3795": {
+   "sizeof(Fts5Global)": 112
+  },
+  "ext/fts5/fts5_main.c:3800": {
+   "sizeof(Fts5Global)": 112
+  },
+  "ext/fts5/fts5_main.c:409": {
+   "sizeof(Fts5FullTable)": 72
+  },
+  "ext/fts5/fts5_main.c:793": {
+   "sizeof(Fts5Cursor)": 184
+  },
+  "ext/fts5/fts5_main.c:867": {
+   "sizeof(Fts5Cursor)": 184
+  },
+  "ext/fts5/fts5_storage.c:1044": {
+   "sizeof(Fts5Buffer)": 16
+  },
+  "ext/fts5/fts5_storage.c:1222": {
+   "sizeof(Fts5IntegrityCtx)": 40
+  },
+  "ext/fts5/fts5_storage.c:354": {
+   "sizeof(Fts5Storage)": 144
+  },
+  "ext/fts5/fts5_storage.c:719": {
+   "sizeof(buf)": 16
+  },
+  "ext/fts5/fts5_storage.c:841": {
+   "sizeof(Fts5InsertCtx)": 16
+  },
+  "ext/fts5/fts5_tokenize.c:1306": {
+   "sizeof(*pNew)": 8
+  },
+  "ext/fts5/fts5_tokenize.c:370": {
+   "sizeof(Unicode61Tokenizer)": 192
+  },
+  "ext/fts5/fts5_tokenize.c:374": {
+   "sizeof(Unicode61Tokenizer)": 192
+  },
+  "ext/fts5/fts5_tokenize.c:599": {
+   "sizeof(PorterTokenizer)": 168
+  },
+  "ext/fts5/fts5_tokenize.c:601": {
+   "sizeof(PorterTokenizer)": 168
+  },
+  "ext/fts5/fts5_tokenize.c:609": {
+   "sizeof(fts5_tokenizer_v2)": 32
+  },
+  "ext/fts5/fts5_tokenize.c:75": {
+   "sizeof(AsciiTokenizer)": 128
+  },
+  "ext/fts5/fts5_tokenize.c:80": {
+   "sizeof(AsciiTokenizer)": 128
+  },
+  "ext/fts5/fts5_unicode2.c:211": {
+   "sizeof(unsigned short)": 2
+  },
+  "ext/fts5/fts5_unicode2.c:217": {
+   "sizeof(aEntry)": 652,
+   "sizeof(aEntry[0])": 4
+  },
+  "ext/fts5/fts5_unicode2.c:77": {
+   "sizeof(aDia)": 252,
+   "sizeof(aDia[0])": 2
+  },
+  "ext/fts5/fts5_vocab.c:210": {
+   "sizeof(Fts5VocabTable)": 64
+  },
+  "ext/fts5/fts5_vocab.c:390": {
+   "sizeof(Fts5VocabCursor)": 128
+  },
+  "ext/icu/icu.c:566": {
+   "sizeof(scalars)": 416,
+   "sizeof(scalars[0])": 32
+  },
+  "ext/intck/sqlite3intck.c:811": {
+   "sizeof(*pNew)": 80
+  },
+  "ext/intck/sqlite3intck.c:815": {
+   "sizeof(*pNew)": 80
+  },
+  "ext/intck/test_intck.c:151": {
+   "sizeof(TestIntck)": 8
+  },
+  "ext/intck/test_intck.c:152": {
+   "sizeof(TestIntck)": 8
+  },
+  "ext/intck/test_intck.c:60": {
+   "sizeof(aCmd[0])": 24
+  },
+  "ext/misc/amatch.c:1088": {
+   "sizeof(*pWord)": 136
+  },
+  "ext/misc/amatch.c:1090": {
+   "sizeof(*pWord)": 136
+  },
+  "ext/misc/amatch.c:637": {
+   "sizeof(*pRule)": 32
+  },
+  "ext/misc/amatch.c:641": {
+   "sizeof(*pRule)": 32
+  },
+  "ext/misc/amatch.c:805": {
+   "sizeof(*p)": 128
+  },
+  "ext/misc/amatch.c:865": {
+   "sizeof(*pNew)": 128
+  },
+  "ext/misc/amatch.c:868": {
+   "sizeof(*pNew)": 128
+  },
+  "ext/misc/amatch.c:946": {
+   "sizeof(*pCur)": 96
+  },
+  "ext/misc/amatch.c:948": {
+   "sizeof(*pCur)": 96
+  },
+  "ext/misc/appendvfs.c:528": {
+   "sizeof(ApndFile)": 24
+  },
+  "ext/misc/appendvfs.c:665": {
+   "sizeof(ApndFile)": 24
+  },
+  "ext/misc/btreeinfo.c:141": {
+   "sizeof(BinfoTable)": 32
+  },
+  "ext/misc/btreeinfo.c:192": {
+   "sizeof(BinfoCursor)": 56
+  },
+  "ext/misc/btreeinfo.c:196": {
+   "sizeof(BinfoCursor)": 56
+  },
+  "ext/misc/cksumvfs.c:678": {
+   "sizeof(*p)": 32
+  },
+  "ext/misc/cksumvfs.c:797": {
+   "sizeof(CksmFile)": 32
+  },
+  "ext/misc/closure.c:481": {
+   "sizeof(*p)": 80
+  },
+  "ext/misc/closure.c:540": {
+   "sizeof(*pNew)": 80
+  },
+  "ext/misc/closure.c:543": {
+   "sizeof(*pNew)": 80
+  },
+  "ext/misc/closure.c:608": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/closure.c:610": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/closure.c:667": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/closure.c:669": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/closure.c:709": {
+   "sizeof(sQueue)": 16
+  },
+  "ext/misc/completion.c:135": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/completion.c:138": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/completion.c:157": {
+   "sizeof(*pCur)": 80
+  },
+  "ext/misc/completion.c:159": {
+   "sizeof(*pCur)": 80
+  },
+  "ext/misc/csv.c:517": {
+   "sizeof(azParam)": 24
+  },
+  "ext/misc/csv.c:518": {
+   "sizeof(sRdr)": 272
+  },
+  "ext/misc/csv.c:523": {
+   "sizeof(azParam)": 24
+  },
+  "ext/misc/csv.c:526": {
+   "sizeof(azParam)": 24
+  },
+  "ext/misc/csv.c:571": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/csv.c:574": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/csv.c:718": {
+   "sizeof(*pCur)": 304
+  },
+  "ext/misc/dbdump.c:640": {
+   "sizeof(x)": 40
+  },
+  "ext/misc/dbdump.c:79": {
+   "sizeof(*p)": 24
+  },
+  "ext/misc/decimal.c:80": {
+   "sizeof(*p)": 24
+  },
+  "ext/misc/decimal.c:826": {
+   "sizeof(*p)": 24
+  },
+  "ext/misc/decimal.c:852": {
+   "sizeof(*p)": 24
+  },
+  "ext/misc/decimal.c:949": {
+   "sizeof(aFunc)": 216,
+   "sizeof(aFunc[0])": 24
+  },
+  "ext/misc/diskused.c:455": {
+   "sizeof(s)": 40
+  },
+  "ext/misc/diskused.c:62": {
+   "sizeof(*p)": 40
+  },
+  "ext/misc/eval.c:50": {
+   "sizeof(*p)": 40
+  },
+  "ext/misc/eval.c:85": {
+   "sizeof(x)": 40
+  },
+  "ext/misc/explain.c:117": {
+   "sizeof(*pCur)": 40
+  },
+  "ext/misc/explain.c:119": {
+   "sizeof(*pCur)": 40
+  },
+  "ext/misc/explain.c:95": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/explain.c:98": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/fileio.c:669": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/fileio.c:671": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/fossildelta.c:848": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/fossildelta.c:851": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/fossildelta.c:871": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/fossildelta.c:873": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/fuzzer.c:340": {
+   "sizeof(*pRule)": 32
+  },
+  "ext/misc/fuzzer.c:344": {
+   "sizeof(*pRule)": 32
+  },
+  "ext/misc/fuzzer.c:521": {
+   "sizeof(*pNew)": 48
+  },
+  "ext/misc/fuzzer.c:527": {
+   "sizeof(*pNew)": 48
+  },
+  "ext/misc/fuzzer.c:561": {
+   "sizeof(*pCur)": 32280
+  },
+  "ext/misc/fuzzer.c:563": {
+   "sizeof(*pCur)": 32280
+  },
+  "ext/misc/fuzzer.c:879": {
+   "sizeof(*pNew)": 48
+  },
+  "ext/misc/fuzzer.c:881": {
+   "sizeof(*pNew)": 48
+  },
+  "ext/misc/ieee754.c:354": {
+   "sizeof(aFunc)": 216,
+   "sizeof(aFunc[0])": 24
+  },
+  "ext/misc/memstat.c:110": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/memstat.c:112": {
+   "sizeof(*pCur)": 56
+  },
+  "ext/misc/memstat.c:88": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/memstat.c:91": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/nextchar.c:220": {
+   "sizeof(c)": 56
+  },
+  "ext/misc/percentile.c:257": {
+   "sizeof(*p)": 32
+  },
+  "ext/misc/percentile.c:295": {
+   "sizeof(*p)": 32
+  },
+  "ext/misc/percentile.c:397": {
+   "sizeof(*p)": 32
+  },
+  "ext/misc/percentile.c:465": {
+   "sizeof(*p)": 32
+  },
+  "ext/misc/percentile.c:493": {
+   "sizeof(aPercentFunc)": 64,
+   "sizeof(aPercentFunc[0])": 16
+  },
+  "ext/misc/prefixes.c:101": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/prefixes.c:103": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/prefixes.c:78": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/prefixes.c:81": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/qpvtab.c:155": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/qpvtab.c:158": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/qpvtab.c:177": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/qpvtab.c:179": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/regexp.c:230": {
+   "sizeof(aSpace)": 200,
+   "sizeof(aSpace[0])": 2
+  },
+  "ext/misc/regexp.c:234": {
+   "sizeof(ReStateNumber)": 2
+  },
+  "ext/misc/regexp.c:679": {
+   "sizeof(*pRe)": 80
+  },
+  "ext/misc/regexp.c:683": {
+   "sizeof(*pRe)": 80
+  },
+  "ext/misc/series.c:242": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/series.c:244": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/series.c:264": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/misc/series.c:266": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/misc/shathree.c:479": {
+   "sizeof(*p)": 1616
+  },
+  "ext/misc/shathree.c:797": {
+   "sizeof(*p)": 1616
+  },
+  "ext/misc/shathree.c:818": {
+   "sizeof(*p)": 1616
+  },
+  "ext/misc/spellfix.c:1027": {
+   "sizeof(a2[0])": 16
+  },
+  "ext/misc/spellfix.c:1036": {
+   "sizeof(a2[0])": 16
+  },
+  "ext/misc/spellfix.c:1228": {
+   "sizeof(*pConfig)": 16
+  },
+  "ext/misc/spellfix.c:1230": {
+   "sizeof(*pConfig)": 16
+  },
+  "ext/misc/spellfix.c:1717": {
+   "sizeof(translit)": 2334,
+   "sizeof(translit[0])": 6
+  },
+  "ext/misc/spellfix.c:2078": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/spellfix.c:2082": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/spellfix.c:2193": {
+   "sizeof(pCur->a[0])": 64
+  },
+  "ext/misc/spellfix.c:2352": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/misc/spellfix.c:2354": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/misc/spellfix.c:2566": {
+   "sizeof(p->pConfig3[0])": 16
+  },
+  "ext/misc/spellfix.c:2568": {
+   "sizeof(p->pConfig3[0])": 16
+  },
+  "ext/misc/spellfix.c:2573": {
+   "sizeof(x)": 144
+  },
+  "ext/misc/spellfix.c:2644": {
+   "sizeof(pCur->a[0])": 64
+  },
+  "ext/misc/spellfix.c:3070": {
+   "sizeof(translit)": 2334,
+   "sizeof(translit[0])": 6
+  },
+  "ext/misc/spellfix.c:421": {
+   "sizeof(mStack[0])": 4
+  },
+  "ext/misc/spellfix.c:782": {
+   "sizeof(p->a[0])": 24
+  },
+  "ext/misc/spellfix.c:804": {
+   "sizeof(*pCost)": 16
+  },
+  "ext/misc/spellfix.c:916": {
+   "sizeof(*pStr)": 24,
+   "sizeof(pStr->a[0])": 32
+  },
+  "ext/misc/spellfix.c:919": {
+   "sizeof(pStr->a[0])": 32
+  },
+  "ext/misc/spellfix.c:934": {
+   "sizeof(*pFrom)": 32
+  },
+  "ext/misc/stmt.c:108": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/stmt.c:111": {
+   "sizeof(*pNew)": 32
+  },
+  "ext/misc/stmt.c:130": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/stmt.c:132": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/stmt.c:232": {
+   "sizeof(StmtRow)": 72
+  },
+  "ext/misc/stmt.c:235": {
+   "sizeof(StmtRow)": 72
+  },
+  "ext/misc/stmtrand.c:55": {
+   "sizeof(*p)": 8
+  },
+  "ext/misc/templatevtab.c:104": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/templatevtab.c:107": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/templatevtab.c:126": {
+   "sizeof(*pCur)": 16
+  },
+  "ext/misc/templatevtab.c:128": {
+   "sizeof(*pCur)": 16
+  },
+  "ext/misc/tmstmpvfs.c:1013": {
+   "sizeof(TmstmpFile)": 72
+  },
+  "ext/misc/tmstmpvfs.c:863": {
+   "sizeof(*p)": 72
+  },
+  "ext/misc/tmstmpvfs.c:898": {
+   "sizeof(TmstmpLog)": 120
+  },
+  "ext/misc/tmstmpvfs.c:904": {
+   "sizeof(pLog[0])": 120
+  },
+  "ext/misc/unionvtab.c:1037": {
+   "sizeof(UnionCsr)": 32
+  },
+  "ext/misc/unionvtab.c:917": {
+   "sizeof(UnionTab)": 104
+  },
+  "ext/misc/unionvtab.c:943": {
+   "sizeof(UnionSrc)": 72
+  },
+  "ext/misc/unionvtab.c:949": {
+   "sizeof(UnionSrc)": 72
+  },
+  "ext/misc/urifuncs.c:203": {
+   "sizeof(aFunc)": 192,
+   "sizeof(aFunc[0])": 24
+  },
+  "ext/misc/vfslog.c:279": {
+   "sizeof(*pLog)": 40
+  },
+  "ext/misc/vfslog.c:291": {
+   "sizeof(*pLog)": 40
+  },
+  "ext/misc/vfslog.c:758": {
+   "sizeof(VLogFile)": 24
+  },
+  "ext/misc/vfsstat.c:616": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/vfsstat.c:618": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/vfsstat.c:636": {
+   "sizeof(*pCur)": 16
+  },
+  "ext/misc/vfsstat.c:638": {
+   "sizeof(*pCur)": 16
+  },
+  "ext/misc/vfsstat.c:816": {
+   "sizeof(VStatFile)": 24
+  },
+  "ext/misc/vfstrace.c:1154": {
+   "sizeof(*pNew)": 168
+  },
+  "ext/misc/vfstrace.c:1160": {
+   "sizeof(vfstrace_file)": 32
+  },
+  "ext/misc/vfstrace.c:489": {
+   "sizeof(azLockNames)": 40
+  },
+  "ext/misc/vfstrace.c:642": {
+   "sizeof(aKw)": 496,
+   "sizeof(aKw[0])": 16
+  },
+  "ext/misc/vfstrace.c:801": {
+   "sizeof(azLockName)": 64
+  },
+  "ext/misc/vfstrace.c:895": {
+   "sizeof(*pNew)": 152
+  },
+  "ext/misc/vfstrace.c:897": {
+   "sizeof(*pNew)": 152
+  },
+  "ext/misc/vtablog.c:243": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/vtablog.c:246": {
+   "sizeof(*pNew)": 56
+  },
+  "ext/misc/vtablog.c:316": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/vtablog.c:318": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/vtshim.c:128": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/vtshim.c:131": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/vtshim.c:195": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/vtshim.c:197": {
+   "sizeof(*pCur)": 32
+  },
+  "ext/misc/vtshim.c:447": {
+   "sizeof(*p)": 200
+  },
+  "ext/misc/vtshim.c:449": {
+   "sizeof(*p)": 200
+  },
+  "ext/misc/vtshim.c:467": {
+   "sizeof(*pAux)": 256
+  },
+  "ext/misc/vtshim.c:89": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/vtshim.c:92": {
+   "sizeof(*pNew)": 64
+  },
+  "ext/misc/wholenumber.c:55": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/wholenumber.c:59": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/misc/wholenumber.c:77": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/wholenumber.c:79": {
+   "sizeof(*pCur)": 24
+  },
+  "ext/misc/zipfile.c:1208": {
+   "sizeof(ZipfileEOCD)": 16
+  },
+  "ext/misc/zipfile.c:1404": {
+   "sizeof(ZipfileEntry)": 96
+  },
+  "ext/misc/zipfile.c:1406": {
+   "sizeof(ZipfileEntry)": 96
+  },
+  "ext/misc/zipfile.c:2056": {
+   "sizeof(e)": 96
+  },
+  "ext/misc/zipfile.c:2057": {
+   "sizeof(ZipfileCtx)": 40
+  },
+  "ext/misc/zipfile.c:2216": {
+   "sizeof(ZipfileCtx)": 40
+  },
+  "ext/misc/zipfile.c:2219": {
+   "sizeof(eocd)": 16
+  },
+  "ext/misc/zipfile.c:369": {
+   "sizeof(ZipfileTab)": 104
+  },
+  "ext/misc/zipfile.c:461": {
+   "sizeof(*pCsr)": 80
+  },
+  "ext/misc/zipfile.c:466": {
+   "sizeof(*pCsr)": 80
+  },
+  "ext/misc/zipfile.c:869": {
+   "sizeof(ZipfileEntry)": 96
+  },
+  "ext/misc/zipfile.c:878": {
+   "sizeof(ZipfileEntry)": 96
+  },
+  "ext/misc/zipfile.c:924": {
+   "sizeof(lfh)": 28
+  },
+  "ext/qrf/qrf.c:1602": {
+   "sizeof(*p)": 72
+  },
+  "ext/qrf/qrf.c:1883": {
+   "sizeof(struct qrfPerCol)": 24
+  },
+  "ext/qrf/qrf.c:2049": {
+   "sizeof(data)": 72
+  },
+  "ext/qrf/qrf.c:2052": {
+   "sizeof(struct qrfPerCol)": 24
+  },
+  "ext/qrf/qrf.c:2057": {
+   "sizeof(struct qrfPerCol)": 24
+  },
+  "ext/qrf/qrf.c:206": {
+   "sizeof(qrfEQPGraph)": 424
+  },
+  "ext/qrf/qrf.c:211": {
+   "sizeof(qrfEQPGraph)": 424
+  },
+  "ext/qrf/qrf.c:214": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/qrf/qrf.c:2503": {
+   "sizeof(aExplainWidth)": 32
+  },
+  "ext/qrf/qrf.c:2509": {
+   "sizeof(aScanExpWidth)": 40
+  },
+  "ext/qrf/qrf.c:268": {
+   "sizeof(p->u.pGraph->zPrefix)": 400
+  },
+  "ext/qrf/qrf.c:2861": {
+   "sizeof(*p)": 272
+  },
+  "ext/qrf/qrf.c:2882": {
+   "sizeof(sqlite3_qrf_spec)": 152
+  },
+  "ext/qrf/qrf.c:615": {
+   "sizeof(aQrfUWidth)": 2424,
+   "sizeof(aQrfUWidth[0])": 8
+  },
+  "ext/rbu/sqlite3rbu.c:1017": {
+   "sizeof(RbuObjIter)": 192
+  },
+  "ext/rbu/sqlite3rbu.c:2284": {
+   "sizeof(RbuSpan)": 16
+  },
+  "ext/rbu/sqlite3rbu.c:2656": {
+   "sizeof(RbuUpdateStmt)": 24
+  },
+  "ext/rbu/sqlite3rbu.c:2733": {
+   "sizeof(RbuState)": 80
+  },
+  "ext/rbu/sqlite3rbu.c:3141": {
+   "sizeof(RbuFrame)": 8
+  },
+  "ext/rbu/sqlite3rbu.c:4040": {
+   "sizeof(sqlite3rbu)": 416
+  },
+  "ext/rbu/sqlite3rbu.c:4047": {
+   "sizeof(sqlite3rbu)": 416
+  },
+  "ext/rbu/sqlite3rbu.c:4199": {
+   "sizeof(sqlite3rbu)": 416
+  },
+  "ext/rbu/sqlite3rbu.c:4201": {
+   "sizeof(sqlite3rbu)": 416
+  },
+  "ext/rbu/sqlite3rbu.c:5144": {
+   "sizeof(rbu_file)": 104
+  },
+  "ext/rbu/sqlite3rbu.c:5412": {
+   "sizeof(rbu_vfs)": 208
+  },
+  "ext/rbu/sqlite3rbu.c:5424": {
+   "sizeof(sqlite3_vfs)": 168
+  },
+  "ext/rbu/sqlite3rbu.c:5426": {
+   "sizeof(rbu_file)": 104
+  },
+  "ext/rbu/sqlite3rbu.c:887": {
+   "sizeof(RbuObjIter)": 192
+  },
+  "ext/rbu/test_rbu.c:111": {
+   "sizeof(aCmd[0])": 24
+  },
+  "ext/recover/dbdata.c:183": {
+   "sizeof(*pBuf)": 16
+  },
+  "ext/recover/dbdata.c:205": {
+   "sizeof(DbdataTable)": 48
+  },
+  "ext/recover/dbdata.c:209": {
+   "sizeof(DbdataTable)": 48
+  },
+  "ext/recover/dbdata.c:297": {
+   "sizeof(DbdataCursor)": 136
+  },
+  "ext/recover/dbdata.c:301": {
+   "sizeof(DbdataCursor)": 136
+  },
+  "ext/recover/sqlite3recover.c:1031": {
+   "sizeof(aFunc)": 96,
+   "sizeof(aFunc[0])": 24
+  },
+  "ext/recover/sqlite3recover.c:1092": {
+   "sizeof(RecoverColumn)": 32,
+   "sizeof(RecoverTable)": 48
+  },
+  "ext/recover/sqlite3recover.c:1747": {
+   "sizeof(*p1)": 88
+  },
+  "ext/recover/sqlite3recover.c:2433": {
+   "sizeof(aPreserve)": 24
+  },
+  "ext/recover/sqlite3recover.c:2762": {
+   "sizeof(sqlite3_recover)": 328
+  },
+  "ext/recover/sqlite3recover.c:951": {
+   "sizeof(aPragma)": 40
+  },
+  "ext/recover/test_recover.c:105": {
+   "sizeof(aSub[0])": 24
+  },
+  "ext/rtree/geopoly.c:224": {
+   "sizeof(s)": 32
+  },
+  "ext/rtree/geopoly.c:235": {
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/geopoly.c:273": {
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/geopoly.c:307": {
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/geopoly.c:317": {
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/geopoly.c:319": {
+   "sizeof(*p)": 40,
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/geopoly.c:605": {
+   "sizeof(*p)": 40,
+   "sizeof(GeoCoord)": 4
+  },
+  "ext/rtree/rtree.c:1115": {
+   "sizeof(RtreeCursor)": 296
+  },
+  "ext/rtree/rtree.c:1117": {
+   "sizeof(RtreeCursor)": 296
+  },
+  "ext/rtree/rtree.c:1150": {
+   "sizeof(RtreeCursor)": 296
+  },
+  "ext/rtree/rtree.c:1513": {
+   "sizeof(pCur->aPoint[0])": 24
+  },
+  "ext/rtree/rtree.c:1863": {
+   "sizeof(*pInfo)": 112
+  },
+  "ext/rtree/rtree.c:1865": {
+   "sizeof(*pInfo)": 112
+  },
+  "ext/rtree/rtree.c:1940": {
+   "sizeof(RtreeConstraint)": 24
+  },
+  "ext/rtree/rtree.c:1945": {
+   "sizeof(RtreeConstraint)": 24
+  },
+  "ext/rtree/rtree.c:2519": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:2520": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:2549": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:2550": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:2611": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:2622": {
+   "sizeof(RtreeCell)": 48
+  },
+  "ext/rtree/rtree.c:3132": {
+   "sizeof(cell)": 48
+  },
+  "ext/rtree/rtree.c:3370": {
+   "sizeof(azName)": 24
+  },
+  "ext/rtree/rtree.c:3666": {
+   "sizeof(Rtree)": 968
+  },
+  "ext/rtree/rtree.c:3670": {
+   "sizeof(Rtree)": 968
+  },
+  "ext/rtree/rtree.c:3778": {
+   "sizeof(RtreeNode)": 40
+  },
+  "ext/rtree/rtree.c:3779": {
+   "sizeof(Rtree)": 968
+  },
+  "ext/rtree/rtree.c:4180": {
+   "sizeof(check)": 88
+  },
+  "ext/rtree/rtree.c:4442": {
+   "sizeof(RtreeGeomCallback)": 32
+  },
+  "ext/rtree/rtree.c:4467": {
+   "sizeof(RtreeGeomCallback)": 32
+  },
+  "ext/rtree/rtree.c:587": {
+   "sizeof(RtreeCoord)": 4
+  },
+  "ext/rtree/rtree.c:697": {
+   "sizeof(RtreeNode)": 40
+  },
+  "ext/rtree/rtree.c:699": {
+   "sizeof(RtreeNode)": 40
+  },
+  "ext/rtree/rtree.c:771": {
+   "sizeof(RtreeNode)": 40
+  },
+  "ext/session/changesetfuzz.c:450": {
+   "sizeof(FuzzChangesetGroup)": 40
+  },
+  "ext/session/changesetfuzz.c:620": {
+   "sizeof(FuzzChangeset)": 48
+  },
+  "ext/session/changesetfuzz.c:778": {
+   "sizeof(FuzzChange)": 168
+  },
+  "ext/session/sqlite3session.c:1366": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:1372": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:1819": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:1849": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:2245": {
+   "sizeof(d)": 16
+  },
+  "ext/session/sqlite3session.c:2375": {
+   "sizeof(sqlite3_session)": 136
+  },
+  "ext/session/sqlite3session.c:2377": {
+   "sizeof(sqlite3_session)": 136
+  },
+  "ext/session/sqlite3session.c:2495": {
+   "sizeof(SessionTable)": 88
+  },
+  "ext/session/sqlite3session.c:2506": {
+   "sizeof(SessionTable)": 88
+  },
+  "ext/session/sqlite3session.c:3387": {
+   "sizeof(sqlite3_changeset_iter)": 152
+  },
+  "ext/session/sqlite3session.c:3390": {
+   "sizeof(sqlite3_changeset_iter)": 152
+  },
+  "ext/session/sqlite3session.c:4158": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:4317": {
+   "sizeof(SessionInput)": 72
+  },
+  "ext/session/sqlite3session.c:4337": {
+   "sizeof(SessionInput)": 72
+  },
+  "ext/session/sqlite3session.c:4447": {
+   "sizeof(SessionUpdate)": 24
+  },
+  "ext/session/sqlite3session.c:4456": {
+   "sizeof(buf)": 16
+  },
+  "ext/session/sqlite3session.c:5468": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:5513": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:5535": {
+   "sizeof(cons)": 16
+  },
+  "ext/session/sqlite3session.c:5552": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:5607": {
+   "sizeof(sApply)": 136
+  },
+  "ext/session/sqlite3session.c:5650": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:5744": {
+   "sizeof(sIter)": 152
+  },
+  "ext/session/sqlite3session.c:6088": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:6092": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:6121": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:6188": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:6194": {
+   "sizeof(SessionChange)": 32
+  },
+  "ext/session/sqlite3session.c:6399": {
+   "sizeof(SessionTable)": 88
+  },
+  "ext/session/sqlite3session.c:6403": {
+   "sizeof(SessionTable)": 88
+  },
+  "ext/session/sqlite3session.c:6650": {
+   "sizeof(sqlite3_changegroup)": 96
+  },
+  "ext/session/sqlite3session.c:6654": {
+   "sizeof(sqlite3_changegroup)": 96
+  },
+  "ext/session/sqlite3session.c:7113": {
+   "sizeof(sOut)": 16
+  },
+  "ext/session/sqlite3session.c:7138": {
+   "sizeof(sqlite3_rebaser)": 96
+  },
+  "ext/session/sqlite3session.c:7142": {
+   "sizeof(sqlite3_rebaser)": 96
+  },
+  "ext/session/sqlite3session.c:7271": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/sqlite3session.c:7277": {
+   "sizeof(SessionBuffer)": 16
+  },
+  "ext/session/test_session.c:1098": {
+   "sizeof(sIn)": 24
+  },
+  "ext/session/test_session.c:1099": {
+   "sizeof(sOut)": 16
+  },
+  "ext/session/test_session.c:1158": {
+   "sizeof(sLeft)": 24
+  },
+  "ext/session/test_session.c:1159": {
+   "sizeof(sRight)": 24
+  },
+  "ext/session/test_session.c:1215": {
+   "sizeof(sStr)": 24
+  },
+  "ext/session/test_session.c:1330": {
+   "sizeof(aSub[0])": 32
+  },
+  "ext/session/test_session.c:1358": {
+   "sizeof(sStr)": 24
+  },
+  "ext/session/test_session.c:1359": {
+   "sizeof(sOut)": 16
+  },
+  "ext/session/test_session.c:1549": {
+   "sizeof(aSub[0])": 16
+  },
+  "ext/session/test_session.c:1639": {
+   "sizeof(aSub[0])": 24
+  },
+  "ext/session/test_session.c:1719": {
+   "sizeof(aType[0])": 16
+  },
+  "ext/session/test_session.c:1854": {
+   "sizeof(aOp[0])": 16
+  },
+  "ext/session/test_session.c:1916": {
+   "sizeof(TestChangegroup)": 8
+  },
+  "ext/session/test_session.c:1917": {
+   "sizeof(TestChangegroup)": 8
+  },
+  "ext/session/test_session.c:2025": {
+   "sizeof(TestChangeIter)": 32
+  },
+  "ext/session/test_session.c:273": {
+   "sizeof(aSub[0])": 32
+  },
+  "ext/session/test_session.c:390": {
+   "sizeof(aOpt[0])": 16
+  },
+  "ext/session/test_session.c:898": {
+   "sizeof(sStr)": 24
+  },
+  "ext/wasm/libcmpp.c:10616": {
+   "sizeof(aFunc)": 96,
+   "sizeof(aFunc[0])": 24
+  },
+  "ext/wasm/libcmpp.c:11477": {
+   "sizeof(dClosers)": 24
+  },
+  "ext/wasm/libcmpp.c:12487": {
+   "sizeof(dClosers)": 16,
+   "sizeof(dClosers[0])": 8
+  },
+  "ext/wasm/libcmpp.c:12524": {
+   "sizeof(dClosers)": 16,
+   "sizeof(dClosers[0])": 8
+  },
+  "ext/wasm/libcmpp.c:12983": {
+   "sizeof(*cis)": 32
+  },
+  "ext/wasm/libcmpp.c:12985": {
+   "sizeof(*cis)": 32
+  },
+  "ext/wasm/libcmpp.c:13312": {
+   "sizeof(*p)": 64
+  },
+  "ext/wasm/libcmpp.c:15319": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/wasm/libcmpp.c:15321": {
+   "sizeof(*pNew)": 24
+  },
+  "ext/wasm/libcmpp.c:15341": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/wasm/libcmpp.c:15343": {
+   "sizeof(*pCur)": 72
+  },
+  "ext/wasm/libcmpp.c:5875": {
+   "sizeof(*pi)": 568,
+   "sizeof(cmpp)": 16
+  },
+  "ext/wasm/libcmpp.c:5883": {
+   "sizeof(cmpp)": 16
+  },
+  "ext/wasm/libcmpp.c:5886": {
+   "sizeof(x)": 16
+  },
+  "ext/wasm/libcmpp.c:7440": {
+   "sizeof(*p)": 8
+  },
+  "ext/wasm/libcmpp.c:7545": {
+   "sizeof(*p)": 64
+  },
+  "ext/wasm/libcmpp.c:7601": {
+   "sizeof(cmpp__delim)": 40
+  },
+  "ext/wasm/libcmpp.c:8264": {
+   "sizeof(*dx)": 56
+  },
+  "ext/wasm/libcmpp.c:9659": {
+   "sizeof(*p)": 24
+  },
+  "mptest/mptest.c:1312": {
+   "sizeof(g.zName)": 32
+  },
+  "mptest/mptest.c:1343": {
+   "sizeof(g.zName)": 32
+  },
+  "mptest/mptest.c:418": {
+   "sizeof(*p)": 16
+  },
+  "mptest/mptest.c:523": {
+   "sizeof(res)": 16
+  },
+  "mptest/mptest.c:890": {
+   "sizeof(sResult)": 16
+  },
+  "src/alter.c:1376": {
+   "sizeof(sNC)": 56
+  },
+  "src/alter.c:1595": {
+   "sizeof(sCtx)": 32
+  },
+  "src/alter.c:1604": {
+   "sizeof(Walker)": 48
+  },
+  "src/alter.c:1809": {
+   "sizeof(RenameCtx)": 32
+  },
+  "src/alter.c:1811": {
+   "sizeof(Walker)": 48
+  },
+  "src/alter.c:1828": {
+   "sizeof(sNC)": 56
+  },
+  "src/alter.c:1992": {
+   "sizeof(RenameCtx)": 32
+  },
+  "src/alter.c:1993": {
+   "sizeof(Walker)": 48
+  },
+  "src/alter.c:2108": {
+   "sizeof(sNC)": 56
+  },
+  "src/alter.c:552": {
+   "sizeof(Table)": 120
+  },
+  "src/alter.c:560": {
+   "sizeof(Column)": 16
+  },
+  "src/alter.c:566": {
+   "sizeof(Column)": 16
+  },
+  "src/alter.c:813": {
+   "sizeof(RenameToken)": 32
+  },
+  "src/alter.c:876": {
+   "sizeof(sNC)": 56
+  },
+  "src/alter.c:945": {
+   "sizeof(Walker)": 48
+  },
+  "src/alter.c:962": {
+   "sizeof(Walker)": 48
+  },
+  "src/analyze.c:1038": {
+   "sizeof(Table)": 120
+  },
+  "src/analyze.c:427": {
+   "sizeof(*p)": 48
+  },
+  "src/analyze.c:485": {
+   "sizeof(*p)": 48
+  },
+  "src/attach.c:164": {
+   "sizeof(db->aDb[0])": 32
+  },
+  "src/attach.c:166": {
+   "sizeof(db->aDb[0])": 32
+  },
+  "src/attach.c:168": {
+   "sizeof(db->aDb[0])": 32
+  },
+  "src/attach.c:173": {
+   "sizeof(*pNew)": 32
+  },
+  "src/attach.c:373": {
+   "sizeof(NameContext)": 56
+  },
+  "src/attach.c:578": {
+   "sizeof(s)": 120
+  },
+  "src/backup.c:179": {
+   "sizeof(sqlite3_backup)": 80
+  },
+  "src/backup.c:768": {
+   "sizeof(b)": 80
+  },
+  "src/bitvec.c:118": {
+   "sizeof(*p)": 512
+  },
+  "src/bitvec.c:119": {
+   "sizeof(*p)": 512
+  },
+  "src/bitvec.c:218": {
+   "sizeof(p->u.aHash)": 496
+  },
+  "src/bitvec.c:219": {
+   "sizeof(p->u.apSub)": 496
+  },
+  "src/bitvec.c:260": {
+   "sizeof(p->u.aHash)": 496
+  },
+  "src/bitvec.c:261": {
+   "sizeof(p->u.aHash)": 496
+  },
+  "src/btree.c:11237": {
+   "sizeof(sCheck)": 128
+  },
+  "src/btree.c:11450": {
+   "sizeof(Schema)": 120
+  },
+  "src/btree.c:2608": {
+   "sizeof(Btree)": 72
+  },
+  "src/btree.c:2707": {
+   "sizeof(*pBt)": 152
+  },
+  "src/btree.c:2713": {
+   "sizeof(MemPage)": 136
+  },
+  "src/btree.c:2913": {
+   "sizeof(*pCur)": 296
+  },
+  "src/btree.c:3554": {
+   "sizeof(zMagicHeader)": 16
+  },
+  "src/btree.c:3555": {
+   "sizeof(zMagicHeader)": 16
+  },
+  "src/btree.c:445": {
+   "sizeof(BtLock)": 24
+  },
+  "src/btree.c:8312": {
+   "sizeof(b)": 104
+  },
+  "src/btree.c:8313": {
+   "sizeof(b)": 104,
+   "sizeof(b.ixNx[0])": 4
+  },
+  "src/build.c:1359": {
+   "sizeof(Table)": 120
+  },
+  "src/build.c:1508": {
+   "sizeof(*pRet)": 232
+  },
+  "src/build.c:1614": {
+   "sizeof(p->aCol[0])": 16
+  },
+  "src/build.c:1621": {
+   "sizeof(p->aCol[0])": 16
+  },
+  "src/build.c:1815": {
+   "sizeof(x)": 72
+  },
+  "src/build.c:4914": {
+   "sizeof(pSrc->a[0])": 72
+  },
+  "src/build.c:4976": {
+   "sizeof(pList->a[0])": 72
+  },
+  "src/build.c:5119": {
+   "sizeof(Subquery)": 24
+  },
+  "src/build.c:5127": {
+   "sizeof(*p)": 24
+  },
+  "src/build.c:5250": {
+   "sizeof(SrcItem)": 72
+  },
+  "src/build.c:5792": {
+   "sizeof(*pNew)": 48
+  },
+  "src/build.c:616": {
+   "sizeof(db->aDb[0])": 32
+  },
+  "src/build.c:72": {
+   "sizeof(TableLock)": 24
+  },
+  "src/build.c:723": {
+   "sizeof(w)": 48
+  },
+  "src/callback.c:117": {
+   "sizeof(*pColl)": 40
+  },
+  "src/callback.c:463": {
+   "sizeof(*pBest)": 72
+  },
+  "src/callback.c:502": {
+   "sizeof(xdb)": 824
+  },
+  "src/callback.c:533": {
+   "sizeof(Schema)": 120
+  },
+  "src/callback.c:535": {
+   "sizeof(Schema)": 120
+  },
+  "src/callback.c:60": {
+   "sizeof(CollSeq)": 40
+  },
+  "src/date.c:1080": {
+   "sizeof(tx)": 48
+  },
+  "src/date.c:1169": {
+   "sizeof(*p)": 48
+  },
+  "src/date.c:250": {
+   "sizeof(*p)": 48
+  },
+  "src/date.c:892": {
+   "sizeof(new)": 48
+  },
+  "src/date.c:901": {
+   "sizeof(*p)": 48
+  },
+  "src/dbpage.c:181": {
+   "sizeof(DbpageCursor)": 40
+  },
+  "src/dbpage.c:185": {
+   "sizeof(DbpageCursor)": 40
+  },
+  "src/dbpage.c:92": {
+   "sizeof(DbpageTable)": 40
+  },
+  "src/dbpage.c:98": {
+   "sizeof(DbpageTable)": 40
+  },
+  "src/dbstat.c:182": {
+   "sizeof(StatTable)": 40
+  },
+  "src/dbstat.c:188": {
+   "sizeof(StatTable)": 40
+  },
+  "src/dbstat.c:294": {
+   "sizeof(StatCursor)": 2152
+  },
+  "src/dbstat.c:298": {
+   "sizeof(StatCursor)": 2152
+  },
+  "src/dbstat.c:323": {
+   "sizeof(StatPage)": 64
+  },
+  "src/dbstat.c:442": {
+   "sizeof(StatCell)": 32
+  },
+  "src/dbstat.c:444": {
+   "sizeof(StatCell)": 32
+  },
+  "src/delete.c:331": {
+   "sizeof(sContext)": 16
+  },
+  "src/delete.c:440": {
+   "sizeof(sNC)": 56
+  },
+  "src/expr.c:1063": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:1065": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:1762": {
+   "sizeof(sEdupBuf)": 8
+  },
+  "src/expr.c:1914": {
+   "sizeof(Subquery)": 24
+  },
+  "src/expr.c:1919": {
+   "sizeof(*pNewSubq)": 24
+  },
+  "src/expr.c:1985": {
+   "sizeof(*p)": 120
+  },
+  "src/expr.c:3695": {
+   "sizeof(pSig[0])": 32
+  },
+  "src/expr.c:4706": {
+   "sizeof(caseExpr)": 72
+  },
+  "src/expr.c:4846": {
+   "sizeof(w)": 48
+  },
+  "src/expr.c:5815": {
+   "sizeof(opCompare)": 72
+  },
+  "src/expr.c:5959": {
+   "sizeof(t)": 72
+  },
+  "src/expr.c:6166": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:6167": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:6168": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:682": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:7202": {
+   "sizeof(w)": 48
+  },
+  "src/expr.c:7308": {
+   "sizeof(w)": 48
+  },
+  "src/expr.c:7309": {
+   "sizeof(x)": 32
+  },
+  "src/expr.c:7389": {
+   "sizeof(*pWalker)": 48
+  },
+  "src/expr.c:7404": {
+   "sizeof(pInfo->aCol[0])": 32
+  },
+  "src/expr.c:7420": {
+   "sizeof(pInfo->aFunc[0])": 32
+  },
+  "src/expr.c:7544": {
+   "sizeof(tmp)": 72
+  },
+  "src/expr.c:954": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:956": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:995": {
+   "sizeof(Expr)": 72
+  },
+  "src/expr.c:997": {
+   "sizeof(Expr)": 72
+  },
+  "src/fkey.c:1357": {
+   "sizeof(Trigger)": 72
+  },
+  "src/fkey.c:1358": {
+   "sizeof(TriggerStep)": 88
+  },
+  "src/fkey.c:639": {
+   "sizeof(NameContext)": 56
+  },
+  "src/func.c:1949": {
+   "sizeof(*p)": 40
+  },
+  "src/func.c:1985": {
+   "sizeof(*p)": 40
+  },
+  "src/func.c:2081": {
+   "sizeof(*p)": 8
+  },
+  "src/func.c:2103": {
+   "sizeof(*p)": 8
+  },
+  "src/func.c:2128": {
+   "sizeof(*pBest)": 56
+  },
+  "src/func.c:2217": {
+   "sizeof(*pGCC)": 48
+  },
+  "src/func.c:2286": {
+   "sizeof(*pGCC)": 48
+  },
+  "src/func.c:968": {
+   "sizeof(backupInfo)": 4
+  },
+  "src/hash.c:118": {
+   "sizeof(struct _ht)": 16
+  },
+  "src/hash.c:119": {
+   "sizeof(struct _ht)": 16
+  },
+  "src/hash.c:133": {
+   "sizeof(struct _ht)": 16
+  },
+  "src/hash.c:139": {
+   "sizeof(struct _ht)": 16
+  },
+  "src/hash.c:140": {
+   "sizeof(struct _ht)": 16
+  },
+  "src/hash.c:261": {
+   "sizeof(HashElem)": 40
+  },
+  "src/insert.c:1198": {
+   "sizeof(sNC)": 56
+  },
+  "src/insert.c:1718": {
+   "sizeof(w)": 48
+  },
+  "src/insert.c:2158": {
+   "sizeof(IndexListTerm)": 16
+  },
+  "src/insert.c:3034": {
+   "sizeof(w)": 48
+  },
+  "src/insert.c:442": {
+   "sizeof(*pInfo)": 24
+  },
+  "src/json.c:2025": {
+   "sizeof(aNanInfName)": 120,
+   "sizeof(aNanInfName[0])": 24
+  },
+  "src/json.c:2103": {
+   "sizeof(px)": 72
+  },
+  "src/json.c:3104": {
+   "sizeof(*pIns)": 72
+  },
+  "src/json.c:3254": {
+   "sizeof(ix)": 72
+  },
+  "src/json.c:3369": {
+   "sizeof(x)": 72
+  },
+  "src/json.c:3587": {
+   "sizeof(pParse[0])": 72
+  },
+  "src/json.c:3612": {
+   "sizeof(pParse[0])": 72
+  },
+  "src/json.c:3850": {
+   "sizeof(*p)": 72
+  },
+  "src/json.c:3852": {
+   "sizeof(*p)": 72
+  },
+  "src/json.c:451": {
+   "sizeof(*p)": 48
+  },
+  "src/json.c:4794": {
+   "sizeof(x)": 32
+  },
+  "src/json.c:4894": {
+   "sizeof(py)": 72
+  },
+  "src/json.c:4914": {
+   "sizeof(px)": 72
+  },
+  "src/json.c:4959": {
+   "sizeof(s)": 72
+  },
+  "src/json.c:5004": {
+   "sizeof(*pStr)": 136
+  },
+  "src/json.c:5128": {
+   "sizeof(*pStr)": 136
+  },
+  "src/json.c:5312": {
+   "sizeof(*pNew)": 40
+  },
+  "src/json.c:5336": {
+   "sizeof(*pCur)": 264
+  },
+  "src/json.c:5454": {
+   "sizeof(JsonParent)": 24
+  },
+  "src/json.c:5714": {
+   "sizeof(p->sParse)": 72
+  },
+  "src/json.c:5781": {
+   "sizeof(JsonParent)": 24
+  },
+  "src/json.c:5901": {
+   "sizeof(azModule)": 32
+  },
+  "src/json.c:701": {
+   "sizeof(aSpecial)": 32
+  },
+  "src/json.c:707": {
+   "sizeof(aSpecial)": 32
+  },
+  "src/json.c:834": {
+   "sizeof(px)": 72
+  },
+  "src/loadext.c:835": {
+   "sizeof(wsdAutoext.aExt[0])": 8
+  },
+  "src/main.c:2121": {
+   "sizeof(FuncDestructor)": 24
+  },
+  "src/main.c:283": {
+   "sizeof(sqlite3BuiltinFunctions)": 184
+  },
+  "src/main.c:3447": {
+   "sizeof(sqlite3)": 824
+  },
+  "src/main.c:3473": {
+   "sizeof(aHardLimit)": 60
+  },
+  "src/main.c:622": {
+   "sizeof(sqlite3GlobalConfig.m)": 64
+  },
+  "src/malloc.c:171": {
+   "sizeof(mem0)": 32
+  },
+  "src/malloc.c:191": {
+   "sizeof(mem0)": 32
+  },
+  "src/mem2.c:190": {
+   "sizeof(struct MemBlockHdr)": 32
+  },
+  "src/mem2.c:253": {
+   "sizeof(*pHdr)": 32
+  },
+  "src/mem2.c:328": {
+   "sizeof(*pHdr)": 32
+  },
+  "src/mem2.c:456": {
+   "sizeof(mem.zTitle)": 100
+  },
+  "src/mem5.c:474": {
+   "sizeof(Mem5Link)": 8
+  },
+  "src/mem5.c:483": {
+   "sizeof(Mem5Link)": 8
+  },
+  "src/memdb.c:554": {
+   "sizeof(*pFile)": 24
+  },
+  "src/memdb.c:570": {
+   "sizeof(*p)": 72
+  },
+  "src/memdb.c:584": {
+   "sizeof(*p)": 72
+  },
+  "src/memdb.c:604": {
+   "sizeof(*p)": 72
+  },
+  "src/memdb.c:608": {
+   "sizeof(*p)": 72
+  },
+  "src/memdb.c:933": {
+   "sizeof(MemFile)": 24
+  },
+  "src/memjournal.c:150": {
+   "sizeof(MemJournal)": 80
+  },
+  "src/memjournal.c:368": {
+   "sizeof(MemJournal)": 80
+  },
+  "src/memjournal.c:376": {
+   "sizeof(FileChunk)": 16
+  },
+  "src/os_unix.c:2334": {
+   "sizeof(unixFile)": 152
+  },
+  "src/os_unix.c:4961": {
+   "sizeof(*p)": 24
+  },
+  "src/os_unix.c:4963": {
+   "sizeof(*p)": 24
+  },
+  "src/os_unix.c:4993": {
+   "sizeof(*pShmNode)": 96
+  },
+  "src/os_unix.c:4998": {
+   "sizeof(*pShmNode)": 96
+  },
+  "src/os_unix.c:6603": {
+   "sizeof(unixFile)": 152
+  },
+  "src/os_unix.c:6616": {
+   "sizeof(*pUnused)": 16
+  },
+  "src/os_unix.c:745": {
+   "sizeof(aSyscall[0])": 24
+  },
+  "src/os_unix.c:754": {
+   "sizeof(aSyscall[0])": 24
+  },
+  "src/os_unix.c:781": {
+   "sizeof(aSyscall[0])": 24
+  },
+  "src/os_unix.c:8530": {
+   "sizeof(aVfs)": 672,
+   "sizeof(sqlite3_vfs)": 168
+  },
+  "src/pager.c:1535": {
+   "sizeof(aJournalMagic)": 8
+  },
+  "src/pager.c:1538": {
+   "sizeof(aJournalMagic)": 8
+  },
+  "src/pager.c:1580": {
+   "sizeof(aJournalMagic)": 8
+  },
+  "src/pager.c:1581": {
+   "sizeof(aJournalMagic)": 8
+  },
+  "src/pager.c:4385": {
+   "sizeof(aJournalMagic)": 8
+  },
+  "src/pager.c:5472": {
+   "sizeof(dbFileVers)": 16
+  },
+  "src/pager.c:5477": {
+   "sizeof(dbFileVers)": 16
+  },
+  "src/pager.c:5480": {
+   "sizeof(dbFileVers)": 16
+  },
+  "src/pager.c:6899": {
+   "sizeof(PgHdr)": 80
+  },
+  "src/pager.c:6996": {
+   "sizeof(PagerSavepoint)": 56
+  },
+  "src/pager.c:7001": {
+   "sizeof(PagerSavepoint)": 56
+  },
+  "src/pcache.c:319": {
+   "sizeof(PCache)": 80
+  },
+  "src/pcache.c:341": {
+   "sizeof(PCache)": 80
+  },
+  "src/pcache.c:510": {
+   "sizeof(PgHdr)": 80
+  },
+  "src/pcache1.c:702": {
+   "sizeof(pcache1)": 144
+  },
+  "src/pcache1.c:755": {
+   "sizeof(pcache1)": 144
+  },
+  "src/pcache1.c:774": {
+   "sizeof(PCache1)": 88,
+   "sizeof(PGroup)": 80
+  },
+  "src/prepare.c:652": {
+   "sizeof(*pCleanup)": 24
+  },
+  "src/printf.c:1451": {
+   "sizeof(*p)": 32
+  },
+  "src/printf.c:1709": {
+   "sizeof(*p)": 8
+  },
+  "src/printf.c:1725": {
+   "sizeof(RCStr)": 8
+  },
+  "src/random.c:147": {
+   "sizeof(sqlite3Prng)": 132
+  },
+  "src/random.c:154": {
+   "sizeof(sqlite3Prng)": 132
+  },
+  "src/resolve.c:1579": {
+   "sizeof(nc)": 56
+  },
+  "src/resolve.c:1798": {
+   "sizeof(Walker)": 48
+  },
+  "src/resolve.c:1933": {
+   "sizeof(sNC)": 56
+  },
+  "src/resolve.c:2347": {
+   "sizeof(sNC)": 56
+  },
+  "src/resolve.c:2348": {
+   "sizeof(uSrc)": 80
+  },
+  "src/resolve.c:42": {
+   "sizeof(w)": 48
+  },
+  "src/resolve.c:744": {
+   "sizeof(pExpr->y)": 8
+  },
+  "src/resolve.c:96": {
+   "sizeof(Expr)": 72
+  },
+  "src/resolve.c:97": {
+   "sizeof(Expr)": 72
+  },
+  "src/resolve.c:98": {
+   "sizeof(Expr)": 72
+  },
+  "src/rowset.c:131": {
+   "sizeof(*p)": 56
+  },
+  "src/rowset.c:140": {
+   "sizeof(struct RowSetEntry)": 24
+  },
+  "src/rowset.c:191": {
+   "sizeof(*pNew)": 1016
+  },
+  "src/select.c:139": {
+   "sizeof(*pNew)": 120
+  },
+  "src/select.c:2295": {
+   "sizeof(aCol[0])": 16
+  },
+  "src/select.c:2416": {
+   "sizeof(sNC)": 56
+  },
+  "src/select.c:2507": {
+   "sizeof(Table)": 120
+  },
+  "src/select.c:3905": {
+   "sizeof(ifNullRow)": 72
+  },
+  "src/select.c:4039": {
+   "sizeof(w)": 48
+  },
+  "src/select.c:4139": {
+   "sizeof(w)": 48
+  },
+  "src/select.c:4695": {
+   "sizeof(pSubSrc->a[i])": 72
+  },
+  "src/select.c:5061": {
+   "sizeof(w)": 48
+  },
+  "src/select.c:5634": {
+   "sizeof(*pNew)": 120
+  },
+  "src/select.c:5636": {
+   "sizeof(dummy)": 16
+  },
+  "src/select.c:5815": {
+   "sizeof(Table)": 120
+  },
+  "src/select.c:5819": {
+   "sizeof(pCteUse[0])": 20
+  },
+  "src/select.c:5973": {
+   "sizeof(Table)": 120
+  },
+  "src/select.c:6707": {
+   "sizeof(w)": 48
+  },
+  "src/select.c:7129": {
+   "sizeof(sWalker)": 48
+  },
+  "src/select.c:7445": {
+   "sizeof(*pWhere)": 72
+  },
+  "src/select.c:7561": {
+   "sizeof(sCtx)": 24
+  },
+  "src/select.c:7583": {
+   "sizeof(w)": 48
+  },
+  "src/select.c:7588": {
+   "sizeof(sCtx)": 24
+  },
+  "src/select.c:7802": {
+   "sizeof(sSort)": 48
+  },
+  "src/select.c:8503": {
+   "sizeof(*pAggInfo)": 64
+  },
+  "src/select.c:8515": {
+   "sizeof(sNC)": 56
+  },
+  "src/status.c:304": {
+   "sizeof(HashElem)": 40
+  },
+  "src/tclsqlite.c:2951": {
+   "sizeof(aDbConfig)": 256,
+   "sizeof(aDbConfig[0])": 16
+  },
+  "src/tclsqlite.c:2964": {
+   "sizeof(aDbConfig)": 256,
+   "sizeof(aDbConfig[0])": 16
+  },
+  "src/tclsqlite.c:2967": {
+   "sizeof(aDbConfig)": 256,
+   "sizeof(aDbConfig[0])": 16
+  },
+  "src/test1.c:1354": {
+   "sizeof(*p)": 4
+  },
+  "src/test1.c:1372": {
+   "sizeof(*p)": 4
+  },
+  "src/test1.c:2088": {
+   "sizeof(aEnc[0])": 16
+  },
+  "src/test1.c:4132": {
+   "sizeof(aSpecialFp)": 160,
+   "sizeof(aSpecialFp[0])": 16
+  },
+  "src/test1.c:4144": {
+   "sizeof(aSpecialFp)": 160,
+   "sizeof(aSpecialFp[0])": 16
+  },
+  "src/test1.c:7497": {
+   "sizeof(aId)": 272,
+   "sizeof(aId[0])": 16
+  },
+  "src/test1.c:7503": {
+   "sizeof(aId)": 272,
+   "sizeof(aId[0])": 16
+  },
+  "src/test1.c:8131": {
+   "sizeof(aVerb[0])": 16
+  },
+  "src/test1.c:8422": {
+   "sizeof(aOpt)": 288,
+   "sizeof(aOpt[0])": 16
+  },
+  "src/test1.c:8432": {
+   "sizeof(aOpt)": 288,
+   "sizeof(aOpt[0])": 16
+  },
+  "src/test1.c:874": {
+   "sizeof(*p)": 16
+  },
+  "src/test1.c:919": {
+   "sizeof(x)": 16
+  },
+  "src/test3.c:624": {
+   "sizeof(x)": 48
+  },
+  "src/test8.c:558": {
+   "sizeof(echo_cursor)": 16
+  },
+  "src/test_backup.c:53": {
+   "sizeof(aSub[0])": 24
+  },
+  "src/test_bestindex.c:267": {
+   "sizeof(tcl_cursor)": 16
+  },
+  "src/test_bestindex.c:269": {
+   "sizeof(tcl_cursor)": 16
+  },
+  "src/test_bestindex.c:800": {
+   "sizeof(TestFindFunction)": 24
+  },
+  "src/test_delete.c:132": {
+   "sizeof(azFmt)": 32
+  },
+  "src/test_delete.c:142": {
+   "sizeof(aMFile)": 96,
+   "sizeof(aMFile[0])": 16
+  },
+  "src/test_fs.c:148": {
+   "sizeof(FsdirVtab)": 24
+  },
+  "src/test_fs.c:150": {
+   "sizeof(FsdirVtab)": 24
+  },
+  "src/test_fs.c:354": {
+   "sizeof(FstreeVtab)": 32
+  },
+  "src/test_fs.c:356": {
+   "sizeof(FstreeVtab)": 32
+  },
+  "src/test_fs.c:408": {
+   "sizeof(FstreeCsr)": 24
+  },
+  "src/test_fs.c:410": {
+   "sizeof(FstreeCsr)": 24
+  },
+  "src/test_fs.c:624": {
+   "sizeof(fs_vtab)": 48
+  },
+  "src/test_fs.c:652": {
+   "sizeof(fs_cursor)": 32
+  },
+  "src/test_func.c:500": {
+   "sizeof(mem)": 56
+  },
+  "src/test_func.c:549": {
+   "sizeof(mem)": 56
+  },
+  "src/test_func.c:70": {
+   "sizeof(zSrc)": 79
+  },
+  "src/test_func.c:705": {
+   "sizeof(aFuncs)": 480,
+   "sizeof(aFuncs[0])": 24
+  },
+  "src/test_init.c:176": {
+   "sizeof(wrapped)": 264
+  },
+  "src/test_intarray.c:110": {
+   "sizeof(intarray_cursor)": 16
+  },
+  "src/test_intarray.c:112": {
+   "sizeof(intarray_cursor)": 16
+  },
+  "src/test_intarray.c:238": {
+   "sizeof(*p)": 24
+  },
+  "src/test_intarray.c:242": {
+   "sizeof(*p)": 24
+  },
+  "src/test_intarray.c:93": {
+   "sizeof(intarray_vtab)": 32
+  },
+  "src/test_intarray.c:96": {
+   "sizeof(intarray_vtab)": 32
+  },
+  "src/test_loadext.c:54": {
+   "sizeof(aOp)": 96,
+   "sizeof(aOp[0])": 16
+  },
+  "src/test_malloc.c:206": {
+   "sizeof(m2)": 64
+  },
+  "src/test_malloc.c:209": {
+   "sizeof(m2)": 64
+  },
+  "src/test_malloc.c:713": {
+   "sizeof(MallocLog)": 8
+  },
+  "src/test_malloc.c:714": {
+   "sizeof(MallocLog)": 8
+  },
+  "src/test_md5.c:413": {
+   "sizeof(*p)": 92
+  },
+  "src/test_md5.c:429": {
+   "sizeof(*p)": 92
+  },
+  "src/test_multiplex.c:1159": {
+   "sizeof(multiplexConn)": 16
+  },
+  "src/test_multiplex.c:1216": {
+   "sizeof(gMultiplex)": 488
+  },
+  "src/test_multiplex.c:1326": {
+   "sizeof(aSub[0])": 16
+  },
+  "src/test_multiplex.c:259": {
+   "sizeof(*p)": 16
+  },
+  "src/test_multiplex.c:263": {
+   "sizeof(p[0])": 16
+  },
+  "src/test_multiplex.c:445": {
+   "sizeof(pGroup->aReal[iChunk])": 16
+  },
+  "src/test_multiplex.c:497": {
+   "sizeof(multiplexGroup)": 40
+  },
+  "src/test_mutex.c:244": {
+   "sizeof(sqlite3_mutex_methods)": 72
+  },
+  "src/test_mutex.c:353": {
+   "sizeof(struct ConfigOption)": 16
+  },
+  "src/test_mutex.c:98": {
+   "sizeof(sqlite3_mutex)": 16
+  },
+  "src/test_onefile.c:600": {
+   "sizeof(*p2)": 24
+  },
+  "src/test_onefile.c:621": {
+   "sizeof(*pReal)": 48
+  },
+  "src/test_onefile.c:626": {
+   "sizeof(*pReal)": 48
+  },
+  "src/test_osinst.c:728": {
+   "sizeof(VfslogVfs)": 8400
+  },
+  "src/test_osinst.c:734": {
+   "sizeof(sqlite3_vfs)": 168
+  },
+  "src/test_osinst.c:878": {
+   "sizeof(VfslogVtab)": 48
+  },
+  "src/test_osinst.c:939": {
+   "sizeof(VfslogCsr)": 1072
+  },
+  "src/test_osinst.c:941": {
+   "sizeof(VfslogCsr)": 1072
+  },
+  "src/test_pcache.c:145": {
+   "sizeof(testpcache)": 5240
+  },
+  "src/test_quota.c:356": {
+   "sizeof(*pFile)": 48
+  },
+  "src/test_quota.c:358": {
+   "sizeof(*pFile)": 48
+  },
+  "src/test_quota.c:762": {
+   "sizeof(quotaConn)": 16
+  },
+  "src/test_quota.c:812": {
+   "sizeof(gQuota)": 504
+  },
+  "src/test_quota.c:860": {
+   "sizeof(*pGroup)": 72
+  },
+  "src/test_quota.c:865": {
+   "sizeof(*pGroup)": 72
+  },
+  "src/test_quota.c:947": {
+   "sizeof(*p)": 24
+  },
+  "src/test_quota.c:949": {
+   "sizeof(*p)": 24
+  },
+  "src/test_schema.c:109": {
+   "sizeof(schema_cursor)": 40
+  },
+  "src/test_schema.c:111": {
+   "sizeof(schema_cursor)": 40
+  },
+  "src/test_schema.c:91": {
+   "sizeof(schema_vtab)": 32
+  },
+  "src/test_schema.c:93": {
+   "sizeof(schema_vtab)": 32
+  },
+  "src/test_sqllog.c:377": {
+   "sizeof(sqllogglobal.zPrefix)": 512
+  },
+  "src/test_sqllog.c:378": {
+   "sizeof(sqllogglobal.zPrefix)": 512
+  },
+  "src/test_sqllog.c:380": {
+   "sizeof(sqllogglobal.zIdx)": 512
+  },
+  "src/test_sqllog.c:524": {
+   "sizeof(struct SLConn)": 32
+  },
+  "src/test_sqllog.c:549": {
+   "sizeof(sqllogglobal)": 9256
+  },
+  "src/test_superlock.c:193": {
+   "sizeof(Superlock)": 16
+  },
+  "src/test_superlock.c:195": {
+   "sizeof(Superlock)": 16
+  },
+  "src/test_syscall.c:606": {
+   "sizeof(aSyscall[0])": 32
+  },
+  "src/test_syscall.c:610": {
+   "sizeof(aErrno[0])": 16
+  },
+  "src/test_thread.c:653": {
+   "sizeof(aCmd[0])": 24
+  },
+  "src/trigger.c:1009": {
+   "sizeof(w)": 48
+  },
+  "src/trigger.c:1056": {
+   "sizeof(sSelect)": 120
+  },
+  "src/trigger.c:1057": {
+   "sizeof(uSrc)": 80
+  },
+  "src/trigger.c:1074": {
+   "sizeof(sNC)": 56
+  },
+  "src/trigger.c:1273": {
+   "sizeof(TriggerPrg)": 40
+  },
+  "src/trigger.c:1277": {
+   "sizeof(SubProgram)": 48
+  },
+  "src/trigger.c:1288": {
+   "sizeof(sNC)": 56
+  },
+  "src/trigger.c:270": {
+   "sizeof(Trigger)": 72
+  },
+  "src/trigger.c:455": {
+   "sizeof(TriggerStep)": 88
+  },
+  "src/trigger.c:493": {
+   "sizeof(TriggerStep)": 88
+  },
+  "src/update.c:363": {
+   "sizeof(sContext)": 16
+  },
+  "src/update.c:461": {
+   "sizeof(sNC)": 56
+  },
+  "src/upsert.c:115": {
+   "sizeof(sNC)": 56
+  },
+  "src/upsert.c:145": {
+   "sizeof(sCol)": 144
+  },
+  "src/upsert.c:64": {
+   "sizeof(Upsert)": 88
+  },
+  "src/utf.c:531": {
+   "sizeof(m)": 56
+  },
+  "src/util.c:1107": {
+   "sizeof(u.a)": 21
+  },
+  "src/util.c:1122": {
+   "sizeof(u.a)": 21
+  },
+  "src/util.c:1123": {
+   "sizeof(u.a)": 21
+  },
+  "src/vdbe.c:3170": {
+   "sizeof(sMem)": 56
+  },
+  "src/vdbe.c:3855": {
+   "sizeof(pRec->u.r)": 8
+  },
+  "src/vdbe.c:4010": {
+   "sizeof(Savepoint)": 32
+  },
+  "src/vdbe.c:7518": {
+   "sizeof(r)": 40
+  },
+  "src/vdbe.c:770": {
+   "sizeof(VdbeTxtBlbCache)": 32
+  },
+  "src/vdbe.c:7704": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbe.c:8036": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbe.c:844": {
+   "sizeof(m)": 56
+  },
+  "src/vdbe.c:8493": {
+   "sizeof(sMem)": 56
+  },
+  "src/vdbe.c:8640": {
+   "sizeof(*pRhs)": 16
+  },
+  "src/vdbe.c:8753": {
+   "sizeof(sContext)": 48
+  },
+  "src/vdbeapi.c:1129": {
+   "sizeof(sMem)": 56
+  },
+  "src/vdbeapi.c:1293": {
+   "sizeof(AuxData)": 32
+  },
+  "src/vdbeapi.c:2301": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeapi.c:2529": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeapi.c:2530": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeapi.c:354": {
+   "sizeof(*pNew)": 56
+  },
+  "src/vdbeapi.c:356": {
+   "sizeof(*pNew)": 56
+  },
+  "src/vdbeaux.c:180": {
+   "sizeof(Op)": 24
+  },
+  "src/vdbeaux.c:190": {
+   "sizeof(Op)": 24
+  },
+  "src/vdbeaux.c:192": {
+   "sizeof(Op)": 24
+  },
+  "src/vdbeaux.c:194": {
+   "sizeof(Op)": 24
+  },
+  "src/vdbeaux.c:2724": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:2725": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:2732": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:2733": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:28": {
+   "sizeof(Vdbe)": 312
+  },
+  "src/vdbeaux.c:2887": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:30": {
+   "sizeof(Vdbe)": 312
+  },
+  "src/vdbeaux.c:4073": {
+   "sizeof(pMem->u.r)": 8
+  },
+  "src/vdbeaux.c:4199": {
+   "sizeof(Mem)": 56,
+   "sizeof(UnpackedRecord)": 40
+  },
+  "src/vdbeaux.c:4200": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbeaux.c:5416": {
+   "sizeof(m)": 56
+  },
+  "src/vdbeaux.c:5700": {
+   "sizeof(PreUpdate)": 200
+  },
+  "src/vdbeblob.c:154": {
+   "sizeof(Incrblob)": 56
+  },
+  "src/vdbemem.c:1246": {
+   "sizeof(Mem)": 56
+  },
+  "src/vdbemem.c:1602": {
+   "sizeof(*p)": 56
+  },
+  "src/vdbemem.c:515": {
+   "sizeof(ctx)": 48
+  },
+  "src/vdbemem.c:516": {
+   "sizeof(t)": 56
+  },
+  "src/vdbemem.c:526": {
+   "sizeof(t)": 56
+  },
+  "src/vdbemem.c:546": {
+   "sizeof(ctx)": 48
+  },
+  "src/vdbesort.c:1119": {
+   "sizeof(KeyInfo)": 32
+  },
+  "src/vdbesort.c:1227": {
+   "sizeof(SortSubtask)": 104
+  },
+  "src/vdbesort.c:1346": {
+   "sizeof(MergeEngine)": 32,
+   "sizeof(PmaReader)": 80
+  },
+  "src/vdbesort.c:1632": {
+   "sizeof(PmaWriter)": 56
+  },
+  "src/vdbesort.c:1696": {
+   "sizeof(PmaWriter)": 56
+  },
+  "src/vdbesort.c:1737": {
+   "sizeof(PmaWriter)": 56
+  },
+  "src/vdbesort.c:1989": {
+   "sizeof(SorterRecord)": 16
+  },
+  "src/vdbesort.c:2704": {
+   "sizeof(PmaReader)": 80
+  },
+  "src/vdbesort.c:480": {
+   "sizeof(PmaReader)": 80
+  },
+  "src/vdbetrace.c:140": {
+   "sizeof(utf8)": 56
+  },
+  "src/vtab.c:1207": {
+   "sizeof(*pNew)": 72
+  },
+  "src/vtab.c:1269": {
+   "sizeof(Table)": 120
+  },
+  "src/vtab.c:54": {
+   "sizeof(Module)": 48
+  },
+  "src/vtab.c:594": {
+   "sizeof(VTable)": 48
+  },
+  "src/vtab.c:635": {
+   "sizeof(pVTable->pVtab[0])": 24
+  },
+  "src/wal.c:1414": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:1671": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:1672": {
+   "sizeof(WalCkptInfo)": 40
+  },
+  "src/wal.c:1709": {
+   "sizeof(Wal)": 144
+  },
+  "src/wal.c:1854": {
+   "sizeof(aTmp[0])": 2
+  },
+  "src/wal.c:1892": {
+   "sizeof(aSub)": 208
+  },
+  "src/wal.c:1977": {
+   "sizeof(ht_slot)": 2
+  },
+  "src/wal.c:1979": {
+   "sizeof(ht_slot)": 2
+  },
+  "src/wal.c:2621": {
+   "sizeof(h1)": 48
+  },
+  "src/wal.c:2623": {
+   "sizeof(h2)": 48
+  },
+  "src/wal.c:2625": {
+   "sizeof(h1)": 48
+  },
+  "src/wal.c:2631": {
+   "sizeof(h1)": 48
+  },
+  "src/wal.c:2636": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:2638": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:2856": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:3151": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:3268": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:3745": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:3794": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:4082": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:4425": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:823": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:951": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/wal.c:953": {
+   "sizeof(WalIndexHdr)": 48
+  },
+  "src/where.c:1526": {
+   "sizeof(*pIdxInfo)": 96
+  },
+  "src/where.c:1527": {
+   "sizeof(*pIdxCons)": 12,
+   "sizeof(*pUsage)": 8
+  },
+  "src/where.c:1528": {
+   "sizeof(*pIdxOrderBy)": 8
+  },
+  "src/where.c:198": {
+   "sizeof(pDest->a[0])": 16
+  },
+  "src/where.c:265": {
+   "sizeof(*pBlock)": 16
+  },
+  "src/where.c:2900": {
+   "sizeof(WhereLoop)": 104
+  },
+  "src/where.c:3862": {
+   "sizeof(w)": 48
+  },
+  "src/where.c:3947": {
+   "sizeof(*p)": 32
+  },
+  "src/where.c:4046": {
+   "sizeof(Index)": 112
+  },
+  "src/where.c:4402": {
+   "sizeof(pUsage[0])": 8
+  },
+  "src/where.c:4430": {
+   "sizeof(pNew->u.vtab)": 24
+  },
+  "src/where.c:4833": {
+   "sizeof(sSum)": 56
+  },
+  "src/where.c:4913": {
+   "sizeof(pNew->u)": 24
+  },
+  "src/where.c:5903": {
+   "sizeof(WherePath)": 32
+  },
+  "src/where.c:5909": {
+   "sizeof(aFrom[0])": 32
+  },
+  "src/where.c:6472": {
+   "sizeof(w)": 48
+  },
+  "src/where.c:6607": {
+   "sizeof(WhereLevel)": 120
+  },
+  "src/where.c:6700": {
+   "sizeof(IndexedExpr)": 32
+  },
+  "src/where.c:6874": {
+   "sizeof(sWLB)": 40
+  },
+  "src/where.c:6908": {
+   "sizeof(WhereLoop)": 104
+  },
+  "src/where.c:6930": {
+   "sizeof(WhereLevel)": 120,
+   "sizeof(WhereLoop)": 104
+  },
+  "src/where.c:7408": {
+   "sizeof(WhereRightJoin)": 20
+  },
+  "src/wherecode.c:2376": {
+   "sizeof(*pTabItem)": 72
+  },
+  "src/wherecode.c:2379": {
+   "sizeof(pOrTab->a[k])": 72
+  },
+  "src/wherecode.c:2973": {
+   "sizeof(SrcItem)": 72
+  },
+  "src/wherecode.c:759": {
+   "sizeof(pLevel->u.in.aInLoop[0])": 20
+  },
+  "src/whereexpr.c:67": {
+   "sizeof(pWC->a[0])": 56
+  },
+  "src/whereexpr.c:716": {
+   "sizeof(*pOrInfo)": 496
+  },
+  "src/whereexpr.c:720": {
+   "sizeof(pOrWc->aStatic)": 448
+  },
+  "src/whereexpr.c:737": {
+   "sizeof(*pAndInfo)": 488
+  },
+  "src/whereexpr.c:748": {
+   "sizeof(pAndWC->aStatic)": 448
+  },
+  "src/whereexpr.c:75": {
+   "sizeof(pWC->a[0])": 56
+  },
+  "src/whereexpr.c:90": {
+   "sizeof(WhereTerm)": 56
+  },
+  "src/window.c:1093": {
+   "sizeof(Table)": 120
+  },
+  "src/window.c:1097": {
+   "sizeof(w)": 48
+  },
+  "src/window.c:1222": {
+   "sizeof(Window)": 144
+  },
+  "src/window.c:184": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:191": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:216": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:2385": {
+   "sizeof(Window)": 144
+  },
+  "src/window.c:269": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:281": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:2826": {
+   "sizeof(WindowCodeArg)": 72
+  },
+  "src/window.c:303": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:315": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:336": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:349": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:354": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:381": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:394": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:429": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:450": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:455": {
+   "sizeof(*p)": 24
+  },
+  "src/window.c:495": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:514": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:532": {
+   "sizeof(*p)": 16
+  },
+  "src/window.c:813": {
+   "sizeof(Expr)": 72
+  },
+  "src/window.c:870": {
+   "sizeof(Walker)": 48
+  },
+  "src/window.c:871": {
+   "sizeof(WindowRewrite)": 40
+  },
+  "src/window.c:982": {
+   "sizeof(Table)": 120
+  },
+  "tool/fuzzershell.c:1035": {
+   "sizeof(g.zTestName)": 100
+  },
+  "tool/fuzzershell.c:242": {
+   "sizeof(*p)": 32
+  },
+  "tool/fuzzershell.c:256": {
+   "sizeof(*p)": 32
+  },
+  "tool/fuzzershell.c:311": {
+   "sizeof(*p)": 40
+  },
+  "tool/fuzzershell.c:343": {
+   "sizeof(x)": 40
+  },
+  "tool/fuzzershell.c:419": {
+   "sizeof(*pNew)": 24
+  },
+  "tool/fuzzershell.c:421": {
+   "sizeof(*pNew)": 24
+  },
+  "tool/fuzzershell.c:439": {
+   "sizeof(*pCur)": 56
+  },
+  "tool/fuzzershell.c:441": {
+   "sizeof(*pCur)": 56
+  },
+  "tool/fuzzershell.c:769": {
+   "sizeof(aMult)": 144,
+   "sizeof(aMult[0])": 16
+  },
+  "tool/lemon.c:1395": {
+   "sizeof(struct config)": 72
+  },
+  "tool/lemon.c:1792": {
+   "sizeof(lem)": 320
+  },
+  "tool/lemon.c:2501": {
+   "sizeof(struct rule)": 136
+  },
+  "tool/lemon.c:2553": {
+   "sizeof(*msp)": 104
+  },
+  "tool/lemon.c:2554": {
+   "sizeof(*msp)": 104
+  },
+  "tool/lemon.c:3095": {
+   "sizeof(ps)": 16144
+  },
+  "tool/lemon.c:3252": {
+   "sizeof(struct plink)": 16
+  },
+  "tool/lemon.c:4685": {
+   "sizeof(ax[0])": 24
+  },
+  "tool/lemon.c:4704": {
+   "sizeof(ax[0])": 24
+  },
+  "tool/lemon.c:5472": {
+   "sizeof(struct s_x1)": 24
+  },
+  "tool/lemon.c:5476": {
+   "sizeof(x1node)": 24
+  },
+  "tool/lemon.c:5513": {
+   "sizeof(x1node)": 24
+  },
+  "tool/lemon.c:5569": {
+   "sizeof(struct symbol)": 104
+  },
+  "tool/lemon.c:5640": {
+   "sizeof(struct s_x2)": 24
+  },
+  "tool/lemon.c:5644": {
+   "sizeof(x2node)": 32
+  },
+  "tool/lemon.c:5681": {
+   "sizeof(x2node)": 32
+  },
+  "tool/lemon.c:577": {
+   "sizeof(struct action)": 48
+  },
+  "tool/lemon.c:5806": {
+   "sizeof(struct state)": 72
+  },
+  "tool/lemon.c:5839": {
+   "sizeof(struct s_x3)": 24
+  },
+  "tool/lemon.c:5843": {
+   "sizeof(x3node)": 32
+  },
+  "tool/lemon.c:5880": {
+   "sizeof(x3node)": 32
+  },
+  "tool/lemon.c:5979": {
+   "sizeof(struct s_x4)": 24
+  },
+  "tool/lemon.c:5983": {
+   "sizeof(x4node)": 24
+  },
+  "tool/lemon.c:6021": {
+   "sizeof(x4node)": 24
+  },
+  "tool/lemon.c:703": {
+   "sizeof(*p)": 56
+  },
+  "tool/lemon.c:708": {
+   "sizeof(*p)": 56
+  },
+  "tool/lemon.c:723": {
+   "sizeof(p->aLookahead[0])": 8
+  },
+  "tool/lemon.c:773": {
+   "sizeof(p->aAction[0])": 8
+  },
+  "tool/lemon.c:92": {
+   "sizeof(MemChunk)": 16
+  },
+  "tool/loadfts.c:225": {
+   "sizeof(VisitContext)": 24
+  },
+  "tool/max-limits.c:38": {
+   "sizeof(aLimit)": 224,
+   "sizeof(aLimit[0])": 16
+  },
+  "tool/mkkeywordhash.c:329": {
+   "sizeof(aKeywordTable)": 11840,
+   "sizeof(aKeywordTable[0])": 80
+  },
+  "tool/mkkeywordhash.c:443": {
+   "sizeof(aKeywordTable[0])": 80
+  },
+  "tool/mkkeywordhash.c:480": {
+   "sizeof(aKeywordTable[0])": 80
+  },
+  "tool/mkkeywordhash.c:515": {
+   "sizeof(aKeywordTable[0])": 80
+  },
+  "tool/mksourceid.c:391": {
+   "sizeof(*p)": 1616
+  },
+  "tool/offsets.c:300": {
+   "sizeof(g)": 288
+  },
+  "tool/showdb.c:1091": {
+   "sizeof(g.zPageUse[0])": 8
+  },
+  "tool/showdb.c:1093": {
+   "sizeof(g.zPageUse[0])": 8
+  },
+  "tool/showdb.c:1098": {
+   "sizeof(struct TmstmpTag)": 16
+  },
+  "tool/showdb.c:1100": {
+   "sizeof(struct TmstmpTag)": 16
+  },
+  "tool/sqldiff.c:315": {
+   "sizeof(azRowid)": 24
+  },
+  "tool/sqlite3_rsync.c:2088": {
+   "sizeof(ctx)": 128
+  },
+  "tool/sqlite3_rsync.c:761": {
+   "sizeof(*p)": 1616
+  },
+  "tool/sqlite3_rsync.c:886": {
+   "sizeof(*pCx)": 1616
+  },
+  "tool/src-verify.c:601": {
+   "sizeof(*p)": 1616
+  }
+ },
+ "types": {
+  "autosetup/jimsh0.c": {
+   "AioFile": 96,
+   "AssocDataValue": 16,
+   "ExprTree": 24,
+   "JimExprNode": 40,
+   "Jim_ExprOperator": 24,
+   "Jim_ListIter": 16,
+   "ParseToken": 24,
+   "ParseToken[20]": 480,
+   "ScanFmtPartDescr": 32,
+   "ScanFmtStringObj": 88,
+   "ScriptObj": 40,
+   "ScriptToken": 16,
+   "WaitInfo": 12,
+   "WaitInfoTable": 24,
+   "regmatch_t": 8
+  },
+  "ext/expert/sqlite3expert.c": {
+   "ExpertCsr": 16,
+   "ExpertVtab": 40,
+   "IdxColumn": 24,
+   "IdxConstraint": 40,
+   "IdxHash": 8192,
+   "IdxHashEntry": 40,
+   "IdxRemCtx": 56,
+   "IdxScan": 56,
+   "IdxStatement": 40,
+   "IdxTable": 32,
+   "IdxWrite": 24,
+   "sqlite3expert": 8288
+  },
+  "ext/fts3/fts3.c": {
+   "Fts3Cursor": 128,
+   "Fts3Doclist": 56,
+   "Fts3HashWrapper": 40,
+   "Fts3Index": 40,
+   "Fts3MultiSegReader": 88,
+   "Fts3Table": 536,
+   "Fts3TokenAndCost": 40,
+   "TermSelect": 192,
+   "TokenDoclist[4]": 128,
+   "sqlite3_vtab_cursor": 8
+  },
+  "ext/fts3/fts3_aux.c": {
+   "Fts3Table": 536,
+   "Fts3auxCursor": 168,
+   "Fts3auxTable": 32
+  },
+  "ext/fts3/fts3_expr.c": {
+   "Fts3Expr": 64,
+   "Fts3PhraseToken": 40,
+   "ParseContext": 56
+  },
+  "ext/fts3/fts3_hash.c": {
+   "Fts3HashElem": 40,
+   "_fts3ht": 16
+  },
+  "ext/fts3/fts3_porter.c": {
+   "porter_tokenizer": 8,
+   "porter_tokenizer_cursor": 48
+  },
+  "ext/fts3/fts3_snippet.c": {
+   "LcsIterator": 32,
+   "MatchInfo": 40,
+   "SnippetFragment": 24,
+   "SnippetFragment[4]": 96,
+   "SnippetIter": 40,
+   "SnippetPhrase": 48,
+   "TermOffset": 24,
+   "TermOffsetCtx": 32
+  },
+  "ext/fts3/fts3_term.c": {
+   "Fts3Table": 536,
+   "Fts3termCursor": 160,
+   "Fts3termTable": 40
+  },
+  "ext/fts3/fts3_tokenize_vtab.c": {
+   "Fts3tokCursor": 56,
+   "Fts3tokTable": 40
+  },
+  "ext/fts3/fts3_tokenizer1.c": {
+   "simple_tokenizer": 136,
+   "simple_tokenizer_cursor": 48
+  },
+  "ext/fts3/fts3_unicode.c": {
+   "unicode_cursor": 48,
+   "unicode_tokenizer": 24
+  },
+  "ext/fts3/fts3_write.c": {
+   "Fts3DeferredToken": 32,
+   "Fts3HashElem": 40,
+   "Fts3MultiSegReader": 88,
+   "Fts3SegFilter": 24,
+   "Fts3SegReader": 136,
+   "IncrmergeWriter": 704,
+   "NodeReader": 56,
+   "PendingList": 48,
+   "SegmentNode": 72,
+   "SegmentWriter": 72
+  },
+  "ext/fts5/fts5_aux.c": {
+   "CInstIter": 40,
+   "Fts5Bm25Data": 32,
+   "Fts5SFinder": 32,
+   "HighlightContext": 104
+  },
+  "ext/fts5/fts5_buffer.c": {
+   "Fts5Buffer": 16,
+   "Fts5PoslistReader": 32,
+   "Fts5Termset": 4096,
+   "Fts5TermsetEntry": 24
+  },
+  "ext/fts5/fts5_config.c": {
+   "Fts5Config": 256
+  },
+  "ext/fts5/fts5_hash.c": {
+   "Fts5Hash": 40,
+   "Fts5HashEntry": 48
+  },
+  "ext/fts5/fts5_index.c": {
+   "Fts5Buffer": 16,
+   "Fts5CResult": 4,
+   "Fts5Data": 16,
+   "Fts5DlidxLvl": 32,
+   "Fts5DlidxWriter": 32,
+   "Fts5DoclistIter": 32,
+   "Fts5Index": 168,
+   "Fts5Iter": 104,
+   "Fts5PoslistReader": 32,
+   "Fts5SegIter": 128,
+   "Fts5SegWriter": 120,
+   "Fts5StructVcsr": 32,
+   "Fts5StructVtab": 24,
+   "Fts5StructureLevel": 16,
+   "Fts5StructureSegment": 56,
+   "Fts5TokenDataMap": 24,
+   "PoslistOffsetsCtx": 24,
+   "PrefixMerger": 64,
+   "PrefixMerger[16]": 1024,
+   "PrefixSetupCtx": 72,
+   "TokendataSetupCtx": 16
+  },
+  "ext/fts5/fts5_main.c": {
+   "Fts5Auxdata": 32,
+   "Fts5Auxiliary": 48,
+   "Fts5Buffer": 16,
+   "Fts5Cursor": 184,
+   "Fts5FullTable": 72,
+   "Fts5Global": 112,
+   "Fts5PoslistReader": 32,
+   "Fts5TokenizerModule": 96,
+   "Fts5VtoVTokenizer": 72,
+   "fts5_tokenizer": 24
+  },
+  "ext/fts5/fts5_storage.c": {
+   "Fts5Buffer": 16,
+   "Fts5InsertCtx": 16,
+   "Fts5IntegrityCtx": 40,
+   "Fts5Storage": 144
+  },
+  "ext/fts5/fts5_tokenize.c": {
+   "AsciiTokenizer": 128,
+   "PorterTokenizer": 168,
+   "TrigramTokenizer": 8,
+   "Unicode61Tokenizer": 192,
+   "fts5_tokenizer_v2": 32
+  },
+  "ext/fts5/fts5_vocab.c": {
+   "Fts5VocabCursor": 128,
+   "Fts5VocabTable": 64
+  },
+  "ext/intck/sqlite3intck.c": {
+   "sqlite3_intck": 80
+  },
+  "ext/intck/test_intck.c": {
+   "TestIntck": 8
+  },
+  "ext/misc/amatch.c": {
+   "amatch_cursor": 96,
+   "amatch_rule": 32,
+   "amatch_vtab": 128,
+   "amatch_word": 136
+  },
+  "ext/misc/appendvfs.c": {
+   "ApndFile": 24
+  },
+  "ext/misc/btreeinfo.c": {
+   "BinfoCursor": 56,
+   "BinfoTable": 32
+  },
+  "ext/misc/cksumvfs.c": {
+   "CksmFile": 32
+  },
+  "ext/misc/closure.c": {
+   "closure_avl": 56,
+   "closure_cursor": 56,
+   "closure_queue": 16,
+   "closure_vtab": 80
+  },
+  "ext/misc/completion.c": {
+   "completion_cursor": 80,
+   "completion_vtab": 32
+  },
+  "ext/misc/csv.c": {
+   "CsvCursor": 304,
+   "CsvReader": 272,
+   "CsvTable": 56
+  },
+  "ext/misc/dbdump.c": {
+   "DState": 40,
+   "DText": 24
+  },
+  "ext/misc/decimal.c": {
+   "Decimal": 24
+  },
+  "ext/misc/diskused.c": {
+   "DiskUsed": 40
+  },
+  "ext/misc/eval.c": {
+   "EvalResult": 40
+  },
+  "ext/misc/explain.c": {
+   "explain_cursor": 40,
+   "explain_vtab": 32
+  },
+  "ext/misc/fileio.c": {
+   "fsdir_tab": 24
+  },
+  "ext/misc/fossildelta.c": {
+   "deltaparsevtab_cursor": 56,
+   "deltaparsevtab_vtab": 24
+  },
+  "ext/misc/fuzzer.c": {
+   "fuzzer_cursor": 32280,
+   "fuzzer_rule": 32,
+   "fuzzer_stem": 48,
+   "fuzzer_vtab": 48
+  },
+  "ext/misc/memstat.c": {
+   "constMemstatColumns": 288,
+   "memstat_cursor": 56,
+   "memstat_vtab": 32
+  },
+  "ext/misc/nextchar.c": {
+   "nextCharContext": 56
+  },
+  "ext/misc/percentile.c": {
+   "Percentile": 32,
+   "PercentileFunc": 16
+  },
+  "ext/misc/prefixes.c": {
+   "prefixes_cursor": 32,
+   "prefixes_vtab": 24
+  },
+  "ext/misc/qpvtab.c": {
+   "qpvtab_cursor": 32,
+   "qpvtab_vtab": 24
+  },
+  "ext/misc/regexp.c": {
+   "ReCompiled": 80,
+   "ReStateNumber": 2,
+   "ReStateNumber[100]": 200
+  },
+  "ext/misc/series.c": {
+   "series_cursor": 72,
+   "sqlite3_vtab": 24
+  },
+  "ext/misc/shathree.c": {
+   "SHA3Context": 1616
+  },
+  "ext/misc/spellfix.c": {
+   "EditDist3Config": 16,
+   "EditDist3Cost": 16,
+   "EditDist3From": 32,
+   "EditDist3FromString": 24,
+   "EditDist3Lang": 24,
+   "EditDist3To": 16,
+   "MatchQuery": 144,
+   "Transliteration": 6,
+   "spellfix1_cursor": 72,
+   "spellfix1_vtab": 64
+  },
+  "ext/misc/stmt.c": {
+   "StmtRow": 72,
+   "stmt_cursor": 24,
+   "stmt_vtab": 32
+  },
+  "ext/misc/stmtrand.c": {
+   "Stmtrand": 8
+  },
+  "ext/misc/templatevtab.c": {
+   "templatevtab_cursor": 16,
+   "templatevtab_vtab": 24
+  },
+  "ext/misc/tmstmpvfs.c": {
+   "TmstmpFile": 72,
+   "TmstmpLog": 120
+  },
+  "ext/misc/unionvtab.c": {
+   "UnionCsr": 32,
+   "UnionSrc": 72,
+   "UnionTab": 104
+  },
+  "ext/misc/vfslog.c": {
+   "VLogFile": 24,
+   "VLogLog": 40
+  },
+  "ext/misc/vfsstat.c": {
+   "VStatFile": 24,
+   "VfsStatCursor": 16,
+   "sqlite3_vtab": 24
+  },
+  "ext/misc/vfstrace.c": {
+   "sqlite3_io_methods": 152,
+   "sqlite3_vfs": 168,
+   "vfstrace_file": 32
+  },
+  "ext/misc/vtablog.c": {
+   "vtablog_cursor": 24,
+   "vtablog_vtab": 56
+  },
+  "ext/misc/vtshim.c": {
+   "sqlite3_module": 200,
+   "vtshim_aux": 256,
+   "vtshim_cursor": 32,
+   "vtshim_vtab": 64
+  },
+  "ext/misc/wholenumber.c": {
+   "sqlite3_vtab": 24,
+   "wholenumber_cursor": 24
+  },
+  "ext/misc/zipfile.c": {
+   "ZipfileCsr": 80,
+   "ZipfileCtx": 40,
+   "ZipfileEOCD": 16,
+   "ZipfileEntry": 96,
+   "ZipfileLFH": 28,
+   "ZipfileTab": 104
+  },
+  "ext/qrf/qrf.c": {
+   "Qrf": 272,
+   "qrfColData": 72,
+   "qrfEQPGraph": 424,
+   "qrfEQPGraphRow": 24,
+   "sqlite3_qrf_spec": 152
+  },
+  "ext/rbu/sqlite3rbu.c": {
+   "RbuFrame": 8,
+   "RbuObjIter": 192,
+   "RbuSpan": 16,
+   "RbuState": 80,
+   "RbuUpdateStmt": 24,
+   "rbu_file": 104,
+   "rbu_vfs": 208,
+   "sqlite3_vfs": 168,
+   "sqlite3rbu": 416
+  },
+  "ext/recover/dbdata.c": {
+   "DbdataBuffer": 16,
+   "DbdataCursor": 136,
+   "DbdataTable": 48
+  },
+  "ext/recover/sqlite3recover.c": {
+   "RecoverColumn": 32,
+   "RecoverStateW1": 88,
+   "RecoverTable": 48,
+   "sqlite3_recover": 328
+  },
+  "ext/rtree/geopoly.c": {
+   "GeoCoord": 4,
+   "GeoEvent": 32,
+   "GeoOverlap": 24,
+   "GeoParse": 32,
+   "GeoPoly": 40,
+   "GeoSegment": 48
+  },
+  "ext/rtree/rtree.c": {
+   "Rtree": 968,
+   "RtreeCell": 48,
+   "RtreeCheck": 88,
+   "RtreeConstraint": 24,
+   "RtreeCoord": 4,
+   "RtreeCursor": 296,
+   "RtreeDValue": 8,
+   "RtreeGeomCallback": 32,
+   "RtreeNode": 40,
+   "RtreeSearchPoint": 24,
+   "sqlite3_rtree_query_info": 112
+  },
+  "ext/session/changesetfuzz.c": {
+   "FuzzChange": 168,
+   "FuzzChangeset": 48,
+   "FuzzChangesetGroup": 40
+  },
+  "ext/session/sqlite3session.c": {
+   "SessionApplyCtx": 136,
+   "SessionBuffer": 16,
+   "SessionChange": 32,
+   "SessionDiffCtx": 16,
+   "SessionInput": 72,
+   "SessionTable": 88,
+   "SessionUpdate": 24,
+   "sqlite3_changegroup": 96,
+   "sqlite3_changeset_iter": 152,
+   "sqlite3_rebaser": 96,
+   "sqlite3_session": 136
+  },
+  "ext/session/test_session.c": {
+   "TestChangeIter": 32,
+   "TestChangegroup": 8,
+   "TestSessionsBlob": 16,
+   "TestStreamInput": 24
+  },
+  "ext/wasm/libcmpp.c": {
+   "CmppArgList": 16,
+   "CmppDLine": 24,
+   "CmppDList": 16,
+   "CmppDList_entry": 64,
+   "CmppIfState": 32,
+   "CmppLvl": 8,
+   "CmppSnippet": 16,
+   "PodList__atpol": 16,
+   "cmpp__delim": 40,
+   "cmpp__delim_list": 16,
+   "cmpp_args_pimpl": 64,
+   "series_cursor": 72,
+   "sqlite3_vtab": 24
+  },
+  "mptest/mptest.c": {
+   "String": 16
+  },
+  "src/alter.c": {
+   "Column": 16,
+   "NameContext": 56,
+   "RenameCtx": 32,
+   "RenameToken": 32,
+   "Table": 120,
+   "Walker": 48
+  },
+  "src/analyze.c": {
+   "StatAccum": 48,
+   "Table": 120
+  },
+  "src/attach.c": {
+   "Db": 32,
+   "NameContext": 56,
+   "Select": 120
+  },
+  "src/backup.c": {
+   "sqlite3_backup": 80
+  },
+  "src/bitvec.c": {
+   "Bitvec": 512
+  },
+  "src/btree.c": {
+   "BtCursor": 296,
+   "BtLock": 24,
+   "BtShared": 152,
+   "Btree": 72,
+   "CellArray": 104,
+   "IntegrityCk": 128,
+   "MemPage": 136,
+   "Schema": 120
+  },
+  "src/build.c": {
+   "Column": 16,
+   "Cte": 48,
+   "Db": 32,
+   "Expr": 72,
+   "Index": 112,
+   "Returning": 232,
+   "SrcItem": 72,
+   "Subquery": 24,
+   "Table": 120,
+   "TableLock": 24,
+   "Walker": 48,
+   "sColMap": 16
+  },
+  "src/callback.c": {
+   "CollSeq": 40,
+   "FuncDef": 72,
+   "Schema": 120,
+   "sqlite3": 824
+  },
+  "src/date.c": {
+   "DateTime": 48
+  },
+  "src/dbpage.c": {
+   "DbpageCursor": 40,
+   "DbpageTable": 40
+  },
+  "src/dbstat.c": {
+   "StatCell": 32,
+   "StatCursor": 2152,
+   "StatPage": 64,
+   "StatPage[32]": 2048,
+   "StatTable": 40
+  },
+  "src/delete.c": {
+   "AuthContext": 16,
+   "NameContext": 56
+  },
+  "src/expr.c": {
+   "AggInfo_col": 32,
+   "AggInfo_func": 32,
+   "Cte": 48,
+   "EdupBuf": 8,
+   "Expr": 72,
+   "RefSrcList": 32,
+   "Select": 120,
+   "Subquery": 24,
+   "SubrtnSig": 32,
+   "Walker": 48
+  },
+  "src/fkey.c": {
+   "NameContext": 56,
+   "Trigger": 72,
+   "TriggerStep": 88
+  },
+  "src/func.c": {
+   "CountCtx": 8,
+   "GroupConcatCtx": 48,
+   "Mem": 56,
+   "SumCtx": 40,
+   "compareInfo": 4
+  },
+  "src/hash.c": {
+   "HashElem": 40,
+   "_ht": 16
+  },
+  "src/insert.c": {
+   "AutoincInfo": 24,
+   "IndexListTerm": 16,
+   "NameContext": 56,
+   "Walker": 48
+  },
+  "src/json.c": {
+   "JsonCache": 48,
+   "JsonEachConnection": 40,
+   "JsonEachCursor": 264,
+   "JsonParent": 24,
+   "JsonParse": 72,
+   "JsonPretty": 32,
+   "JsonString": 136,
+   "constNanInfName": 120
+  },
+  "src/main.c": {
+   "FuncDestructor": 24,
+   "sqlite3": 824,
+   "sqlite3_mem_methods": 64
+  },
+  "src/malloc.c": {
+   "Mem0Global": 32
+  },
+  "src/mem2.c": {
+   "MemBlockHdr": 32
+  },
+  "src/mem5.c": {
+   "Mem5Link": 8
+  },
+  "src/memdb.c": {
+   "MemFile": 24,
+   "MemStore": 72
+  },
+  "src/memjournal.c": {
+   "FileChunk": 16,
+   "MemJournal": 80
+  },
+  "src/os_unix.c": {
+   "UnixUnusedFd": 16,
+   "sqlite3_vfs": 168,
+   "unixFile": 152,
+   "unixShm": 24,
+   "unixShmNode": 96,
+   "unix_syscall": 24
+  },
+  "src/pager.c": {
+   "Pager": 320,
+   "PagerSavepoint": 56,
+   "PgHdr": 80
+  },
+  "src/pcache.c": {
+   "PCache": 80,
+   "PgHdr": 80
+  },
+  "src/pcache1.c": {
+   "PCache1": 88,
+   "PCacheGlobal": 144,
+   "PGroup": 80,
+   "PgHdr1": 56
+  },
+  "src/prepare.c": {
+   "ParseCleanup": 24
+  },
+  "src/printf.c": {
+   "RCStr": 8,
+   "et_info": 7,
+   "et_info[25]": 175,
+   "sqlite3_str": 32
+  },
+  "src/random.c": {
+   "sqlite3PrngType": 132
+  },
+  "src/resolve.c": {
+   "Expr": 72,
+   "NameContext": 56,
+   "Walker": 48
+  },
+  "src/rowset.c": {
+   "RowSet": 56,
+   "RowSetChunk": 1016,
+   "RowSetEntry": 24
+  },
+  "src/select.c": {
+   "AggInfo": 64,
+   "CheckOnCtx": 24,
+   "Column": 16,
+   "CteUse": 20,
+   "Expr": 72,
+   "NameContext": 56,
+   "Select": 120,
+   "SortCtx": 48,
+   "SrcItem": 72,
+   "Table": 120,
+   "Token": 16,
+   "Walker": 48
+  },
+  "src/status.c": {
+   "HashElem": 40
+  },
+  "src/test1.c": {
+   "dstr": 16,
+   "t1CountCtx": 4
+  },
+  "src/test3.c": {
+   "BtreePayload": 48
+  },
+  "src/test8.c": {
+   "echo_cursor": 16
+  },
+  "src/test_bestindex.c": {
+   "TestFindFunction": 24,
+   "tcl_cursor": 16
+  },
+  "src/test_fs.c": {
+   "FsdirVtab": 24,
+   "FstreeCsr": 24,
+   "FstreeVtab": 32,
+   "fs_cursor": 32,
+   "fs_vtab": 48
+  },
+  "src/test_func.c": {
+   "Mem": 56
+  },
+  "src/test_init.c": {
+   "Wrapped": 264
+  },
+  "src/test_intarray.c": {
+   "intarray_cursor": 16,
+   "intarray_vtab": 32,
+   "sqlite3_intarray": 24
+  },
+  "src/test_malloc.c": {
+   "MallocLog": 8,
+   "sqlite3_mem_methods": 64
+  },
+  "src/test_md5.c": {
+   "MD5Context": 92
+  },
+  "src/test_multiplex.c": {
+   "multiplexConn": 16,
+   "multiplexGroup": 40
+  },
+  "src/test_mutex.c": {
+   "sqlite3_mutex": 16,
+   "sqlite3_mutex_methods": 72
+  },
+  "src/test_onefile.c": {
+   "fs_file": 24,
+   "fs_real_file": 48,
+   "tmp_file": 24
+  },
+  "src/test_osinst.c": {
+   "VfslogCsr": 1072,
+   "VfslogFile": 32,
+   "VfslogVfs": 8400,
+   "VfslogVtab": 48,
+   "sqlite3_vfs": 168
+  },
+  "src/test_pcache.c": {
+   "testpcache": 5240
+  },
+  "src/test_quota.c": {
+   "quotaConn": 16,
+   "quotaFile": 48,
+   "quotaGroup": 72,
+   "quota_FILE": 24
+  },
+  "src/test_schema.c": {
+   "schema_cursor": 40,
+   "schema_vtab": 32
+  },
+  "src/test_sqllog.c": {
+   "SLConn": 32,
+   "SLGlobal": 9256
+  },
+  "src/test_superlock.c": {
+   "Superlock": 16
+  },
+  "src/test_syscall.c": {
+   "TestSyscallArray": 32
+  },
+  "src/trigger.c": {
+   "NameContext": 56,
+   "Select": 120,
+   "SubProgram": 48,
+   "Trigger": 72,
+   "TriggerPrg": 40,
+   "TriggerStep": 88,
+   "Walker": 48
+  },
+  "src/update.c": {
+   "AuthContext": 16,
+   "NameContext": 56
+  },
+  "src/upsert.c": {
+   "Expr[2]": 144,
+   "NameContext": 56,
+   "Upsert": 88
+  },
+  "src/utf.c": {
+   "Mem": 56
+  },
+  "src/vdbe.c": {
+   "Mem": 56,
+   "Savepoint": 32,
+   "UnpackedRecord": 40,
+   "ValueList": 16,
+   "VdbeFrame": 112,
+   "VdbeTxtBlbCache": 32,
+   "sqlite3_context": 48
+  },
+  "src/vdbeapi.c": {
+   "AuxData": 32,
+   "Mem": 56,
+   "sqlite3_value": 56
+  },
+  "src/vdbeaux.c": {
+   "Mem": 56,
+   "Op": 24,
+   "PreUpdate": 200,
+   "UnpackedRecord": 40,
+   "Vdbe": 312
+  },
+  "src/vdbeblob.c": {
+   "Incrblob": 56
+  },
+  "src/vdbemem.c": {
+   "Mem": 56,
+   "sqlite3_context": 48
+  },
+  "src/vdbesort.c": {
+   "KeyInfo": 32,
+   "MergeEngine": 32,
+   "PmaReader": 80,
+   "PmaWriter": 56,
+   "SortSubtask": 104,
+   "SorterRecord": 16
+  },
+  "src/vdbetrace.c": {
+   "Mem": 56
+  },
+  "src/vtab.c": {
+   "FuncDef": 72,
+   "Module": 48,
+   "Table": 120,
+   "VTable": 48,
+   "sqlite3_vtab": 24
+  },
+  "src/wal.c": {
+   "Wal": 144,
+   "WalCkptInfo": 40,
+   "WalIndexHdr": 48,
+   "ht_slot": 2
+  },
+  "src/where.c": {
+   "Index": 112,
+   "IndexedExpr": 32,
+   "Walker": 48,
+   "WhereLevel": 120,
+   "WhereLoop": 104,
+   "WhereLoopBuilder": 40,
+   "WhereMemBlock": 16,
+   "WhereOrCost": 16,
+   "WhereOrSet": 56,
+   "WherePath": 32,
+   "WhereRightJoin": 20,
+   "sqlite3_index_constraint_usage": 8,
+   "sqlite3_index_info": 96,
+   "sqlite3_index_orderby": 8
+  },
+  "src/wherecode.c": {
+   "SrcItem": 72
+  },
+  "src/whereexpr.c": {
+   "WhereAndInfo": 488,
+   "WhereOrInfo": 496,
+   "WhereTerm": 56,
+   "WhereTerm[8]": 448
+  },
+  "src/window.c": {
+   "CallCount": 24,
+   "Expr": 72,
+   "LastValueCtx": 16,
+   "NthValueCtx": 16,
+   "NtileCtx": 24,
+   "Table": 120,
+   "Walker": 48,
+   "Window": 144,
+   "WindowCodeArg": 72,
+   "WindowRewrite": 40
+  },
+  "tool/fuzzershell.c": {
+   "EvalResult": 40,
+   "Str": 32,
+   "series_cursor": 56,
+   "sqlite3_vtab": 24
+  },
+  "tool/lemon.c": {
+   "MemChunk": 16,
+   "action": 48,
+   "acttab": 56,
+   "axset": 24,
+   "config": 72,
+   "lemon": 320,
+   "lookahead_action": 8,
+   "plink": 16,
+   "pstate": 16144,
+   "rule": 136,
+   "s_x1": 24,
+   "s_x2": 24,
+   "s_x3": 24,
+   "s_x4": 24,
+   "state": 72,
+   "symbol": 104,
+   "x1node": 24,
+   "x2node": 32,
+   "x3node": 32,
+   "x4node": 24
+  },
+  "tool/loadfts.c": {
+   "VisitContext": 24
+  },
+  "tool/mkkeywordhash.c": {
+   "Keyword": 80
+  },
+  "tool/mksourceid.c": {
+   "SHA3Context": 1616
+  },
+  "tool/offsets.c": {
+   "GState": 288
+  },
+  "tool/sqlite3_rsync.c": {
+   "HashContext": 1616,
+   "SQLiteRsync": 128
+  },
+  "tool/src-verify.c": {
+   "SHA3Context": 1616
+  }
+ },
+ "offsets": {
+  "ext/fts3/fts3_expr.c": {
+   "Fts3Phrase|aToken": 88
+  },
+  "ext/fts3/fts3_snippet.c": {
+   "MatchinfoBuffer|aMI": 24
+  },
+  "ext/fts5/fts5_index.c": {
+   "Fts5DlidxIter|aLvl": 8,
+   "Fts5Iter|aSeg": 104,
+   "Fts5Structure|aLevel": 32,
+   "Fts5TokenDataIter|apIter": 72,
+   "Fts5TombstoneArray|apTombstone": 8
+  },
+  "ext/fts5/fts5_main.c": {
+   "Fts5Sorter|nIdx": 24
+  },
+  "ext/qrf/qrf.c": {
+   "sqlite3_qrf_spec|bRowCount": 128
+  },
+  "ext/rtree/rtree.c": {
+   "RtreeMatchArg|aParam": 56
+  },
+  "src/btree.c": {
+   "BtCursor|eState": 0,
+   "BtCursor|pBt": 32,
+   "CellArray|ixNx": 80
+  },
+  "src/build.c": {
+   "FKey|aCol": 64,
+   "IdList|a": 8,
+   "Parse|sLastToken": 280,
+   "SrcList|a": 8,
+   "Subquery|pSelect": 0,
+   "With|a": 16
+  },
+  "src/expr.c": {
+   "Expr|iTable": 44,
+   "Expr|pLeft": 16,
+   "ExprList|a": 8,
+   "IdList|a": 8,
+   "SrcList|a": 8,
+   "With|a": 16
+  },
+  "src/main.c": {
+   "DbClientData|zName": 24
+  },
+  "src/pcache.c": {
+   "PgHdr|pDirty": 32
+  },
+  "src/pcache1.c": {
+   "PgHdr1|page": 0
+  },
+  "src/prepare.c": {
+   "Parse|aTempReg": 168,
+   "Parse|sLastToken": 280,
+   "Parse|zErrMsg": 8
+  },
+  "src/select.c": {
+   "KeyInfo|aColl": 32,
+   "SrcList|a": 8,
+   "With|a": 16
+  },
+  "src/vdbe.c": {
+   "Mem|db": 24,
+   "VdbeCursor|aType": 112,
+   "VdbeCursor|pAltCursor": 32,
+   "sqlite3_context|argv": 48
+  },
+  "src/vdbeapi.c": {
+   "Mem|db": 24
+  },
+  "src/vdbeaux.c": {
+   "Vdbe|aOp": 136,
+   "sqlite3_context|argv": 48
+  },
+  "src/vdbemem.c": {
+   "Mem|db": 24
+  },
+  "src/vdbesort.c": {
+   "KeyInfo|aColl": 32,
+   "VdbeSorter|aTask": 96
+  },
+  "src/vtab.c": {
+   "sqlite3_module|xCommit": 128,
+   "sqlite3_module|xRollback": 136
+  },
+  "src/wal.c": {
+   "WalCkptInfo|aLock": 24,
+   "WalIndexHdr|aCksum": 40,
+   "WalIterator|aSegment": 8
+  },
+  "src/where.c": {
+   "HiddenIndexInfo|aRhs": 32,
+   "WhereInfo|a": 856,
+   "WhereInfo|nOBSat": 65,
+   "WhereInfo|sWC": 104,
+   "WhereLoop|nLSlot": 56
+  },
+  "src/wherecode.c": {
+   "SrcList|a": 8
+  },
+  "src/whereexpr.c": {
+   "WhereTerm|eOperator": 20
+  }
+ }
+}

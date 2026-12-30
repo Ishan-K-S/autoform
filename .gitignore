@@ -121,3 +121,5 @@ Autoform/NLModel/*.lean
 
 # Local autoformalizer runs (reports, prover transcripts, scratch Lean); reproducible from the CLI.
 artifacts/nl/
+# scripts/ci_local.py: logs and the container /tmp of a local CI run
+.ci-local/

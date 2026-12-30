@@ -19,6 +19,7 @@ import json
 import threading, sys, re, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'))
 import deep_json
+from analysis_marker import analysis_only_reason, refuse_message
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from generator_lowering import lower_generators
 from python_truth_lowering import lower_truth_conditions
@@ -167,6 +168,9 @@ _EXPR_FIELDS = {
     "cond": "e:c e:t e:e", "isOp": "bool:neg e:a e:b",
     "inOp": "bool:neg e:a e:b", "starred": "e:a",
     "kwargE": "str:n e:a", "dstarred": "e:a",
+    # spec 011 W2 (research.md §31): element-typed C pointer operations.
+    "tagElem": "e:a nat:size", "ptrAdd": "e:a e:b nat:size",
+    "ptrDiff": "e:a e:b nat:size", "ptrCmp": "str:op e:a e:b nat:size",
 }
 _STMT_FIELDS = {
     "skip": "", "brk": "", "cont": "", "holeS": "str:label",
@@ -180,7 +184,13 @@ _STMT_FIELDS = {
     "setGlobal": "str:x e:e", "declGlobal": "str:x",
 }
 _HEADS = {"callV": "callValue", "exprS": "expr", "holeS": "hole"}
-_ATOMS = {"str": lean_str, "bool": lean_bool}
+def lean_nat(n) -> str:
+    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        raise ValueError(f"expected a natural number, got {n!r}")
+    return str(n)
+
+
+_ATOMS = {"str": lean_str, "bool": lean_bool, "nat": lean_nat}
 
 
 def _shape(n, kind, fields):
@@ -581,6 +591,9 @@ def render_func(f, nm) -> list:
 def _run_main():
     src, dst = sys.argv[1], sys.argv[2]
     module = sys.argv[3] if len(sys.argv) > 3 else "Translated"
+    reason = analysis_only_reason(src)
+    if reason:
+        raise SystemExit(refuse_message(src, reason))
     funcs = lower_generators(deep_json.load(src))
     dialect = infer_dialect(funcs)
     if dialect == '.python':

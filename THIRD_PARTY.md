@@ -29,3 +29,13 @@ runtime bundle and are not relicensed by Autoform's Apache license. This file
 inventories the CLI distribution; it is not a completed license review of every
 historical corpus or of a customer's analyzed repository. Preserve original
 repository license obligations when distributing source or translated models.
+
+## Mirrored toolchains
+
+The installer (`install.sh`, `autoform setup`) downloads Joern, the Lean toolchain, elan, a Temurin
+JDK, a standalone CPython, the Lean package sources and the Python wheels autoform depends on from
+a GitHub Release of this repository (`toolchains.json`, `docs/mirror.md`). That Release is a
+redistribution of **unmodified** copies of those files; each archive carries its publisher's own
+license and notice files, and nothing in it is relicensed by Autoform's Apache license. Their
+licenses are recorded per component in `toolchains.json`. A maintainer publishing the Release is
+the distributor and is responsible for preserving those notices (`docs/mirror.md`).

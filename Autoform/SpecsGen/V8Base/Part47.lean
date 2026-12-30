@@ -19,7 +19,7 @@ theorem idempotent_v8_base_internal_MakeStrictNum_StrictNumeric_T_at_FUEL : ((do
 -- Transported to every fuel budget at or above FUEL.
 theorem idempotent_v8_base_internal_MakeStrictNum_StrictNumeric_T : ∀ fuel, FUEL ≤ fuel → ((dom_idempotent_v8_base_internal_MakeStrictNum_StrictNumeric_T).all (lawIdempotent C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gIdem C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawIdempotent C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawIdempotent C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
+  exact all_transfer dom_idempotent_v8_base_internal_MakeStrictNum_StrictNumeric_T (gIdem C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawIdempotent C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawIdempotent C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
     (fun c hgc hlc =>
       lawIdempotent_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_internal_MakeStrictNum_StrictNumeric_T_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -37,7 +37,7 @@ theorem involutive_v8_base_internal_MakeStrictNum_StrictNumeric_T_at_FUEL : ((do
 -- Transported to every fuel budget at or above FUEL.
 theorem involutive_v8_base_internal_MakeStrictNum_StrictNumeric_T : ∀ fuel, FUEL ≤ fuel → ((dom_involutive_v8_base_internal_MakeStrictNum_StrictNumeric_T).all (lawInvolutive C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gInvol C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawInvolutive C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawInvolutive C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
+  exact all_transfer dom_involutive_v8_base_internal_MakeStrictNum_StrictNumeric_T (gInvol C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawInvolutive C FUEL f_v8_base_internal_MakeStrictNum_StrictNumeric_T_) (lawInvolutive C fuel f_v8_base_internal_MakeStrictNum_StrictNumeric_T_)
     (fun c hgc hlc =>
       lawInvolutive_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_internal_MakeStrictNum_StrictNumeric_T_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

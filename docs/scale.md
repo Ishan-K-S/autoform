@@ -1,6 +1,6 @@
 # Scale: behaviour on a large codebase
 
-Every number in `README.md` and `STRATEGY.md` comes from one corpus: `cachetools`, 1,637
+Every number in `docs/status.md` and `STRATEGY.md` comes from one corpus: `cachetools`, 1,637
 lines, 238 functions at the time of writing (now 209). "Point it at an arbitrary codebase"
 was never tested. This document records that test, on seven open-source Python
 repositories from 8.8k to 165k lines. Figures move with every change to the pipeline;
@@ -67,7 +67,7 @@ below).
 
 | repo | functions | hole-free | call-closed (verifiable core) | holes | AST nodes | dynamic-hole risk |
 |---|--:|--:|--:|--:|--:|--:|
-| `cachetools` (published) | 209 | 207 (99%) | 107 (51%) | 3 | 6,056 | 1,191 |
+| `cachetools` (published) | 209 | 207 (99%) | 108 (52%) | 3 | 6,056 | 1,191 |
 | `sqlparse` | 700    | 295 (42%) | 163 (23%) | 1,163  | 25,072  | 4,387 |
 | `requests` | 847    | 342 (40%) | 117 (14%) | 1,512  | 27,039  | 4,658 |
 | `flask`    | 1,731  | 1,005 (58%) | 624 (36%) | 2,200 | 39,284 | 6,557 |
@@ -238,7 +238,7 @@ failed, never OOM'd and never timed out on any target.**
   and consistent with the `Program.table` finding, but it is **unmeasured**.
 * **`assure.sh`** end to end (axiom sweep, mutation gate, SACM) on a large corpus. Only
   the `autoform.sh` stages were run.
-* **Conformance percentages at scale.** The 100% figures in `README.md` remain
+* **Conformance percentages at scale.** The 100% figures in `docs/status.md` remain
   `cachetools`-only. Nothing here confirms or refutes them on a larger corpus.
 
 ## Caveats on these runs

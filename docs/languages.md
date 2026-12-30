@@ -14,7 +14,7 @@ The current Joern numeric changes and their native-runtime checks are documented
 in [typed-numerics.md](typed-numerics.md); the historical measurements below have
 not been rerun against whole repositories.
 
-The README claims the CPG is "already a universal AST … *one* semantics and *one*
+`docs/architecture.md` claims the CPG is "already a universal AST … *one* semantics and *one*
 exporter cover all of them". Until this run, everything measured was Python (`cachetools`)
 plus a five-function hand-written C file. This document records what the unmodified
 pipeline (`./autoform.sh`) did when pointed at real code in the other languages.
@@ -185,7 +185,7 @@ module says `Source dialect: .python`:
 | `md(-7, 3)` (`a % b`) | `-1` | **`2`** |
 | `half(-7, 2)` (`a / b`) | `-3.5` | **`-4`** |
 
-This is the `fmod(6, -9)` bug the README records catching, re-entering through the
+This is the `fmod(6, -9)` bug `docs/findings.md` records catching, re-entering through the
 extension table. Verdict: **wrong**. The default should be a refusal, not Python.
 
 ### 3. JavaScript numbers are IEEE doubles; Core gives them 32-bit C integers

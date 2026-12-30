@@ -1,6 +1,6 @@
-# Installing and running autoform
+# Running autoform
 
-For pip installation, the installed `autoform` command, and CI-built wheels, see
+To install, see [install.md](install.md). For how the Python package is built and released, see
 [packaging.md](packaging.md). The shell commands below run from a checkout.
 The Git URL and assurance workflow automatically inventories and dispatches supported
 languages; see [repository analysis](repository-analysis.md) for mixed-language scope
@@ -26,83 +26,35 @@ move with every change; where a document and an artifact disagree, the artifact 
 
 ## 1. Prerequisites
 
-### Lean, via `elan`
+### Lean and Joern: `autoform setup`
 
-The toolchain is pinned in `lean-toolchain` (Lean 4.30.0-rc1 at the time of writing).
-Install `elan` and let it read the pin:
+Installation is covered in one place, [install.md](install.md): `autoform setup` installs the
+pinned Lean toolchain (with `leanchecker`, which ships with it), the pinned Joern release and, if
+you have no JDK 17+, a JDK, all from the project's own mirror, and `autoform doctor` checks the
+result. From a checkout the same command works: `python -m pip install -e . && autoform setup`.
 
-```sh
-curl -sSfL https://elan.lean-lang.org/elan-init.sh -o elan-init.sh
-sh elan-init.sh -y --default-toolchain "$(cat lean-toolchain)"
-export PATH="$HOME/.elan/bin:$PATH"
-lean --version && lake --version
-```
-
-`leanchecker` — the independent kernel replay used by the trust audit — **ships with the
-toolchain** (v4.28.0+). There is nothing to install and no Homebrew formula; the
-standalone `lean4checker` is deprecated. Verify:
+**Both pins are load-bearing.** `lean-toolchain` and `joern-version` name the versions every
+artifact was produced with. The neutral AST is a *function of the front end*: which nodes exist,
+how `fullName`s resolve, whether `IS_VARIADIC` is set, whether an absent clause is elided. Two
+machines running different Joern builds produce different `ast-*.json` from identical source, and
+until the pin existed nothing would have shown it.
 
 ```sh
-command -v leanchecker
-```
-
-Then build. The first build fetches and compiles Specimen and Plausible and is slow;
-subsequent builds are incremental.
-
-```sh
-lake build
-```
-
-### Joern — pinned, like the Lean toolchain
-
-Joern supplies the code property graph that is this project's universal front end. It is a
-**~1.7 GB download**. The source-runtime CI workflow caches the pinned distribution
-and runs all eight source fixtures; the main library build does not need Joern.
-
-**The version is pinned in `joern-version`, and the pin is load-bearing.** The neutral AST
-is a *function of the front end*: which nodes exist, how `fullName`s resolve, whether
-`IS_VARIADIC` is set, whether an absent clause is elided. Two machines running different
-Joern builds produce different `ast-*.json` from identical source, and until this pin
-existed nothing would have shown it. Treat it exactly as you treat `lean-toolchain`.
-
-```sh
-cat joern-version                                  # 4.0.606
+cat joern-version                                   # 4.0.606
 python3 scripts/provenance.py joern-version --check # compares it to what is installed
 ```
 
-The check reads the version out of `$JOERN_HOME/joern-cli/lib/io.joern.joern-cli-*.jar`
-rather than booting `joern --version`: it is a fact about the bytes on disk, it takes
-milliseconds instead of a JVM start, and it catches the "installed nothing, exited 0"
-failure below, which a version banner cannot.
+The check reads the version from `$JOERN_HOME/joern-cli/lib/io.joern.joern-cli-*.jar` rather than
+booting `joern --version`: it is a fact about the bytes on disk, it takes milliseconds instead of
+a JVM start, and it catches an "installed nothing, exited 0" failure that a version banner cannot.
+Changing a pin is a deliberate act that invalidates every artifact: bump it, regenerate each
+`ast-*.json`, re-render each `Autoform/Generated/*.lean`, re-record provenance. §5 describes how
+that is checked.
 
-Changing the pin is a deliberate act that invalidates every artifact: bump it, regenerate
-each `ast-*.json`, re-render each `Autoform/Generated/*.lean`, re-record provenance. §5
-describes how that is checked.
-
-**On macOS arm64, do not trust the official installer.** `joern-install.sh` can **exit 0
-while having failed**, leaving no `joern-cli` directory and a shell that reports success.
-Fetch the release asset directly instead:
-
-```sh
-# pick a release from https://github.com/joernio/joern/releases (4.0.606 is known-good)
-curl -L -o joern-cli.zip \
-  https://github.com/joernio/joern/releases/download/v4.0.606/joern-cli.zip
-mkdir -p ~/joern && unzip -q joern-cli.zip -d ~/joern
-~/joern/joern-cli/joern --version
-```
-
-The scripts look for `"$JOERN_HOME/joern-cli"` with `JOERN_HOME` defaulting to `~/joern`,
-so the layout above needs no configuration. Joern needs a JDK (temurin 21 is what CI uses).
-
-On Linux the official installer generally works:
-
-```sh
-curl -L https://github.com/joernio/joern/releases/latest/download/joern-install.sh -o joern-install.sh
-chmod +x joern-install.sh && sudo ./joern-install.sh --without-plugins
-```
-
-Confirm the binary runs before believing the install — "exit 0" is the shape a silent
-failure takes.
+**Do not use Joern's own `joern-install.sh`.** It can exit 0 while having failed, leaving no
+`joern-cli` directory. This Joern release also publishes no generic `joern-cli.zip` (only
+per-platform archives), so older instructions that downloaded that name fail. `autoform setup`
+installs the right archive for your platform and verifies its SHA-256.
 
 ### The source tree the CPG was built from — a hard precondition
 

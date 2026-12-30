@@ -14,7 +14,11 @@ set_option maxHeartbeats 10000000
 set_option cbv.warning false
 set_option exponentiation.threshold 4096
 
-abbrev P : Program := Autoform.Generated.Cachetools.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.Cachetools.program.table
+abbrev P : Program := { Autoform.Generated.Cachetools.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -24,8 +28,12 @@ def h0 : Heap := [{ cls := "<globals>", fields := [("typedmethodkey", Autoform.C
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
 def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref,
-                 builtinBases := P.builtinBases }
+                 builtinBases := P.builtinBases, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 5000
 open Autoform.Generated.Cachetools
 
@@ -94,7 +102,7 @@ theorem conform_cachetools___init___py__module__Cache___contains : ∀ fuel, FUE
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___contains).all (lawConform C 8 f_cachetools___init___py__module__Cache___contains__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache___contains__) (lawConform C 8 f_cachetools___init___py__module__Cache___contains__) (lawConform C fuel f_cachetools___init___py__module__Cache___contains__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___contains (gRunObs C 8 f_cachetools___init___py__module__Cache___contains__) (lawConform C 8 f_cachetools___init___py__module__Cache___contains__) (lawConform C fuel f_cachetools___init___py__module__Cache___contains__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -117,7 +125,7 @@ theorem conform_cachetools___init___py__module__Cache___delitem : ∀ fuel, FUEL
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___delitem).all (lawConform C 8 f_cachetools___init___py__module__Cache___delitem__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache___delitem__) (lawConform C 8 f_cachetools___init___py__module__Cache___delitem__) (lawConform C fuel f_cachetools___init___py__module__Cache___delitem__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___delitem (gRunObs C 8 f_cachetools___init___py__module__Cache___delitem__) (lawConform C 8 f_cachetools___init___py__module__Cache___delitem__) (lawConform C fuel f_cachetools___init___py__module__Cache___delitem__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -139,7 +147,7 @@ theorem conform_cachetools___init___py__module__Cache___getitem : ∀ fuel, FUEL
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___getitem).all (lawConform C 16 f_cachetools___init___py__module__Cache___getitem__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__Cache___getitem__) (lawConform C 16 f_cachetools___init___py__module__Cache___getitem__) (lawConform C fuel f_cachetools___init___py__module__Cache___getitem__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___getitem (gRunObs C 16 f_cachetools___init___py__module__Cache___getitem__) (lawConform C 16 f_cachetools___init___py__module__Cache___getitem__) (lawConform C fuel f_cachetools___init___py__module__Cache___getitem__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -162,7 +170,7 @@ theorem conform_cachetools___init___py__module__Cache___init : ∀ fuel, FUEL �
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___init).all (lawConform C 16 f_cachetools___init___py__module__Cache___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__Cache___init__) (lawConform C 16 f_cachetools___init___py__module__Cache___init__) (lawConform C fuel f_cachetools___init___py__module__Cache___init__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___init (gRunObs C 16 f_cachetools___init___py__module__Cache___init__) (lawConform C 16 f_cachetools___init___py__module__Cache___init__) (lawConform C fuel f_cachetools___init___py__module__Cache___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -181,7 +189,7 @@ theorem conform_cachetools___init___py__module__Cache___len : ∀ fuel, FUEL ≤
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___len).all (lawConform C 8 f_cachetools___init___py__module__Cache___len__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache___len__) (lawConform C 8 f_cachetools___init___py__module__Cache___len__) (lawConform C fuel f_cachetools___init___py__module__Cache___len__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___len (gRunObs C 8 f_cachetools___init___py__module__Cache___len__) (lawConform C 8 f_cachetools___init___py__module__Cache___len__) (lawConform C fuel f_cachetools___init___py__module__Cache___len__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -203,7 +211,7 @@ theorem conform_cachetools___init___py__module__Cache___missing : ∀ fuel, FUEL
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache___missing).all (lawConform C 8 f_cachetools___init___py__module__Cache___missing__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache___missing__) (lawConform C 8 f_cachetools___init___py__module__Cache___missing__) (lawConform C fuel f_cachetools___init___py__module__Cache___missing__)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache___missing (gRunObs C 8 f_cachetools___init___py__module__Cache___missing__) (lawConform C 8 f_cachetools___init___py__module__Cache___missing__) (lawConform C fuel f_cachetools___init___py__module__Cache___missing__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -222,7 +230,7 @@ theorem conform_cachetools___init___py__module__Cache_currsize : ∀ fuel, FUEL 
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache_currsize).all (lawConform C 8 f_cachetools___init___py__module__Cache_currsize) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache_currsize) (lawConform C 8 f_cachetools___init___py__module__Cache_currsize) (lawConform C fuel f_cachetools___init___py__module__Cache_currsize)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache_currsize (gRunObs C 8 f_cachetools___init___py__module__Cache_currsize) (lawConform C 8 f_cachetools___init___py__module__Cache_currsize) (lawConform C fuel f_cachetools___init___py__module__Cache_currsize)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -245,7 +253,7 @@ theorem conform_cachetools___init___py__module__Cache_get : ∀ fuel, FUEL ≤ f
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache_get).all (lawConform C 8 f_cachetools___init___py__module__Cache_get) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache_get) (lawConform C 8 f_cachetools___init___py__module__Cache_get) (lawConform C fuel f_cachetools___init___py__module__Cache_get)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache_get (gRunObs C 8 f_cachetools___init___py__module__Cache_get) (lawConform C 8 f_cachetools___init___py__module__Cache_get) (lawConform C fuel f_cachetools___init___py__module__Cache_get)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -264,7 +272,7 @@ theorem conform_cachetools___init___py__module__Cache_maxsize : ∀ fuel, FUEL �
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache_maxsize).all (lawConform C 8 f_cachetools___init___py__module__Cache_maxsize) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__Cache_maxsize) (lawConform C 8 f_cachetools___init___py__module__Cache_maxsize) (lawConform C fuel f_cachetools___init___py__module__Cache_maxsize)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache_maxsize (gRunObs C 8 f_cachetools___init___py__module__Cache_maxsize) (lawConform C 8 f_cachetools___init___py__module__Cache_maxsize) (lawConform C fuel f_cachetools___init___py__module__Cache_maxsize)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -287,7 +295,7 @@ theorem conform_cachetools___init___py__module__Cache_pop : ∀ fuel, FUEL ≤ f
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache_pop).all (lawConform C 16 f_cachetools___init___py__module__Cache_pop) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__Cache_pop) (lawConform C 16 f_cachetools___init___py__module__Cache_pop) (lawConform C fuel f_cachetools___init___py__module__Cache_pop)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache_pop (gRunObs C 16 f_cachetools___init___py__module__Cache_pop) (lawConform C 16 f_cachetools___init___py__module__Cache_pop) (lawConform C fuel f_cachetools___init___py__module__Cache_pop)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -306,7 +314,7 @@ theorem conform_cachetools___init___py__module__Cache_setdefault : ∀ fuel, FUE
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__Cache_setdefault).all (lawConform C 16 f_cachetools___init___py__module__Cache_setdefault) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__Cache_setdefault) (lawConform C 16 f_cachetools___init___py__module__Cache_setdefault) (lawConform C fuel f_cachetools___init___py__module__Cache_setdefault)
+  exact all_transfer dom_conform_cachetools___init___py__module__Cache_setdefault (gRunObs C 16 f_cachetools___init___py__module__Cache_setdefault) (lawConform C 16 f_cachetools___init___py__module__Cache_setdefault) (lawConform C fuel f_cachetools___init___py__module__Cache_setdefault)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -325,7 +333,7 @@ theorem conform_cachetools___init___py__module__RRCache_choice : ∀ fuel, FUEL 
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__RRCache_choice).all (lawConform C 8 f_cachetools___init___py__module__RRCache_choice) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__RRCache_choice) (lawConform C 8 f_cachetools___init___py__module__RRCache_choice) (lawConform C fuel f_cachetools___init___py__module__RRCache_choice)
+  exact all_transfer dom_conform_cachetools___init___py__module__RRCache_choice (gRunObs C 8 f_cachetools___init___py__module__RRCache_choice) (lawConform C 8 f_cachetools___init___py__module__RRCache_choice) (lawConform C fuel f_cachetools___init___py__module__RRCache_choice)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -348,7 +356,7 @@ theorem conform_cachetools___init___py__module__TLRUCache__Item___init : ∀ fue
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TLRUCache__Item___init).all (lawConform C 8 f_cachetools___init___py__module__TLRUCache__Item___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__TLRUCache__Item___init__) (lawConform C 8 f_cachetools___init___py__module__TLRUCache__Item___init__) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__Item___init__)
+  exact all_transfer dom_conform_cachetools___init___py__module__TLRUCache__Item___init (gRunObs C 8 f_cachetools___init___py__module__TLRUCache__Item___init__) (lawConform C 8 f_cachetools___init___py__module__TLRUCache__Item___init__) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__Item___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -371,7 +379,7 @@ theorem conform_cachetools___init___py__module__TLRUCache__TLRUCache__delitem : 
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TLRUCache__TLRUCache__delitem).all (lawConform C 16 f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem) (lawConform C 16 f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem)
+  exact all_transfer dom_conform_cachetools___init___py__module__TLRUCache__TLRUCache__delitem (gRunObs C 16 f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem) (lawConform C 16 f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__TLRUCache__delitem)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -394,7 +402,7 @@ theorem conform_cachetools___init___py__module__TLRUCache__TLRUCache__getitem : 
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TLRUCache__TLRUCache__getitem).all (lawConform C 8 f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem) (lawConform C 8 f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem)
+  exact all_transfer dom_conform_cachetools___init___py__module__TLRUCache__TLRUCache__getitem (gRunObs C 8 f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem) (lawConform C 8 f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem) (lawConform C fuel f_cachetools___init___py__module__TLRUCache__TLRUCache__getitem)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -417,7 +425,7 @@ theorem conform_cachetools___init___py__module__TLRUCache___contains : ∀ fuel,
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TLRUCache___contains).all (lawConform C 16 f_cachetools___init___py__module__TLRUCache___contains__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__TLRUCache___contains__) (lawConform C 16 f_cachetools___init___py__module__TLRUCache___contains__) (lawConform C fuel f_cachetools___init___py__module__TLRUCache___contains__)
+  exact all_transfer dom_conform_cachetools___init___py__module__TLRUCache___contains (gRunObs C 16 f_cachetools___init___py__module__TLRUCache___contains__) (lawConform C 16 f_cachetools___init___py__module__TLRUCache___contains__) (lawConform C fuel f_cachetools___init___py__module__TLRUCache___contains__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -440,7 +448,7 @@ theorem conform_cachetools___init___py__module__TTLCache__Link___init : ∀ fuel
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TTLCache__Link___init).all (lawConform C 4 f_cachetools___init___py__module__TTLCache__Link___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools___init___py__module__TTLCache__Link___init__) (lawConform C 4 f_cachetools___init___py__module__TTLCache__Link___init__) (lawConform C fuel f_cachetools___init___py__module__TTLCache__Link___init__)
+  exact all_transfer dom_conform_cachetools___init___py__module__TTLCache__Link___init (gRunObs C 4 f_cachetools___init___py__module__TTLCache__Link___init__) (lawConform C 4 f_cachetools___init___py__module__TTLCache__Link___init__) (lawConform C fuel f_cachetools___init___py__module__TTLCache__Link___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -463,7 +471,7 @@ theorem conform_cachetools___init___py__module__TTLCache__TTLCache__getlink : �
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TTLCache__TTLCache__getlink).all (lawConform C 8 f_cachetools___init___py__module__TTLCache__TTLCache__getlink) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__TTLCache__TTLCache__getlink) (lawConform C 8 f_cachetools___init___py__module__TTLCache__TTLCache__getlink) (lawConform C fuel f_cachetools___init___py__module__TTLCache__TTLCache__getlink)
+  exact all_transfer dom_conform_cachetools___init___py__module__TTLCache__TTLCache__getlink (gRunObs C 8 f_cachetools___init___py__module__TTLCache__TTLCache__getlink) (lawConform C 8 f_cachetools___init___py__module__TTLCache__TTLCache__getlink) (lawConform C fuel f_cachetools___init___py__module__TTLCache__TTLCache__getlink)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -485,7 +493,7 @@ theorem conform_cachetools___init___py__module__TTLCache___contains : ∀ fuel, 
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TTLCache___contains).all (lawConform C 16 f_cachetools___init___py__module__TTLCache___contains__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools___init___py__module__TTLCache___contains__) (lawConform C 16 f_cachetools___init___py__module__TTLCache___contains__) (lawConform C fuel f_cachetools___init___py__module__TTLCache___contains__)
+  exact all_transfer dom_conform_cachetools___init___py__module__TTLCache___contains (gRunObs C 16 f_cachetools___init___py__module__TTLCache___contains__) (lawConform C 16 f_cachetools___init___py__module__TTLCache___contains__) (lawConform C fuel f_cachetools___init___py__module__TTLCache___contains__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -504,7 +512,7 @@ theorem conform_cachetools___init___py__module__TTLCache_ttl : ∀ fuel, FUEL �
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module__TTLCache_ttl).all (lawConform C 8 f_cachetools___init___py__module__TTLCache_ttl) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module__TTLCache_ttl) (lawConform C 8 f_cachetools___init___py__module__TTLCache_ttl) (lawConform C fuel f_cachetools___init___py__module__TTLCache_ttl)
+  exact all_transfer dom_conform_cachetools___init___py__module__TTLCache_ttl (gRunObs C 8 f_cachetools___init___py__module__TTLCache_ttl) (lawConform C 8 f_cachetools___init___py__module__TTLCache_ttl) (lawConform C fuel f_cachetools___init___py__module__TTLCache_ttl)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -526,7 +534,7 @@ theorem conform_cachetools___init___py__module___DefaultSize___getitem : ∀ fue
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___DefaultSize___getitem).all (lawConform C 4 f_cachetools___init___py__module___DefaultSize___getitem__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools___init___py__module___DefaultSize___getitem__) (lawConform C 4 f_cachetools___init___py__module___DefaultSize___getitem__) (lawConform C fuel f_cachetools___init___py__module___DefaultSize___getitem__)
+  exact all_transfer dom_conform_cachetools___init___py__module___DefaultSize___getitem (gRunObs C 4 f_cachetools___init___py__module___DefaultSize___getitem__) (lawConform C 4 f_cachetools___init___py__module___DefaultSize___getitem__) (lawConform C fuel f_cachetools___init___py__module___DefaultSize___getitem__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -549,7 +557,7 @@ theorem conform_cachetools___init___py__module___DefaultSize___setitem : ∀ fue
   have hk : 2 ≤ fuel := Nat.le_trans (by decide : 2 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___DefaultSize___setitem).all (lawConform C 2 f_cachetools___init___py__module___DefaultSize___setitem__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 2 f_cachetools___init___py__module___DefaultSize___setitem__) (lawConform C 2 f_cachetools___init___py__module___DefaultSize___setitem__) (lawConform C fuel f_cachetools___init___py__module___DefaultSize___setitem__)
+  exact all_transfer dom_conform_cachetools___init___py__module___DefaultSize___setitem (gRunObs C 2 f_cachetools___init___py__module___DefaultSize___setitem__) (lawConform C 2 f_cachetools___init___py__module___DefaultSize___setitem__) (lawConform C fuel f_cachetools___init___py__module___DefaultSize___setitem__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -568,7 +576,7 @@ theorem conform_cachetools___init___py__module___DefaultSize_clear : ∀ fuel, F
   have hk : 2 ≤ fuel := Nat.le_trans (by decide : 2 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___DefaultSize_clear).all (lawConform C 2 f_cachetools___init___py__module___DefaultSize_clear) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 2 f_cachetools___init___py__module___DefaultSize_clear) (lawConform C 2 f_cachetools___init___py__module___DefaultSize_clear) (lawConform C fuel f_cachetools___init___py__module___DefaultSize_clear)
+  exact all_transfer dom_conform_cachetools___init___py__module___DefaultSize_clear (gRunObs C 2 f_cachetools___init___py__module___DefaultSize_clear) (lawConform C 2 f_cachetools___init___py__module___DefaultSize_clear) (lawConform C fuel f_cachetools___init___py__module___DefaultSize_clear)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -591,7 +599,7 @@ theorem conform_cachetools___init___py__module___DefaultSize_pop : ∀ fuel, FUE
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___DefaultSize_pop).all (lawConform C 4 f_cachetools___init___py__module___DefaultSize_pop) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools___init___py__module___DefaultSize_pop) (lawConform C 4 f_cachetools___init___py__module___DefaultSize_pop) (lawConform C fuel f_cachetools___init___py__module___DefaultSize_pop)
+  exact all_transfer dom_conform_cachetools___init___py__module___DefaultSize_pop (gRunObs C 4 f_cachetools___init___py__module___DefaultSize_pop) (lawConform C 4 f_cachetools___init___py__module___DefaultSize_pop) (lawConform C fuel f_cachetools___init___py__module___DefaultSize_pop)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -613,7 +621,7 @@ theorem conform_cachetools___init___py__module___TimedCache__Timer___enter : ∀
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___TimedCache__Timer___enter).all (lawConform C 8 f_cachetools___init___py__module___TimedCache__Timer___enter__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module___TimedCache__Timer___enter__) (lawConform C 8 f_cachetools___init___py__module___TimedCache__Timer___enter__) (lawConform C fuel f_cachetools___init___py__module___TimedCache__Timer___enter__)
+  exact all_transfer dom_conform_cachetools___init___py__module___TimedCache__Timer___enter (gRunObs C 8 f_cachetools___init___py__module___TimedCache__Timer___enter__) (lawConform C 8 f_cachetools___init___py__module___TimedCache__Timer___enter__) (lawConform C fuel f_cachetools___init___py__module___TimedCache__Timer___enter__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -636,7 +644,7 @@ theorem conform_cachetools___init___py__module___TimedCache__Timer___init : ∀ 
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___TimedCache__Timer___init).all (lawConform C 4 f_cachetools___init___py__module___TimedCache__Timer___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools___init___py__module___TimedCache__Timer___init__) (lawConform C 4 f_cachetools___init___py__module___TimedCache__Timer___init__) (lawConform C fuel f_cachetools___init___py__module___TimedCache__Timer___init__)
+  exact all_transfer dom_conform_cachetools___init___py__module___TimedCache__Timer___init (gRunObs C 4 f_cachetools___init___py__module___TimedCache__Timer___init__) (lawConform C 4 f_cachetools___init___py__module___TimedCache__Timer___init__) (lawConform C fuel f_cachetools___init___py__module___TimedCache__Timer___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -659,7 +667,7 @@ theorem conform_cachetools___init___py__module___TimedCache_expire : ∀ fuel, F
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___TimedCache_expire).all (lawConform C 8 f_cachetools___init___py__module___TimedCache_expire) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module___TimedCache_expire) (lawConform C 8 f_cachetools___init___py__module___TimedCache_expire) (lawConform C fuel f_cachetools___init___py__module___TimedCache_expire)
+  exact all_transfer dom_conform_cachetools___init___py__module___TimedCache_expire (gRunObs C 8 f_cachetools___init___py__module___TimedCache_expire) (lawConform C 8 f_cachetools___init___py__module___TimedCache_expire) (lawConform C fuel f_cachetools___init___py__module___TimedCache_expire)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -678,7 +686,7 @@ theorem conform_cachetools___init___py__module___TimedCache_timer : ∀ fuel, FU
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools___init___py__module___TimedCache_timer).all (lawConform C 8 f_cachetools___init___py__module___TimedCache_timer) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_cachetools___init___py__module___TimedCache_timer) (lawConform C 8 f_cachetools___init___py__module___TimedCache_timer) (lawConform C fuel f_cachetools___init___py__module___TimedCache_timer)
+  exact all_transfer dom_conform_cachetools___init___py__module___TimedCache_timer (gRunObs C 8 f_cachetools___init___py__module___TimedCache_timer) (lawConform C 8 f_cachetools___init___py__module___TimedCache_timer) (lawConform C fuel f_cachetools___init___py__module___TimedCache_timer)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -701,7 +709,7 @@ theorem conform_cachetools__cachedmethod_py__module___none : ∀ fuel, FUEL ≤ 
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools__cachedmethod_py__module___none).all (lawConform C 4 f_cachetools__cachedmethod_py__module___none) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools__cachedmethod_py__module___none) (lawConform C 4 f_cachetools__cachedmethod_py__module___none) (lawConform C fuel f_cachetools__cachedmethod_py__module___none)
+  exact all_transfer dom_conform_cachetools__cachedmethod_py__module___none (gRunObs C 4 f_cachetools__cachedmethod_py__module___none) (lawConform C 4 f_cachetools__cachedmethod_py__module___none) (lawConform C fuel f_cachetools__cachedmethod_py__module___none)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -720,7 +728,7 @@ theorem conform_cachetools_func_py__module___UnboundTTLCache_maxsize : ∀ fuel,
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools_func_py__module___UnboundTTLCache_maxsize).all (lawConform C 4 f_cachetools_func_py__module___UnboundTTLCache_maxsize) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_cachetools_func_py__module___UnboundTTLCache_maxsize) (lawConform C 4 f_cachetools_func_py__module___UnboundTTLCache_maxsize) (lawConform C fuel f_cachetools_func_py__module___UnboundTTLCache_maxsize)
+  exact all_transfer dom_conform_cachetools_func_py__module___UnboundTTLCache_maxsize (gRunObs C 4 f_cachetools_func_py__module___UnboundTTLCache_maxsize) (lawConform C 4 f_cachetools_func_py__module___UnboundTTLCache_maxsize) (lawConform C fuel f_cachetools_func_py__module___UnboundTTLCache_maxsize)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -743,7 +751,7 @@ theorem conform_cachetools_keys_py__module__hashkey : ∀ fuel, FUEL ≤ fuel �
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools_keys_py__module__hashkey).all (lawConform C 16 f_cachetools_keys_py__module__hashkey) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools_keys_py__module__hashkey) (lawConform C 16 f_cachetools_keys_py__module__hashkey) (lawConform C fuel f_cachetools_keys_py__module__hashkey)
+  exact all_transfer dom_conform_cachetools_keys_py__module__hashkey (gRunObs C 16 f_cachetools_keys_py__module__hashkey) (lawConform C 16 f_cachetools_keys_py__module__hashkey) (lawConform C fuel f_cachetools_keys_py__module__hashkey)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -766,7 +774,7 @@ theorem conform_cachetools_keys_py__module__methodkey : ∀ fuel, FUEL ≤ fuel 
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_cachetools_keys_py__module__methodkey).all (lawConform C 16 f_cachetools_keys_py__module__methodkey) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_cachetools_keys_py__module__methodkey) (lawConform C 16 f_cachetools_keys_py__module__methodkey) (lawConform C fuel f_cachetools_keys_py__module__methodkey)
+  exact all_transfer dom_conform_cachetools_keys_py__module__methodkey (gRunObs C 16 f_cachetools_keys_py__module__methodkey) (lawConform C 16 f_cachetools_keys_py__module__methodkey) (lawConform C fuel f_cachetools_keys_py__module__methodkey)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)

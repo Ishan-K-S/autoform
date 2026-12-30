@@ -1,0 +1,14 @@
+# Parse-time stubs for SQLite (spec 011 US5). One `NAME=VALUE` per line; '#' lines ignored.
+# Consumed by autoform.sh via PARSE_STUBS=stubs/sqlite-parse-defines.txt (comma-splitting
+# CPP_DEFINES cannot hold the function-like va_arg entry below).
+#
+# Tcl macros from <tcl.h>, which Joern cannot see: without these, every Tcl command
+# function definition (test1.c, test_malloc.c, tclsqlite.c, ...) is a CASTProblemDeclaration
+# and never exported as a function. Empty macro values are rejected by c2cpg, hence /**/.
+SQLITE_TCLAPI=/**/
+CONST=const
+EXTERN=extern
+# va_arg's second argument is a TYPE, which the parser rejects as an expression. Rewritten to
+# an ordinary call to an unresolved function, so the translation treats the value as an
+# unknown external result (counted in dynamicHoleRisk), never as a known value.
+va_arg(ap,t)=__va_arg(ap)

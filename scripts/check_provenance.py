@@ -67,6 +67,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance as P  # noqa: E402
+from analysis_marker import analysis_only_reason, refuse_message  # noqa: E402
 
 BASELINE = "provenance/unattributed.json"
 
@@ -181,6 +182,12 @@ def main() -> int:
 
     for art in artifacts:
         rel = art.name
+        reason = analysis_only_reason(art)
+        if reason:
+            # Checked before the LOCAL excuse: an analysis-only export must never sit
+            # where a published artifact is expected, tracked or not.
+            fail.append(refuse_message(rel, reason))
+            continue
         # Explicit selection requests validation even for a local ignored artifact.
         # Otherwise an absent record could make a targeted regeneration check vacuous.
         is_local = not selected and kind.get(str(art.relative_to(root))) == "ignored"

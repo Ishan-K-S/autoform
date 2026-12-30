@@ -17,7 +17,7 @@ theorem identity_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_Sta
 -- Transported to every fuel budget at or above FUEL.
 theorem identity_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot : ∀ fuel, FUEL ≤ fuel → ((dom_identity_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot).all (lawIdentity C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdentity C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdentity C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)
+  exact all_transfer dom_identity_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot (gRun C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdentity C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdentity C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)
     (fun c hgc hlc =>
       lawIdentity_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -35,7 +35,7 @@ theorem idempotent_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_S
 -- Transported to every fuel budget at or above FUEL.
 theorem idempotent_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot : ∀ fuel, FUEL ≤ fuel → ((dom_idempotent_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot).all (lawIdempotent C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gIdem C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdempotent C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdempotent C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)
+  exact all_transfer dom_idempotent_alStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot (gIdem C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdempotent C FUEL f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_) (lawIdempotent C fuel f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_)
     (fun c hgc hlc =>
       lawIdempotent_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_Stack_GetRealStackAddressForSlot_v8_base_Stack_StackSlot_v8_base_Stack_StackSlot_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

@@ -104,8 +104,8 @@ def detect_joern() -> dict:
     if not lib.is_dir():
         raise JoernAbsent(
             f"no Joern at {lib} (JOERN_HOME={os.environ.get('JOERN_HOME', '<unset>')}, "
-            f"default ~/joern). See docs/running.md; note that joern-install.sh can exit "
-            f"0 having installed nothing."
+            f"default ~/joern). Run `autoform setup` (docs/install.md); note that "
+            f"joern-install.sh can exit 0 having installed nothing."
         )
     names = os.listdir(lib)
     vers = [m.group(1) for m in (_JAR_RE.match(n) for n in names) if m]
@@ -261,6 +261,11 @@ def cmd_record(args) -> int:
     if not artifact.is_file():
         print(f"provenance: no such artifact {artifact}", file=sys.stderr)
         return 2
+    from analysis_marker import analysis_only_reason, refuse_message
+    reason = analysis_only_reason(artifact)
+    if reason:
+        print(f"provenance: {refuse_message(artifact, reason)}", file=sys.stderr)
+        return 2
     src = Path(args.source).resolve()
     if not src.exists():
         print(f"provenance: source tree {src} does not exist; a provenance record whose "
@@ -334,7 +339,7 @@ def cmd_joern_version(args) -> int:
                   f"`joern-version` pins {want}. The neutral AST is a function of the "
                   f"front end: regenerating with this build may change ast-*.json for "
                   f"reasons that have nothing to do with the source. Install the pinned "
-                  f"release (docs/running.md) or change the pin deliberately and "
+                  f"release (`autoform setup`, docs/install.md) or change the pin deliberately and "
                   f"regenerate every artifact.", file=sys.stderr)
             return 1
         print(f"joern-version: matches pin ({want})")

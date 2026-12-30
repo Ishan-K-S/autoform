@@ -6,7 +6,7 @@ Paying for support does not change a theorem's assumptions, convert an open
 obligation into a proof, or extend a guarantee to unexamined code.
 
 Community bug reports and feature requests belong in the
-[issue tracker](https://github.com/mbhatt1/autoform/issues). Include the CLI
+[issue tracker](https://github.com/Ishan-K-S/autoform/issues). Include the CLI
 version, operating system, toolchain versions, exact command, selected source
 revision and a small reproducer. Attach redacted `summary.md`, `run.json` and
 the failing stage log. Review artifacts before sharing: they can contain source,
@@ -50,5 +50,5 @@ and both are fixable only from a reproducer. Please include:
 report that matches an entry there is still worth filing, because it means the fix
 did not hold. A report that the model *holed* where the runtime gave a value is a
 coverage gap, not a divergence, and belongs in the issue tracker under that label --
-those are ranked and priced in `README.md`'s gap table.
+those are ranked and priced in `docs/status.md`'s gap table.
 

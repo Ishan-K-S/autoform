@@ -39,12 +39,12 @@ test = ["pytest>=8,<9", "build>=1.2,<2", "twine>=6,<7", "packaging>=24,<27", "to
 autoform = "autoform.cli:main"
 
 [project.urls]
-Repository = "https://github.com/mbhatt1/autoform"
-Issues = "https://github.com/mbhatt1/autoform/issues"
-Documentation = "https://github.com/mbhatt1/autoform/blob/main/docs/README.md"
-Installation = "https://github.com/mbhatt1/autoform/blob/main/docs/packaging.md"
-Support = "https://github.com/mbhatt1/autoform/blob/main/SUPPORT.md"
-Security = "https://github.com/mbhatt1/autoform/blob/main/SECURITY.md"
+Repository = "https://github.com/Ishan-K-S/autoform"
+Issues = "https://github.com/Ishan-K-S/autoform/issues"
+Documentation = "https://github.com/Ishan-K-S/autoform/blob/main/docs/README.md"
+Installation = "https://github.com/Ishan-K-S/autoform/blob/main/docs/install.md"
+Support = "https://github.com/Ishan-K-S/autoform/blob/main/SUPPORT.md"
+Security = "https://github.com/Ishan-K-S/autoform/blob/main/SECURITY.md"
 
 [tool.pytest.ini_options]
 # Bare `pytest` at the repo root used to abort with hundreds of collection errors.

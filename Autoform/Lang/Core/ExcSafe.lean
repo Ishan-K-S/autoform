@@ -434,6 +434,28 @@ theorem allocBuiltin_ne_exn (ctx : Ctx) (cls : String) (b : BuiltinBase) (vs : L
   repeat' split at h
   all_goals cases h
 
+/-- Pointer arithmetic and comparison never raise: each returns a value or a hole. -/
+theorem ptrAddV_ne_exn (h : Heap) (s : Nat) (p k : Val) {v : Val} :
+    ptrAddV h s p k = .exn v → False := by
+  intro e
+  unfold ptrAddV at e
+  repeat' split at e
+  all_goals cases e
+
+theorem ptrDiffV_ne_exn (h : Heap) (s : Nat) (a b : Val) {v : Val} :
+    ptrDiffV h s a b = .exn v → False := by
+  intro e
+  unfold ptrDiffV at e
+  repeat' split at e
+  all_goals cases e
+
+theorem ptrCmpV_ne_exn (h : Heap) (s : Nat) (op : String) (a b : Val) {v : Val} :
+    ptrCmpV h s op a b = .exn v → False := by
+  intro e
+  unfold ptrCmpV at e
+  repeat' split at e
+  all_goals cases e
+
 /-- Python truth testing propagates only represented exceptions from its slot call. -/
 theorem evalTruthWith_excSafe {ctx : Ctx} {h h' : Heap} {value ex : Val}
     {apply : Func → Val → Heap × EResult}
@@ -491,7 +513,8 @@ off so the macro can name them. The alternatives, in order:
 1. constructor mismatch (`.val`, `.hole`, `.outOfFuel`, `.normal`, ... against `.exn`);
 2. a literal represented name (`IndexError`, `KeyError`, `TypeError`, `RuntimeError`);
 3. the result IS a recursive call -- an induction hypothesis applies to `hy` directly;
-4. an operator table -- `applyBinop`/`applyUnop`, or `allocBuiltin` (never raises);
+4. an operator table -- `applyBinop`/`applyUnop`, or `allocBuiltin` and the pointer
+   operations `ptrAddV`/`ptrDiffV`/`ptrCmpV` (never raise);
 5. the result is propagated from a recursive call whose equation `split` left in the
    context -- `cases hy` identifies the values, `assumption` finds the equation;
 6. the value came from `pythonRaise`, a builtin, or a container method;
@@ -513,6 +536,9 @@ macro "exc_close" : tactic => `(tactic| first
   | exact (applyBinop_excSafe hd _ _ _ (Prod.mk.inj hy).2).weaken
   | exact (applyUnop_excSafe hd _ _ (Prod.mk.inj hy).2).weaken
   | exact (allocBuiltin_ne_exn _ _ _ _ (Prod.mk.inj hy).2).elim
+  | exact (ptrAddV_ne_exn _ _ _ _ (Prod.mk.inj hy).2).elim
+  | exact (ptrDiffV_ne_exn _ _ _ _ (Prod.mk.inj hy).2).elim
+  | exact (ptrCmpV_ne_exn _ _ _ _ _ (Prod.mk.inj hy).2).elim
   | (cases hy; exact ihE _ hd (by assumption))
   | (cases hy; exact ihF _ hd (by assumption))
   | (cases hy; exact ihC _ hd (by assumption))

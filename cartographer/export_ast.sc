@@ -23,8 +23,11 @@
 
 import autoform.compiler.SourceCompiler
 
+// `whatIfNumeric=true` is ANALYSIS ONLY: it disables the `numeric:unknown-type` refusal
+// and marks the output `analysisOnly`, which the renderer and provenance tools refuse.
+// `factsDir` (default $AUTOFORM_FACTS_DIR) holds oracle-backed tables under layout/ and stubs/.
 @main def exec(cpgPath: String, out: String = "ast.json", maxMethods: Int = 100000,
-               dataModel: String = "lp64") = {
+               dataModel: String = "lp64", whatIfNumeric: Boolean = false, factsDir: String = "") = {
   importCpg(cpgPath)
-  new SourceCompiler(cpg, dataModel, maxMethods).run(out)
+  new SourceCompiler(cpg, dataModel, maxMethods, whatIfNumeric, factsDir).run(out)
 }

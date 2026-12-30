@@ -17,7 +17,7 @@ theorem idempotent_v8_base_SetFatalFunction_void_void_at_FUEL : ((dom_idempotent
 -- Transported to every fuel budget at or above FUEL.
 theorem idempotent_v8_base_SetFatalFunction_void_void : ∀ fuel, FUEL ≤ fuel → ((dom_idempotent_v8_base_SetFatalFunction_void_void).all (lawIdempotent C fuel f_v8_base_SetFatalFunction_void_void_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gIdem C FUEL f_v8_base_SetFatalFunction_void_void_) (lawIdempotent C FUEL f_v8_base_SetFatalFunction_void_void_) (lawIdempotent C fuel f_v8_base_SetFatalFunction_void_void_)
+  exact all_transfer dom_idempotent_v8_base_SetFatalFunction_void_void (gIdem C FUEL f_v8_base_SetFatalFunction_void_void_) (lawIdempotent C FUEL f_v8_base_SetFatalFunction_void_void_) (lawIdempotent C fuel f_v8_base_SetFatalFunction_void_void_)
     (fun c hgc hlc =>
       lawIdempotent_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_SetFatalFunction_void_void_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

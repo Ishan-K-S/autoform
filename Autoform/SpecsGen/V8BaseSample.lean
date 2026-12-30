@@ -12,7 +12,11 @@ open Autoform.Core Autoform.Refine Autoform.SpecsGen
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
 
-abbrev P : Program := Autoform.Generated.V8BaseSample.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.V8BaseSample.program.table
+abbrev P : Program := { Autoform.Generated.V8BaseSample.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -22,7 +26,11 @@ def h0 : Heap := [{ cls := "<globals>", fields := [], captured := [] }]
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
-def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref }
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
+def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 400
 open Autoform.Generated.V8BaseSample
 
@@ -101,7 +109,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t : ∀ fuel, FUEL ≤ fuel → ((dom_runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t).all (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
+  exact all_transfer dom_runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -125,7 +133,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t : ∀ fuel, FUEL ≤ fuel → ((dom_returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t).all (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
+  exact all_transfer dom_returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -149,7 +157,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem runs_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t : ∀ fuel, FUEL ≤ fuel → ((dom_runs_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t).all (lawRuns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawRuns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
+  exact all_transfer dom_runs_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t (gRun C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawRuns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -173,7 +181,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem returns_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t : ∀ fuel, FUEL ≤ fuel → ((dom_returns_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t).all (lawReturns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawReturns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
+  exact all_transfer dom_returns_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t (gRun C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawReturns C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -223,7 +231,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem charact_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t).all (lawConform C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawConform C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawConform C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
+  exact all_transfer dom_charact_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t (gRunObs C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawConform C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawConform C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -247,7 +255,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem charact_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t).all (lawConform C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawConform C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawConform C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
+  exact all_transfer dom_charact_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t (gRunObs C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawConform C FUEL f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_) (lawConform C fuel f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod64_int64_t_int64_t_int64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

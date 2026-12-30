@@ -12,7 +12,11 @@ open Autoform.Core Autoform.Refine Autoform.SpecsGen
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
 
-abbrev P : Program := Autoform.Generated.V8Base.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.V8Base.program.table
+abbrev P : Program := { Autoform.Generated.V8Base.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -22,7 +26,11 @@ def h0 : Heap := [{ cls := "<globals>", fields := [], captured := [] }]
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
-def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref }
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
+def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 400
 open Autoform.Generated.V8Base
 

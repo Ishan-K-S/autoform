@@ -267,6 +267,17 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                     cases r₂ <;> first
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                -- `011-reach-80pct-structural-rework` US1: the interior-pointer base arm.
+                case iref r sel =>
+                    cases sel with
+                    | idx j =>
+                        dsimp only at hy ⊢
+                        rcases hB : evalExpr ctx k h₁ ρ i with ⟨h₂, r₂⟩
+                        rw [hB] at hy
+                        cases r₂ <;> first
+                          | (cases hy; exact absurd rfl hne)
+                          | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                    | fld f => dsimp only at hy ⊢; exact hy
                 all_goals (dsimp only at hy ⊢; exact hy)
         -- `006-reduce-remaining-holes`, Story 5: `&s.f` -- same shape as `field`/
         -- `boxNew`, one recursive `evalExpr` call with no further recursion.
@@ -328,6 +339,69 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
                 all_goals (dsimp only at hy ⊢; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `tagElem a s` -- one recursive call, then a
+        -- fuel-free heap update (the `boxNew` shape).
+        | tagElem a s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ <;> first
+              | (cases hy; exact absurd rfl hne)
+              | (rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrAdd a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrAdd a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrDiff a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrDiff a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrCmp op a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrCmp op a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
         | binop op a b =>
             simp only [evalExpr] at hy ⊢
             rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
@@ -1530,6 +1604,16 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                     cases r₂ <;> first
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                -- `011-reach-80pct-structural-rework` US1: the new scalar-box `ref` arm.
+                case ref r =>
+                    dsimp only at hy ⊢
+                    cases hbc : h₁.boxCell r <;> (try rw [hbc] at hy) <;> dsimp only at hy ⊢
+                    · exact hy
+                    · rcases hB : evalExpr ctx k h₁ ρ v with ⟨h₂, r₂⟩
+                      rw [hB] at hy
+                      cases r₂ <;> first
+                        | (cases hy; exact absurd rfl hne)
+                        | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
                 all_goals (dsimp only at hy ⊢; exact hy)
         | tryFinally a b =>
             simp only [controlCovered, Bool.and_eq_true] at hfree
@@ -1907,6 +1991,62 @@ private theorem resolve_go_mem (sfx : String) :
             · exact Or.inl ⟨q, List.mem_cons_of_mem _ hq, hq2⟩
             · exact Or.inr hacc
 
+/-- The `NameIndex` form of `resolve_go_mem`: what the indexed scan returns is in the table. -/
+private theorem resolveSuffixIdx_mem (n : String) :
+    ∀ (ps : FuncTable) (idx : NameIndex) (acc : Option Func) (f : Func),
+      resolveSuffixIdx n ps idx acc = some f → (∃ p ∈ ps, p.2 = f) ∨ acc = some f := by
+  intro ps
+  induction ps with
+  | nil =>
+    intro idx acc f hg
+    have : resolveSuffixIdx n [] idx acc = acc := by cases idx <;> cases acc <;> rfl
+    right; rw [← this]; exact hg
+  | cons p ps ih =>
+    intro idx acc f hg
+    cases idx with
+    | nil =>
+      have : resolveSuffixIdx n (p :: ps) [] acc = acc := by cases acc <;> rfl
+      right; rw [← this]; exact hg
+    | cons e is =>
+      obtain ⟨kk, ff⟩ := p
+      obtain ⟨sfx, msfx⟩ := e
+      cases acc with
+      | none =>
+        simp only [resolveSuffixIdx] at hg
+        split at hg
+        · rcases ih _ _ _ hg with ⟨q, hq, hq2⟩ | hacc
+          · exact Or.inl ⟨q, List.mem_cons_of_mem _ hq, hq2⟩
+          · exact Or.inl ⟨(kk, ff), List.mem_cons_self, by simpa using hacc⟩
+        · rcases ih _ _ _ hg with ⟨q, hq, hq2⟩ | hacc
+          · exact Or.inl ⟨q, List.mem_cons_of_mem _ hq, hq2⟩
+          · cases hacc
+      | some g =>
+        simp only [resolveSuffixIdx] at hg
+        split at hg
+        · cases hg
+        · rcases ih _ _ _ hg with ⟨q, hq, hq2⟩ | hacc
+          · exact Or.inl ⟨q, List.mem_cons_of_mem _ hq, hq2⟩
+          · exact Or.inr hacc
+
+/-- `resolveMethod`'s indexed filter keeps only rows of the table. -/
+private theorem filterMethodIdx_mem (q : String) :
+    ∀ (ps : FuncTable) (idx : NameIndex) (x : String × Func),
+      x ∈ filterMethodIdx q ps idx → x ∈ ps := by
+  intro ps
+  induction ps with
+  | nil => intro idx x hx; cases idx <;> simp [filterMethodIdx] at hx
+  | cons p ps ih =>
+    intro idx x hx
+    cases idx with
+    | nil => simp [filterMethodIdx] at hx
+    | cons e is =>
+      simp only [filterMethodIdx] at hx
+      split at hx
+      · rcases List.mem_cons.mp hx with h | h
+        · exact h ▸ List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (ih _ _ h)
+      · exact List.mem_cons_of_mem _ (ih _ _ hx)
+
 /-- Binding a class receiver changes the calling convention and preserves the body. -/
 private theorem bindClassReceiver_body {fn bound : Func} {receiver : String}
     (h : fn.bindClassReceiver = some (bound, receiver)) : bound.body = fn.body := by
@@ -1923,7 +2063,7 @@ theorem tfFree_of_table {ctx : Ctx}
     rw [Ctx.resolve] at hr
     split at hr
     · rename_i a f hfind
-      have hmem := List.mem_of_find?_eq_some hfind
+      have hmem := Ctx.findExact_mem hfind
       have : f = fn := by simpa using hr
       exact this ▸ hT (a, f) hmem
     · split at hr
@@ -1939,9 +2079,13 @@ theorem tfFree_of_table {ctx : Ctx}
           cases heq
           rw [hbody]
           exact hT entry (List.mem_of_find?_eq_some he)
-        · rcases resolve_go_mem _ _ _ _ hr with ⟨q, hq, hq2⟩ | hacc
-          · exact hq2 ▸ hT q hq
-          · simp at hacc
+        · split at hr
+          · rcases resolveSuffixIdx_mem _ _ _ _ _ hr with ⟨q, hq, hq2⟩ | hacc
+            · exact hq2 ▸ hT q hq
+            · simp at hacc
+          · rcases resolve_go_mem _ _ _ _ hr with ⟨q, hq, hq2⟩ | hacc
+            · exact hq2 ▸ hT q hq
+            · simp at hacc
   refine ⟨hres, ?_⟩
   intro c m fn hr
   rw [Ctx.resolveMethod] at hr
@@ -1963,11 +2107,14 @@ theorem tfFree_of_table {ctx : Ctx}
       all_goals first | exact hlookup _ hr | cases hr
     · split at hr
       · rename_i a f rest hfilt
-        have hmem : (a, f) ∈ ctx.table.filter
-            (fun p => strEndsWith (stripSig p.1) ("." ++ c ++ "." ++ m)) := by
-          rw [hfilt]; exact List.mem_cons_self
+        have hmem : (a, f) ∈ ctx.table := by
+          have h0 : (a, f) ∈ (a, f) :: rest := List.mem_cons_self
+          rw [← hfilt] at h0
+          split at h0
+          · exact filterMethodIdx_mem _ _ _ _ h0
+          · exact (List.mem_filter.mp h0).1
         have : f = fn := by simpa using hr
-        exact this ▸ hT (a, f) (List.mem_filter.mp hmem).1
+        exact this ▸ hT (a, f) hmem
       · split at hr
         · cases hr
         · exact hres m fn hr

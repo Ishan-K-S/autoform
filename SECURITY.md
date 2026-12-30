@@ -71,6 +71,6 @@ Two smaller boundaries worth knowing:
   things.
 
 What this project does *not* claim: that a proof about the translated program is a proof
-about the source. The trust chain in `README.md` and `docs/trust-model.md` names every link
+about the source. The trust chain in `docs/status.md` and `docs/trust-model.md` names every link
 between them, and each is checked by a different oracle; a break in any one of them is a
 security-relevant bug in the sense given at the top of this file.

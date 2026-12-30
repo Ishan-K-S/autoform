@@ -17,7 +17,7 @@ theorem commutes_v8_base_AddressRegion___init_1_at_FUEL : ((dom_commutes_v8_base
 -- Transported to every fuel budget at or above FUEL.
 theorem commutes_v8_base_AddressRegion___init_1 : ∀ fuel, FUEL ≤ fuel → ((dom_commutes_v8_base_AddressRegion___init_1).all (lawCommutes C fuel f_v8_base_AddressRegion___init__)) = true := by
   intro fuel hf
-  exact all_transfer _ (gComm C FUEL f_v8_base_AddressRegion___init__) (lawCommutes C FUEL f_v8_base_AddressRegion___init__) (lawCommutes C fuel f_v8_base_AddressRegion___init__)
+  exact all_transfer dom_commutes_v8_base_AddressRegion___init_1 (gComm C FUEL f_v8_base_AddressRegion___init__) (lawCommutes C FUEL f_v8_base_AddressRegion___init__) (lawCommutes C fuel f_v8_base_AddressRegion___init__)
     (fun c hgc hlc =>
       lawCommutes_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_AddressRegion___init__.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

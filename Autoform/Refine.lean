@@ -500,7 +500,8 @@ theorem applyUnop_int_neg (x : Int) :
 stated and proved once per program. -/
 def ctxOf (p : Program) : Ctx :=
   { dialect := p.dialect, table := p.table, builtinBases := p.builtinBases,
-    properties := p.properties, excClasses := p.excClasses, classDecls := p.classDecls }
+    properties := p.properties, excClasses := p.excClasses, classDecls := p.classDecls,
+    keyCodes := p.keyCodes }
 
 /-- Entry-point resolution, factored out. Every demonstration below discharges its
 `resolve` side condition by `rfl` — name resolution on a concrete program is decidable

@@ -164,6 +164,18 @@ if [ -n "${AUTOFORM_FRONTEND:-}" ]; then
   LANGUAGE_ARGS=(--language "$AUTOFORM_FRONTEND")
 fi
 
+# `PARSE_STUBS=<file>`: extra preprocessor defines, one NAME=VALUE per line ('#' comments
+# ignored), for macros Joern cannot resolve (see stubs/sqlite-parse-defines.txt). A file,
+# not CPP_DEFINES, because a function-like define contains a comma.
+if [ -n "${PARSE_STUBS:-}" ]; then
+  [ -f "$PARSE_STUBS" ] || { echo "PARSE_STUBS file not found: $PARSE_STUBS" >&2; exit 1; }
+  [ ${#FRONTEND_ARGS[@]} -eq 0 ] && FRONTEND_ARGS+=(--frontend-args)
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    FRONTEND_ARGS+=(--define "$line")
+  done < "$PARSE_STUBS"
+fi
+
 STAGE=parse
 echo "==> [1/8] parsing $SRC"
 # Bash 3.2 (macOS) treats an empty array as unset under `set -u`. Expand it only
@@ -186,7 +198,8 @@ STAGE=export
 echo "==> [3/8] transpiler: CPG -> neutral AST"
 EXPORT_OUT="$(cd "$WORK" && "$JOERN/joern" --script "$ROOT/cartographer/export_ast.sc" \
   --param cpgPath="$WORK/cpg.bin" --param out="$WORK/ast.json" \
-  --param dataModel="${AUTOFORM_DATA_MODEL:-lp64}" 2>&1)" && EXPORT_STATUS=0 || EXPORT_STATUS=$?
+  --param dataModel="${AUTOFORM_DATA_MODEL:-lp64}" \
+  --param factsDir="${AUTOFORM_FACTS_DIR:-$ROOT}" 2>&1)" && EXPORT_STATUS=0 || EXPORT_STATUS=$?
 printf '%s\n' "$EXPORT_OUT" > "$REPORT/export.log"
 if [ "$EXPORT_STATUS" -ne 0 ] || ! grep -qE "^exported" <<<"$EXPORT_OUT"; then
   echo "$EXPORT_OUT" >&2

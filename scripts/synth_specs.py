@@ -855,7 +855,12 @@ set_option maxHeartbeats 10000000
 set_option cbv.warning false
 set_option exponentiation.threshold 4096
 
-abbrev P : Program := Autoform.Generated.%s.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+abbrev P0 : Program := Autoform.Generated.%s.program
+def KC : List Nat := key_codes%% P0.table
+abbrev P : Program := { P0 with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P %d moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -865,9 +870,14 @@ def h0 : Heap := %s
 /-- Address of the globals frame. -/
 def gref : Ref := %s
 def base : Nat := h0.length
+/-- The table's dotted-suffix index, stored as a literal by `name_index%%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index%% P.table
 def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref,
                  builtinBases := P.builtinBases, properties := P.properties,
-                 excClasses := P.excClasses, classDecls := P.classDecls }
+                 excClasses := P.excClasses, classDecls := P.classDecls,
+                 nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := %d
 open Autoform.Generated.%s
 
@@ -1269,7 +1279,7 @@ theorem %(id)s : ∀ fuel, FUEL ≤ fuel → ((dom_%(id)s).all (%(lawfuel)s)) = 
   intro fuel hf
   have hk : %(budget)s ≤ fuel := Nat.le_trans (by decide : %(budget)s ≤ FUEL) hf
 %(prepare)s\
-  exact all_transfer _ (%(guard)s C %(budget)s %(fdef)s) (%(law)s) (%(lawfuel)s)
+  exact all_transfer dom_%(id)s (%(guard)s C %(budget)s %(fdef)s) (%(law)s) (%(lawfuel)s)
     (fun c hgc hlc =>
       %(mono)s (hk := hk) (hg := hgc) (h := hlc))
     (by %(compute)s) (%(checked)s)

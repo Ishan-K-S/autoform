@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SUBCOMMANDS = ('init', 'doctor', 'source', 'assure', 'regress', 'machine')
+SUBCOMMANDS = ('init', 'doctor', 'setup', 'demo', 'source', 'assure', 'regress', 'machine')
 
 
 def run_cli(*args, env=None, cwd=None, timeout=180):
@@ -74,7 +74,11 @@ def test_doctor_json_on_a_bare_machine(tmp_path):
     # present whatever PATH says.
     assert tools['python']['status'] == 'ok'
     assert tools['joern']['status'] == 'missing'
-    assert 'hint' in tools['joern'] and 'joern-cli.zip' in tools['joern']['hint']
+    # The hint must be the installer, not a download URL: this Joern release publishes no
+    # generic joern-cli.zip, so the old curl line failed for everyone who followed it.
+    assert 'hint' in tools['joern'] and 'autoform setup' in tools['joern']['hint']
+    assert 'joern-cli.zip' not in tools['joern']['hint']
+    assert tools['jvm']['required'] is True
     assert any(problem.startswith('joern:') for problem in report['problems'])
 
 

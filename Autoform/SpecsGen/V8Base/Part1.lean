@@ -19,7 +19,7 @@ theorem runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_at_FUEL : ((dom_ru
 -- Transported to every fuel budget at or above FUEL.
 theorem runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t : ∀ fuel, FUEL ≤ fuel → ((dom_runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t).all (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
+  exact all_transfer dom_runs_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawRuns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -37,7 +37,7 @@ theorem returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_at_FUEL : ((dom
 -- Transported to every fuel budget at or above FUEL.
 theorem returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t : ∀ fuel, FUEL ≤ fuel → ((dom_returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t).all (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
+  exact all_transfer dom_returns_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t (gRun C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C FUEL f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_) (lawReturns C fuel f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_bits_SignedMod32_int32_t_int32_t_int32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

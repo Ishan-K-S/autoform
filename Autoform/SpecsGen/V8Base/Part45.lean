@@ -23,7 +23,7 @@ theorem idempotent_v8_base_hash_value_size_t_shortunsigned_at_FUEL : ((dom_idemp
 -- Transported to every fuel budget at or above FUEL.
 theorem idempotent_v8_base_hash_value_size_t_shortunsigned : ∀ fuel, FUEL ≤ fuel → ((dom_idempotent_v8_base_hash_value_size_t_shortunsigned).all (lawIdempotent C fuel f_v8_base_hash_value_size_t_shortunsigned_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gIdem C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawIdempotent C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawIdempotent C fuel f_v8_base_hash_value_size_t_shortunsigned_)
+  exact all_transfer dom_idempotent_v8_base_hash_value_size_t_shortunsigned (gIdem C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawIdempotent C FUEL f_v8_base_hash_value_size_t_shortunsigned_) (lawIdempotent C fuel f_v8_base_hash_value_size_t_shortunsigned_)
     (fun c hgc hlc =>
       lawIdempotent_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_hash_value_size_t_shortunsigned_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

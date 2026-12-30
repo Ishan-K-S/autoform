@@ -1,0 +1,29 @@
+{
+ "_provenance": {
+  "purpose": "Typedefs used by SQLite's extension and test code whose headers (jni.h, tcl.h) the analysed tree does not contain, so the frontend never sees their definitions (spec 011 Plan B, task T074).",
+  "rule": "A width is recorded only when a normative source fixes it independently of the platform, or fixes it under the recorded data model (lp64). Platform-dependent typedefs (mode_t, time_t, off_t, ...) are deliberately absent and stay holes.",
+  "consumer": "cartographer/compiler/SourceCompiler.scala typeStubs: consulted only where the CPG's own typedef chain ends without an answer"
+ },
+ "types": [
+  {"name": "jboolean", "kind": "scalar", "int": "u8",  "source": "JNI Specification, ch. 3 'JNI Types and Data Structures', Primitive Types: jboolean = unsigned 8 bits"},
+  {"name": "jbyte",    "kind": "scalar", "int": "i8",  "source": "JNI Specification, ch. 3, Primitive Types: jbyte = signed 8 bits"},
+  {"name": "jchar",    "kind": "scalar", "int": "u16", "source": "JNI Specification, ch. 3, Primitive Types: jchar = unsigned 16 bits"},
+  {"name": "jshort",   "kind": "scalar", "int": "i16", "source": "JNI Specification, ch. 3, Primitive Types: jshort = signed 16 bits"},
+  {"name": "jint",     "kind": "scalar", "int": "i32", "source": "JNI Specification, ch. 3, Primitive Types: jint = signed 32 bits"},
+  {"name": "jlong",    "kind": "scalar", "int": "i64", "source": "JNI Specification, ch. 3, Primitive Types: jlong = signed 64 bits"},
+  {"name": "jsize",    "kind": "scalar", "int": "i32", "source": "JNI Specification, ch. 3, 'The jsize integer type is used to describe cardinal indices and sizes': typedef jint jsize"},
+  {"name": "jobject",       "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types: in C all reference types are jobject, an opaque pointer (typedef struct _jobject *jobject)"},
+  {"name": "jclass",        "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jobject jclass)"},
+  {"name": "jstring",       "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jobject jstring)"},
+  {"name": "jarray",        "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jobject jarray)"},
+  {"name": "jthrowable",    "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jobject jthrowable)"},
+  {"name": "jbyteArray",    "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jarray jbyteArray)"},
+  {"name": "jintArray",     "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jarray jintArray)"},
+  {"name": "jlongArray",    "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jarray jlongArray)"},
+  {"name": "jobjectArray",  "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jarray jobjectArray)"},
+  {"name": "jdoubleArray",  "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jarray jdoubleArray)"},
+  {"name": "jweak",         "kind": "pointer", "source": "JNI Specification, ch. 3, Reference Types (C: typedef jobject jweak)"},
+  {"name": "ClientData",    "kind": "pointer", "source": "tcl.h: typedef void *ClientData"},
+  {"name": "Tcl_WideInt",   "kind": "scalar", "int": "i64", "source": "tcl.h: typedef TCL_WIDE_INT_TYPE Tcl_WideInt, TCL_WIDE_INT_TYPE being long long or long; both are 64 bits under the recorded data model lp64"}
+ ]
+}

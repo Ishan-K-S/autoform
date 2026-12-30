@@ -1,0 +1,333 @@
+{
+ "_provenance": {
+  "producer": "scripts/preprocess_oracle.py batch",
+  "oracle": "cc -E (two configurations: joern-like -undef -nostdinc, and host); dark only if both agree",
+  "cc": "Apple clang version 16.0.0 (clang-1600.0.26.6)",
+  "defines": [
+   "SQLITE_OS_UNIX",
+   "SQLITE_ENABLE_MEMSYS3",
+   "SQLITE_ENABLE_MEMSYS5",
+   "SQLITE_MEMDEBUG",
+   "SQLITE_ENABLE_SESSION",
+   "SQLITE_ENABLE_PREUPDATE_HOOK",
+   "SQLITE_TEST",
+   "SQLITE_TCLAPI=/**/",
+   "CONST=const",
+   "EXTERN=extern",
+   "va_arg(ap,t)=__va_arg(ap)"
+  ],
+  "frontendPredefs": [],
+  "hostMissingHeaders": [
+   "Windows.h",
+   "cmnintrin.h",
+   "direct.h",
+   "emscripten/console.h",
+   "emscripten/wasmfs.h",
+   "intrin.h",
+   "io.h",
+   "jni.h",
+   "ltdl.h",
+   "malloc.h",
+   "openssl/err.h",
+   "openssl/ssl.h",
+   "process.h",
+   "profileapi.h",
+   "pty.h",
+   "sqliteInt.h",
+   "sys/cygwin.h",
+   "sys/dcmd_blk.h",
+   "unicode/ubrk.h",
+   "unicode/ucol.h",
+   "vxWorks.h",
+   "windows.h",
+   "winsock.h"
+  ],
+  "blocks": 47,
+  "dark": 35,
+  "treeDigest": "306beb3f2af7b69e772708d44fbec458146bd91e619c0b7bf073b126ba25db13"
+ },
+ "blocks": {
+  "autosetup/jimsh0.c:11133": {
+   "dark": true,
+   "codeSha256": "a771756bd03a29a7e77b5158753f4ff9761e565eb71108ed406f8314791d9379",
+   "method": "JimUpdateProcNamespace",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:18047": {
+   "dark": true,
+   "codeSha256": "ee29c15497a1b2a5281afd50bee269f8daa65af2dbeaf5fcd4349b846f13742b",
+   "method": "Jim_SetTaintError",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:2481": {
+   "dark": false,
+   "codeSha256": "4e58741e95253354d8a4f5daccef6eed25f3cb28f49e1e86c22168bdefbe21a1",
+   "method": "aio_set_nonblocking",
+   "why": "host: non-empty after preprocessing: { int old = !!(af->flags & 16); if (old != nb) { int fmode = fcntl(af->fd, 3); i"
+  },
+  "autosetup/jimsh0.c:25076": {
+   "dark": true,
+   "codeSha256": "8c6ccbe30bed06c1bdd045164779be2506d266ca10d29e418536373e3f186248",
+   "method": "Jim_HistoryLoad",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25083": {
+   "dark": true,
+   "codeSha256": "b618d40da259fce021403318bf87787be52725a6c103b564a1968138ee9e5dba",
+   "method": "Jim_HistoryAdd",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25090": {
+   "dark": true,
+   "codeSha256": "399b00894229431e381a80d5c8709cc98d5e9f1aafcd80885770d4ebae501a25",
+   "method": "Jim_HistorySave",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25105": {
+   "dark": true,
+   "codeSha256": "05e1d90b72d128f00959518de0600ee551b5a996350f3c58e16302319100b18e",
+   "method": "Jim_HistoryShow",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25118": {
+   "dark": true,
+   "codeSha256": "af3c6ce2f33959f387f07e3ae6685a6ed5dd50929ca7677a57678e2aec38ba6b",
+   "method": "Jim_HistorySetMaxLen",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25222": {
+   "dark": true,
+   "codeSha256": "d7377f9c4297438591f7b3d5ca7fb64fc275fbaf84ae4b2967331ade8e5cb1ac",
+   "method": "Jim_HistorySetCompletion",
+   "why": "preprocesses to nothing"
+  },
+  "autosetup/jimsh0.c:25238": {
+   "dark": true,
+   "codeSha256": "f8f1b06fd185ce0bb6f94fa7ad066a437b7785831d7fb27bb93cfc3491e54447",
+   "method": "Jim_HistorySetHints",
+   "why": "preprocesses to nothing"
+  },
+  "ext/fts5/fts5_main.c:2132": {
+   "dark": true,
+   "codeSha256": "cbb58b64b506e8a5b63921590f3de551bdf777490c6565da71501b36fad2b4a0",
+   "method": "fts5BeginMethod",
+   "why": "preprocesses to nothing"
+  },
+  "ext/fts5/fts5_main.c:456": {
+   "dark": true,
+   "codeSha256": "5454403c84afca4b77736d9e84d5c57864cb37283e25bc5a67686d4f3ccff56e",
+   "method": "fts5InitVtab",
+   "why": "preprocesses to nothing"
+  },
+  "ext/jni/src/c/sqlite3-jni.c:1349": {
+   "dark": false,
+   "codeSha256": "85fb9adf6a90754bf5c748a1cda226456a95ed6252fd5fb5a2a7e32f53e249b6",
+   "method": "S3JniHook__alloc",
+   "why": "joern-like: preprocessor failed"
+  },
+  "ext/jni/src/c/sqlite3-jni.c:1640": {
+   "dark": false,
+   "codeSha256": "1750eafd3f9ac985d79547c519dc27785d84a932042d70c7afa853313951e8b7",
+   "method": "S3JniDb_alloc",
+   "why": "joern-like: preprocessor failed"
+  },
+  "ext/misc/vfslog.c:312": {
+   "dark": false,
+   "codeSha256": "c218b626a85cf35664abd8215773770fb00eb4e33519b19de040fa6b0bb4f061",
+   "method": "vlogLogOpen",
+   "why": "joern-like: non-empty after preprocessing: { char zHost[200]; zHost[0] = 0; gethostname(zHost, sizeof(zHost)-1); zHost[size"
+  },
+  "ext/wasm/api/sqlite3-wasm.c:489": {
+   "dark": false,
+   "codeSha256": "f4d4f5c10776e80c546a275db8a8e3064ab8d79220e1eee134b4bf5e5b6687e2",
+   "method": "sqlite3__wasm_enum_json",
+   "why": "joern-like: preprocessor failed"
+  },
+  "ext/wasm/api/sqlite3-wasm.c:859": {
+   "dark": false,
+   "codeSha256": "ede011bde8c6ba947745af7112660d70306ef7b7b124dbbcd833faa06bd8c55f",
+   "method": "sqlite3__wasm_enum_json",
+   "why": "joern-like: preprocessor failed"
+  },
+  "src/analyze.c:718": {
+   "dark": true,
+   "codeSha256": "ef05eba1c46c61e6989f97cb0b016cbb325dc6c01fe7bc4eb9cd34fff22708c9",
+   "method": "statPush",
+   "why": "preprocesses to nothing"
+  },
+  "src/btree.c:3384": {
+   "dark": true,
+   "codeSha256": "c1392044ce1d444d154a7b77604e497234cc8ea123e6ee00f5ba26952bb82dba",
+   "method": "lockBtree",
+   "why": "preprocesses to nothing"
+  },
+  "src/btree.c:4925": {
+   "dark": true,
+   "codeSha256": "68e658a591e4778421d21de9732d67dfd214c36064f040d68cf014619777c0df",
+   "method": "getCellInfo",
+   "why": "preprocesses to nothing"
+  },
+  "src/build.c:2826": {
+   "dark": true,
+   "codeSha256": "b5f067dcfc01b01a0b0c32397f28fe54f54f14efa3a3f98b14060f5cbae092a9",
+   "method": "sqlite3EndTable",
+   "why": "preprocesses to nothing"
+  },
+  "src/expr.c:1706": {
+   "dark": true,
+   "codeSha256": "3b2df4557c21f3478568c1d458e1fe44c3ebf721347a6296d67f2fe210ca404d",
+   "method": "exprDup",
+   "why": "preprocesses to nothing"
+  },
+  "src/expr.c:5102": {
+   "dark": true,
+   "codeSha256": "98f3cf8f699e377c21ef6ca2750888e19ca58e3803b1d8a777f246149ce9bca6",
+   "method": "sqlite3ExprCodeTarget",
+   "why": "preprocesses to nothing"
+  },
+  "src/expr.c:5570": {
+   "dark": true,
+   "codeSha256": "0dcc3f194fa898ea0eb129839806bd364b10a72a2dcbd86c8b9b3db1f4efa585",
+   "method": "sqlite3ExprCodeTarget",
+   "why": "preprocesses to nothing"
+  },
+  "src/main.c:3460": {
+   "dark": true,
+   "codeSha256": "05af9caebaf5806049b897f081b5fad9b1aa990dc4d1a65014e1c2b1b85b3d09",
+   "method": "openDatabase",
+   "why": "preprocesses to nothing"
+  },
+  "src/mutex_unix.c:98": {
+   "dark": false,
+   "codeSha256": "5f872f83e56cb5b3708055086893b2bab2739dda0307ca6dbbee1a851fc35ed0",
+   "method": "sqlite3MemoryBarrier",
+   "why": "host: non-empty after preprocessing: { __sync_synchronize(); }"
+  },
+  "src/pager.c:3587": {
+   "dark": false,
+   "codeSha256": "2f9d73f7894a97c983b9e17c28fff08733449c6e547cbf202f1b288459b7043e",
+   "method": "pagerFixMaplimit",
+   "why": "host: non-empty after preprocessing: { sqlite3_file *fd = pPager->fd; if( ((fd)->pMethods!=0) && fd->pMethods->iVersi"
+  },
+  "src/pager.c:4556": {
+   "dark": true,
+   "codeSha256": "ae462adeebb77098de1ae00977f8b22ec8e7a3b8948dc9066cb3816c1b555018",
+   "method": "pager_write_pagelist",
+   "why": "preprocesses to nothing"
+  },
+  "src/pragma.c:2782": {
+   "dark": false,
+   "codeSha256": "9729d8b0b23b360adb487caa52dd665dd4f15d8632e47d7266fd244ae288b912",
+   "method": "sqlite3Pragma",
+   "why": "joern-like: preprocessor failed"
+  },
+  "src/select.c:8015": {
+   "dark": true,
+   "codeSha256": "1a9e6a6bd435d42e6187c9671cefd77b79604883973953fefb90b16dacff6842",
+   "method": "sqlite3Select",
+   "why": "preprocesses to nothing"
+  },
+  "src/select.c:8022": {
+   "dark": true,
+   "codeSha256": "9a3a5ab3613abee7be21f30f785d860c52a84068b54f040e4d8bd51ddfd54d36",
+   "method": "sqlite3Select",
+   "why": "preprocesses to nothing"
+  },
+  "src/select.c:8119": {
+   "dark": true,
+   "codeSha256": "337dda1392fa7daa61be309b516c1136fc1eb6856fb0d7fa9d70307adb741a59",
+   "method": "sqlite3Select",
+   "why": "preprocesses to nothing"
+  },
+  "src/select.c:8129": {
+   "dark": true,
+   "codeSha256": "8b6969baab9f957bf654edb4e1a5220c1004919b593c538a2e7ccf039a582afc",
+   "method": "sqlite3Select",
+   "why": "preprocesses to nothing"
+  },
+  "src/select.c:8210": {
+   "dark": true,
+   "codeSha256": "3d22fd1d213af6f52944159b5f24b07e29973238761aab74643f5c3989d2ed9a",
+   "method": "sqlite3Select",
+   "why": "preprocesses to nothing"
+  },
+  "src/test_btree.c:48": {
+   "dark": true,
+   "codeSha256": "aabc90df6ae656479686f809720191515a4e5bfb61bce9d53de509e50e48fa00",
+   "method": "sqlite3BtreeCursorList",
+   "why": "preprocesses to nothing"
+  },
+  "src/test_malloc.c:1217": {
+   "dark": true,
+   "codeSha256": "e30b42624f48d3349beb4a42e262bd70459c3b1eed51e196de44709e2938bc68",
+   "method": "test_dump_memsys3",
+   "why": "preprocesses to nothing"
+  },
+  "src/test_quota.c:406": {
+   "dark": true,
+   "codeSha256": "7cccef8a4de223079303b5973dc664fb8857c8b325da9dbe4c039d253e5a229c",
+   "method": "quota_mbcs_free",
+   "why": "preprocesses to nothing"
+  },
+  "src/vdbe.c:1211": {
+   "dark": true,
+   "codeSha256": "b9e602ff0629a4e57ee582f477ed7b33068c87933a0d966d7b241a8e0edabed2",
+   "method": "sqlite3VdbeExec",
+   "why": "preprocesses to nothing"
+  },
+  "src/vdbe.c:1213": {
+   "dark": true,
+   "codeSha256": "b2abce507ce091504b00cf12ac9ba731a94cf107d5d3e3c5aece497b95ac6cf9",
+   "method": "sqlite3VdbeExec",
+   "why": "preprocesses to nothing"
+  },
+  "src/vdbeaux.c:3522": {
+   "dark": true,
+   "codeSha256": "3b2b0906b2331d9f18dd7ae0578a0a4ac15d548a91c2d6b62082c7f574700a6c",
+   "method": "sqlite3VdbeHalt",
+   "why": "preprocesses to nothing"
+  },
+  "src/vdbesort.c:1487": {
+   "dark": false,
+   "codeSha256": "fe67f62199d3e3189f35abe4599163ea551d12e26b4ff9668e0178169c65a229",
+   "method": "vdbeSorterOpenTempFile",
+   "why": "host: non-empty after preprocessing: { vdbeSorterExtendFile(db, *ppFd, nExtend); }"
+  },
+  "src/vdbesort.c:1749": {
+   "dark": false,
+   "codeSha256": "73aff1a1f5ceb5933b6053d583c4b09125f1ad5cd1feb5ccfd3423d3d9cfdcfd",
+   "method": "vdbeSorterListToPMA",
+   "why": "host: non-empty after preprocessing: { vdbeSorterExtendFile(db, pTask->file.pFd, pTask->file.iEof+pList->szPMA+9); }"
+  },
+  "src/wal.c:2694": {
+   "dark": true,
+   "codeSha256": "0751fd3570d5716e72be24bfbf6574a30fde4a39ca93f8873aefba6c258c8f92",
+   "method": "walIndexReadHdr",
+   "why": "preprocesses to nothing"
+  },
+  "src/where.c:3394": {
+   "dark": true,
+   "codeSha256": "8289bfaaaa771ecf09e1a8e16ea9c5c935345e93b4e5f1630c8f1f37f8993bc0",
+   "method": "whereLoopAddBtreeIndex",
+   "why": "preprocesses to nothing"
+  },
+  "src/where.c:4214": {
+   "dark": true,
+   "codeSha256": "d8c1d4c137ca7acdcac4de0b303be4b1bbb9d426386a1e17b2a9593804e2d73a",
+   "method": "whereLoopAddBtree",
+   "why": "preprocesses to nothing"
+  },
+  "src/where.c:4460": {
+   "dark": true,
+   "codeSha256": "c6678a4a109ede78e7987c4fc4921ed015066a3699168c13a4690fd728e3ed83",
+   "method": "whereLoopAddVirtualOne",
+   "why": "preprocesses to nothing"
+  },
+  "tool/lempar.c:408": {
+   "dark": false,
+   "codeSha256": "68475f462779de797f21e49e7a0293e9bf2dc12a65c7d7d1267e2a6fd2f1f326",
+   "method": "yy_destructor",
+   "why": "joern-like: non-empty after preprocessing: { %% default: break; }"
+  }
+ }
+}

@@ -14,7 +14,11 @@ set_option maxHeartbeats 10000000
 set_option cbv.warning false
 set_option exponentiation.threshold 4096
 
-abbrev P : Program := Autoform.Generated.Requests.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.Requests.program.table
+abbrev P : Program := { Autoform.Generated.Requests.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -24,8 +28,12 @@ def h0 : Heap := [{ cls := "<globals>", fields := [("certs", Autoform.Core.Val.r
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
 def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref,
-                 builtinBases := P.builtinBases }
+                 builtinBases := P.builtinBases, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 5000
 open Autoform.Generated.Requests
 
@@ -90,7 +98,7 @@ theorem conform_requests_adapters_py__module__BaseAdapter_close : ∀ fuel, FUEL
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_adapters_py__module__BaseAdapter_close).all (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_close) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_requests_adapters_py__module__BaseAdapter_close) (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_close) (lawConform C fuel f_requests_adapters_py__module__BaseAdapter_close)
+  exact all_transfer dom_conform_requests_adapters_py__module__BaseAdapter_close (gRunObs C 8 f_requests_adapters_py__module__BaseAdapter_close) (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_close) (lawConform C fuel f_requests_adapters_py__module__BaseAdapter_close)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -113,7 +121,7 @@ theorem conform_requests_adapters_py__module__BaseAdapter_send : ∀ fuel, FUEL 
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_adapters_py__module__BaseAdapter_send).all (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_send) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_requests_adapters_py__module__BaseAdapter_send) (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_send) (lawConform C fuel f_requests_adapters_py__module__BaseAdapter_send)
+  exact all_transfer dom_conform_requests_adapters_py__module__BaseAdapter_send (gRunObs C 8 f_requests_adapters_py__module__BaseAdapter_send) (lawConform C 8 f_requests_adapters_py__module__BaseAdapter_send) (lawConform C fuel f_requests_adapters_py__module__BaseAdapter_send)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -136,7 +144,7 @@ theorem conform_requests_auth_py__module__AuthBase___call : ∀ fuel, FUEL ≤ f
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_auth_py__module__AuthBase___call).all (lawConform C 8 f_requests_auth_py__module__AuthBase___call__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_requests_auth_py__module__AuthBase___call__) (lawConform C 8 f_requests_auth_py__module__AuthBase___call__) (lawConform C fuel f_requests_auth_py__module__AuthBase___call__)
+  exact all_transfer dom_conform_requests_auth_py__module__AuthBase___call (gRunObs C 8 f_requests_auth_py__module__AuthBase___call__) (lawConform C 8 f_requests_auth_py__module__AuthBase___call__) (lawConform C fuel f_requests_auth_py__module__AuthBase___call__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -159,7 +167,7 @@ theorem conform_requests_auth_py__module__HTTPBasicAuth___init : ∀ fuel, FUEL 
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_auth_py__module__HTTPBasicAuth___init).all (lawConform C 4 f_requests_auth_py__module__HTTPBasicAuth___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_requests_auth_py__module__HTTPBasicAuth___init__) (lawConform C 4 f_requests_auth_py__module__HTTPBasicAuth___init__) (lawConform C fuel f_requests_auth_py__module__HTTPBasicAuth___init__)
+  exact all_transfer dom_conform_requests_auth_py__module__HTTPBasicAuth___init (gRunObs C 4 f_requests_auth_py__module__HTTPBasicAuth___init__) (lawConform C 4 f_requests_auth_py__module__HTTPBasicAuth___init__) (lawConform C fuel f_requests_auth_py__module__HTTPBasicAuth___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -178,7 +186,7 @@ theorem conform_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state :
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state).all (lawConform C 8 f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state) (lawConform C 8 f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state) (lawConform C fuel f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state)
+  exact all_transfer dom_conform_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state (gRunObs C 8 f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state) (lawConform C 8 f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state) (lawConform C fuel f_requests_auth_py__module__HTTPDigestAuth_init_per_thread_state)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -201,7 +209,7 @@ theorem conform_requests_cookies_py__module__MockResponse___init : ∀ fuel, FUE
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_cookies_py__module__MockResponse___init).all (lawConform C 4 f_requests_cookies_py__module__MockResponse___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_requests_cookies_py__module__MockResponse___init__) (lawConform C 4 f_requests_cookies_py__module__MockResponse___init__) (lawConform C fuel f_requests_cookies_py__module__MockResponse___init__)
+  exact all_transfer dom_conform_requests_cookies_py__module__MockResponse___init (gRunObs C 4 f_requests_cookies_py__module__MockResponse___init__) (lawConform C 4 f_requests_cookies_py__module__MockResponse___init__) (lawConform C fuel f_requests_cookies_py__module__MockResponse___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -220,7 +228,7 @@ theorem conform_requests_cookies_py__module__MockResponse_info : ∀ fuel, FUEL 
   have hk : 4 ≤ fuel := Nat.le_trans (by decide : 4 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_cookies_py__module__MockResponse_info).all (lawConform C 4 f_requests_cookies_py__module__MockResponse_info) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 4 f_requests_cookies_py__module__MockResponse_info) (lawConform C 4 f_requests_cookies_py__module__MockResponse_info) (lawConform C fuel f_requests_cookies_py__module__MockResponse_info)
+  exact all_transfer dom_conform_requests_cookies_py__module__MockResponse_info (gRunObs C 4 f_requests_cookies_py__module__MockResponse_info) (lawConform C 4 f_requests_cookies_py__module__MockResponse_info) (lawConform C fuel f_requests_cookies_py__module__MockResponse_info)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -243,7 +251,7 @@ theorem conform_requests_hooks_py__module__dispatch_hook : ∀ fuel, FUEL ≤ fu
   have hk : 1 ≤ fuel := Nat.le_trans (by decide : 1 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_hooks_py__module__dispatch_hook).all (lawConform C 1 f_requests_hooks_py__module__dispatch_hook) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 1 f_requests_hooks_py__module__dispatch_hook) (lawConform C 1 f_requests_hooks_py__module__dispatch_hook) (lawConform C fuel f_requests_hooks_py__module__dispatch_hook)
+  exact all_transfer dom_conform_requests_hooks_py__module__dispatch_hook (gRunObs C 1 f_requests_hooks_py__module__dispatch_hook) (lawConform C 1 f_requests_hooks_py__module__dispatch_hook) (lawConform C fuel f_requests_hooks_py__module__dispatch_hook)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -262,7 +270,7 @@ theorem conform_requests_models_py__module__PreparedRequest___init : ∀ fuel, F
   have hk : 32 ≤ fuel := Nat.le_trans (by decide : 32 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_models_py__module__PreparedRequest___init).all (lawConform C 32 f_requests_models_py__module__PreparedRequest___init__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 32 f_requests_models_py__module__PreparedRequest___init__) (lawConform C 32 f_requests_models_py__module__PreparedRequest___init__) (lawConform C fuel f_requests_models_py__module__PreparedRequest___init__)
+  exact all_transfer dom_conform_requests_models_py__module__PreparedRequest___init (gRunObs C 32 f_requests_models_py__module__PreparedRequest___init__) (lawConform C 32 f_requests_models_py__module__PreparedRequest___init__) (lawConform C fuel f_requests_models_py__module__PreparedRequest___init__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -281,7 +289,7 @@ theorem conform_requests_structures_py__module__CaseInsensitiveDict___len : ∀ 
   have hk : 8 ≤ fuel := Nat.le_trans (by decide : 8 ≤ FUEL) hf
   have hchecked : (dom_conform_requests_structures_py__module__CaseInsensitiveDict___len).all (lawConform C 8 f_requests_structures_py__module__CaseInsensitiveDict___len__) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 8 f_requests_structures_py__module__CaseInsensitiveDict___len__) (lawConform C 8 f_requests_structures_py__module__CaseInsensitiveDict___len__) (lawConform C fuel f_requests_structures_py__module__CaseInsensitiveDict___len__)
+  exact all_transfer dom_conform_requests_structures_py__module__CaseInsensitiveDict___len (gRunObs C 8 f_requests_structures_py__module__CaseInsensitiveDict___len__) (lawConform C 8 f_requests_structures_py__module__CaseInsensitiveDict___len__) (lawConform C fuel f_requests_structures_py__module__CaseInsensitiveDict___len__)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)

@@ -1,7 +1,7 @@
 # Goal: arbitrary codebases
 
 **Status: a goal statement, not a status report.** Nothing in this document is a claim
-about what the tree does today; `README.md`'s hole table, `docs/scale.md` and the
+about what the tree does today; `docs/status.md`'s hole table, `docs/scale.md` and the
 ledgers are. This is the bar the project is aiming at, written so that an agent (or a
 person) can be pointed at it and know when they are done — every milestone names the
 artifact that proves it and the gate that fails if it regresses. It was written on
@@ -79,7 +79,7 @@ row — or a `Contracts.lean` boundary assumption with a satisfiability witness.
 
 *Exit:* call-closure on each corpus counts contracted calls as closed; the ledger
 reports `closedByContract` separately from `closedByTranslation`
-(`docs/ledger-schema.md` updated); `README.md` says which is which.
+(`docs/ledger-schema.md` updated); `docs/status.md` says which is which.
 
 ## Milestone 4 — control constructs and exception values
 
@@ -109,7 +109,7 @@ transport under a reachability side condition (retire `C_not_tfFree`).
 
 *Exit:* one eviction loop in cachetools (`_Link.unlink` or `LRUCache.popitem`) has a
 proved functional specification against a `HeapRep`; the mutation gate on the spec
-module is re-measured and the `README.md` figure replaced with that command's output.
+module is re-measured and the `docs/status.md` figure replaced with that command's output.
 
 ## Milestone 7 — the scale re-land
 

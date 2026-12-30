@@ -23,7 +23,7 @@ theorem charact_v8_base_hash_value_size_t_unsigned_char_at_FUEL : ((dom_charact_
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_base_hash_value_size_t_unsigned_char : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_base_hash_value_size_t_unsigned_char).all (lawConform C fuel f_v8_base_hash_value_size_t_unsigned_char_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_base_hash_value_size_t_unsigned_char_) (lawConform C FUEL f_v8_base_hash_value_size_t_unsigned_char_) (lawConform C fuel f_v8_base_hash_value_size_t_unsigned_char_)
+  exact all_transfer dom_charact_v8_base_hash_value_size_t_unsigned_char (gRunObs C FUEL f_v8_base_hash_value_size_t_unsigned_char_) (lawConform C FUEL f_v8_base_hash_value_size_t_unsigned_char_) (lawConform C fuel f_v8_base_hash_value_size_t_unsigned_char_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_hash_value_size_t_unsigned_char_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

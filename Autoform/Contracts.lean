@@ -135,6 +135,10 @@ def substE (σ : Impl) : Expr → Expr
   | .derefIref a   => .derefIref (substE σ a)
   | .strByte a b   => .strByte (substE σ a) (substE σ b)
   | .strFrom a b   => .strFrom (substE σ a) (substE σ b)
+  | .tagElem a s   => .tagElem (substE σ a) s
+  | .ptrAdd a b s  => .ptrAdd (substE σ a) (substE σ b) s
+  | .ptrDiff a b s => .ptrDiff (substE σ a) (substE σ b) s
+  | .ptrCmp o a b s => .ptrCmp o (substE σ a) (substE σ b) s
   | .lit l         => .lit l
   | .name x        => .name x
   | .fnref f       => .fnref f
@@ -232,6 +236,10 @@ theorem substE_nil : ∀ e : Expr, substE [] e = e
   | .derefIref a   => by rw [substE, substE_nil a]
   | .strByte a b   => by rw [substE, substE_nil a, substE_nil b]
   | .strFrom a b   => by rw [substE, substE_nil a, substE_nil b]
+  | .tagElem a _   => by rw [substE, substE_nil a]
+  | .ptrAdd a b _  => by rw [substE, substE_nil a, substE_nil b]
+  | .ptrDiff a b _ => by rw [substE, substE_nil a, substE_nil b]
+  | .ptrCmp _ a b _ => by rw [substE, substE_nil a, substE_nil b]
 
 theorem substEL_nil : ∀ es : List Expr, substEL [] es = es
   | []      => rfl
@@ -665,6 +673,11 @@ theorem onProgram_keysProgramHoled {σ : Impl} {e : Expr}
   simp [Impl.onProgram, Impl.onFunc, keysProgramHoled, keysProgramWith, methodkeyWith, keysProgramWith, methodkeyWith,
     substS, substE, substEL, he, f_cachetools_keys_py__module__hashkey]
 
+/-- The demonstration programs carry no key codes, so `Ctx.findExact` is the plain
+`find?` on them. -/
+theorem keyCodes_keysProgramWith (e : Expr) : (keysProgramWith e).keyCodes = none := rfl
+theorem keyCodes_keysProgram : keysProgram.keyCodes = none := rfl
+
 theorem table_keysProgramWith (e : Expr) : (keysProgramWith e).table =
     [ ("cachetools/keys.py:<module>.hashkey", f_cachetools_keys_py__module__hashkey)
     , ("cachetools/keys.py:<module>.methodkey", methodkeyWith e) ] := by
@@ -675,7 +688,7 @@ theorem table_keysProgramWith (e : Expr) : (keysProgramWith e).table =
 theorem resolve_methodkey (e : Expr) :
     (ctxOf (keysProgramWith e)).resolve "cachetools/keys.py:<module>.methodkey"
       = some (methodkeyWith e) := by
-  simp +decide [Ctx.resolve, ctxOf, table_keysProgramWith, methodkeyWith,
+  simp +decide [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgramWith, methodkeyWith,
     f_cachetools_keys_py__module__methodkey]
 
 /-- The call `hashkey(...)` resolves, and *uniquely* — the suffix rule finds exactly one
@@ -683,7 +696,7 @@ candidate. This is the fact the `#eval` cross-checks below re-run on the full pr
 theorem resolve_hashkey (e : Expr) :
     (ctxOf (keysProgramWith e)).resolve "hashkey"
       = some f_cachetools_keys_py__module__hashkey := by
-  simp only [Ctx.resolve, ctxOf, table_keysProgramWith, methodkeyWith,
+  simp only [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgramWith, methodkeyWith,
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
   rw [show ("." ++ "hashkey") = ".hashkey" from by rfl]
   simp +decide [Ctx.resolve.go, String.endsWith]
@@ -693,7 +706,7 @@ parameter, which the call `hashkey(e)` leaves as the empty `dict` — falsy — 
 `**kwargs` branch is not taken. (Before the calling convention existed the name was
 unbound and read as `unit`, also falsy; the branch taken is the same either way.) -/
 theorem resolve_kwargs (e : Expr) : (ctxOf (keysProgramWith e)).resolve "kwargs" = none := by
-  simp only [Ctx.resolve, ctxOf, table_keysProgramWith, methodkeyWith,
+  simp only [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgramWith, methodkeyWith,
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
   rw [show ("." ++ "kwargs") = ".kwargs" from by rfl]
   simp +decide [Ctx.resolve.go, String.endsWith]
@@ -707,7 +720,7 @@ theorem resolveMethod_hashedTuple_init (e : Expr) :
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
   rw [show ("." ++ "_HashedTuple" ++ "." ++ "__init__") = "._HashedTuple.__init__" from by rfl]
   simp +decide [List.filter_cons, String.endsWith]
-  simp only [Ctx.resolve, ctxOf, table_keysProgramWith]
+  simp only [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgramWith]
   rw [show ("." ++ "__init__") = ".__init__" from by rfl]
   simp +decide [Ctx.resolve.go, String.endsWith, methodkeyWith,
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
@@ -722,7 +735,7 @@ theorem resolveMethod_hashedTuple_initJs (e : Expr) :
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
   rw [show ("." ++ "_HashedTuple" ++ "." ++ "<init>") = "._HashedTuple.<init>" from by rfl]
   simp +decide [List.filter_cons, String.endsWith]
-  simp only [Ctx.resolve, ctxOf, table_keysProgramWith]
+  simp only [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgramWith]
   rw [show ("." ++ "<init>") = ".<init>" from by rfl]
   simp +decide [Ctx.resolve.go, String.endsWith, methodkeyWith,
     f_cachetools_keys_py__module__methodkey, f_cachetools_keys_py__module__hashkey]
@@ -739,7 +752,8 @@ theorem resolveCtor_hashedTuple (e : Expr) :
 resolution lemmas above apply. -/
 private theorem ctx_fold (p : Program) :
     ({ dialect := p.dialect, table := p.table, builtinBases := p.builtinBases,
-       properties := p.properties, excClasses := p.excClasses, classDecls := p.classDecls } : Ctx) = ctxOf p := rfl
+       properties := p.properties, excClasses := p.excClasses, classDecls := p.classDecls,
+       keyCodes := p.keyCodes } : Ctx) = ctxOf p := rfl
 
 /-! ### Satisfiability first
 
@@ -907,7 +921,7 @@ theorem methodkey_refinesUnder_raise (payload : Val) :
   -- about `evalExpr e` become a fact about the argument list `[e]`.
   simp +decide [runFunc, bindParams, Func.literalDefaults, Func.posParams, Func.keywordParams, kwargsRejected, posRejected, signatureRejected, builtinBase_keysProgramWith, evalList_singleton _ _ _ _ hplain, Impl.onProgram, Impl.onFunc, keysProgramHoled, keysProgramWith, methodkeyWith,
     f_cachetools_keys_py__module__hashkey, f_cachetools_keys_py__module__methodkey,
-    substS, substE, substEL, he, Ctx.resolve, Ctx.resolve.go, String.endsWith, Program.table,
+    substS, substE, substEL, he, Ctx.resolve, Ctx.findExact, Ctx.resolve.go, String.endsWith, Program.table,
     applyFunc, execStmt, evalExpr, Val.unbox, Heap.payload, Payload.toVal, evalList, Val.unbox, Heap.payload, Payload.toVal, ctxOf, Env.set, hpost]
 
 /-- The contract-relative theorem plus its satisfiability proof, which is the pair a
@@ -939,7 +953,7 @@ theorem table_keysProgram : keysProgram.table =
 theorem resolve_methodkey' :
     (ctxOf keysProgram).resolve "cachetools/keys.py:<module>.methodkey"
       = some f_cachetools_keys_py__module__methodkey := by
-  simp +decide [Ctx.resolve, ctxOf, table_keysProgram,
+  simp +decide [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgram,
     f_cachetools_keys_py__module__methodkey]
 
 /-- The generated `methodkey` calls `hashkey` by its **fully qualified** name (§31), so
@@ -947,7 +961,7 @@ this resolution is an exact table hit rather than the unique-suffix fallback. -/
 theorem resolve_hashkey' :
     (ctxOf keysProgram).resolve "cachetools/keys.py:<module>.hashkey"
       = some f_cachetools_keys_py__module__hashkey := by
-  simp +decide [Ctx.resolve, ctxOf, table_keysProgram,
+  simp +decide [Ctx.resolve, Ctx.findExact, ctxOf, keyCodes_keysProgramWith, keyCodes_keysProgram, table_keysProgram,
     f_cachetools_keys_py__module__hashkey]
 
 -- A concrete resolution MISS, by kernel computation: `resolveMethod`/`resolve` test
@@ -1018,7 +1032,7 @@ theorem methodkey_holes (k : Nat) (args : List Val) :
     runFunc keysProgramHoled (k + 14) "cachetools/keys.py:<module>.methodkey" args = .hole "op:starredUnpack" := by
   simp +decide [runFunc, bindParams, Func.literalDefaults, Func.posParams, Func.keywordParams, kwargsRejected, posRejected, signatureRejected, keysProgramHoled, keysProgramWith, methodkeyWith,
     f_cachetools_keys_py__module__hashkey,
-    f_cachetools_keys_py__module__methodkey, Ctx.resolve, Ctx.resolve.go, String.endsWith,
+    f_cachetools_keys_py__module__methodkey, Ctx.resolve, Ctx.findExact, Ctx.resolve.go, String.endsWith,
     Program.table,
     applyFunc, execStmt, evalExpr, Val.unbox, Heap.payload, Payload.toVal, evalList, Val.unbox, Heap.payload, Payload.toVal, ctxOf, Env.set, Env.get, Val.truthy,
     Heap.get, Heap.alloc]

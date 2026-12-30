@@ -7,6 +7,7 @@ two results, and Lean has to prove each one.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -38,6 +39,9 @@ unsigned long twice(unsigned long a) { return a + a; }
 
 
 def have_toolchain():
+    # the binary loader reads ELF/DWARF with pyelftools, from requirements-machine.txt
+    if importlib.util.find_spec('elftools') is None:
+        return False
     try:
         regress.tool('clang')
         regress.tool('ld.lld', '/opt/homebrew/bin/ld.lld', '/usr/local/opt/lld/bin/ld.lld')
@@ -50,7 +54,7 @@ def have_toolchain():
 
 
 needs_toolchain = pytest.mark.skipif(not have_toolchain(),
-                                     reason='clang with the AArch64 target and ld.lld are required')
+                                     reason='clang with the AArch64 target, ld.lld and pyelftools are required')
 needs_lean = pytest.mark.skipif(shutil.which('lake') is None
                                 and not (Path.home() / '.elan/bin/lake').exists(),
                                 reason='Lean (lake) is required for the kernel checks')

@@ -133,9 +133,15 @@ def prepare_workspace(destination):
 
 
 def environment():
-    env = dict(os.environ)
+    """The environment every child process runs in.
+
+    `tool_environment` makes the tools `autoform setup` installed (and the ones commonly
+    installed by hand, such as Homebrew's keg-only openjdk) reachable without the user
+    editing PATH or exporting JAVA_HOME.
+    """
+    from .setup import tool_environment
+    env = tool_environment(dict(os.environ))
     env["AUTOFORM_PYTHON"] = sys.executable
-    env["PATH"] = str(Path.home() / ".elan/bin") + os.pathsep + env.get("PATH", "")
     return env
 
 
@@ -193,10 +199,15 @@ def _run_command(command, *, env, cleanup_timeout=10, timeout=None):
                 signal.signal(signum, handler)
 
 
+def _min_java():
+    from .setup import MIN_JAVA
+    return MIN_JAVA
+
+
 _JOERN_JAR = re.compile(r'^io\.joern\.joern-cli-(.+)\.jar$')
 # Required to get from a checkout/URL to a kernel-checked result. Everything else is
 # needed only for a particular source language or for the machine-code frontend.
-_REQUIRED = ('python', 'git', 'lake', 'lean', 'leanchecker', 'joern')
+_REQUIRED = ('python', 'git', 'lake', 'lean', 'leanchecker', 'joern', 'jvm')
 
 # Which source languages an OPTIONAL runtime gates. A missing entry here is a
 # warning, never an error: translation and the kernel proofs still run, and only the
@@ -225,20 +236,16 @@ def install_hint(name, lean_toolchain=None, joern_pin=None):
     """One actionable line for a missing tool on this OS. Points at docs for the rest."""
     flavor = _os_flavor()
     mac, linux = flavor == 'macos', flavor == 'linux'
-    lean_line = ("curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain "
-                 + (lean_toolchain or '$(cat lean-toolchain)')
-                 + "   # then: export PATH=$HOME/.elan/bin:$PATH")
-    joern_v = joern_pin or '<pinned version in joern-version>'
-    joern_line = (f"curl -L -o joern-cli.zip https://github.com/joernio/joern/releases/download/v{joern_v}/joern-cli.zip "
-                  "&& mkdir -p ~/joern && unzip -q joern-cli.zip -d ~/joern   "
-                  "# needs a JDK (temurin 21); see docs/running.md §1")
+    setup = 'autoform setup   # installs it from the pinned mirror: no sudo, no PATH edits'
     jdk = ('brew install --cask temurin@21' if mac else
            'sudo apt-get install -y temurin-21-jdk  (or openjdk-21-jdk)' if linux else 'install a JDK 21')
     hints = {
         'git': 'brew install git' if mac else 'sudo apt-get install -y git' if linux else 'install git from https://git-scm.com',
-        'lake': lean_line, 'lean': lean_line,
-        'leanchecker': lean_line + '   # leanchecker ships with the toolchain (v4.28.0+)',
-        'joern': joern_line, 'java': jdk, 'javac': jdk,
+        'lake': setup, 'lean': setup, 'joern': setup,
+        'leanchecker': setup + '   (leanchecker ships with the toolchain)',
+        'jvm': setup + f'   # or install any JDK {_min_java()}+ yourself: {jdk}',
+        'greadlink': setup + '   # or: brew install coreutils',
+        'java': jdk, 'javac': jdk,
         'go': 'brew install go' if mac else 'sudo apt-get install -y golang-go' if linux else 'install Go from https://go.dev/dl',
         'node': 'brew install node@22' if mac else 'sudo apt-get install -y nodejs' if linux else 'install Node 22 from https://nodejs.org',
         'cc': 'xcode-select --install' if mac else 'sudo apt-get install -y build-essential' if linux else 'install a C compiler',
@@ -249,7 +256,7 @@ def install_hint(name, lean_toolchain=None, joern_pin=None):
     }
     if name in ('pypcode', 'pyelftools', 'macholib', 'pefile'):
         return "python -m pip install 'autoform-lean[machine]'"
-    return hints.get(name, 'see docs/running.md §1')
+    return hints.get(name, 'see docs/install.md')
 
 
 def packaged_pin(name):
@@ -330,9 +337,10 @@ def doctor_report(env):
     joern_pin = packaged_pin('joern-version')
     lean_pin = toolchain.split(':v')[-1] if toolchain and ':v' in toolchain else None
     tools, problems, warnings = {}, [], []
+    required_names = set(_REQUIRED) | ({'greadlink'} if sys.platform == 'darwin' else set())
 
     def record(name, path, found=None, expected=None, note=None, status=None):
-        required = name in _REQUIRED
+        required = name in required_names
         if status is None:
             if path is None:
                 status = 'missing'
@@ -380,6 +388,18 @@ def doctor_report(env):
     path, found, note = joern_report(env)
     record('joern', path, found=found, expected=joern_pin, note=note)
 
+    # Joern is a JVM program and its launcher scripts call greadlink on macOS: both are
+    # prerequisites of `joern-parse` that the version check on the jar files cannot see.
+    from . import setup as _setup
+    layout = _setup.Layout(env)
+    java_home, java_version = _setup.find_java(layout, env)
+    record('jvm', str(java_home / 'bin' / 'java') if java_home else None,
+           found=str(java_version) if java_version else None,
+           note=None if java_home else f'no JDK {_setup.MIN_JAVA}+ found (Joern needs one)')
+    if sys.platform == 'darwin':
+        gl = shutil.which('greadlink', path=env['PATH'])
+        record('greadlink', gl, note=None if gl else "Joern's launcher scripts call greadlink on macOS")
+
     # Optional: needed only to run the differential oracle for a given language.
     for name in ('java', 'javac', 'go', 'node', 'cc', 'clang', 'kotlinc'):
         found = shutil.which(name, path=env['PATH'])
@@ -388,6 +408,10 @@ def doctor_report(env):
     lld = shutil.which('ld.lld', path=env['PATH']) or next(
         (p for p in ('/opt/homebrew/bin/ld.lld', '/usr/local/opt/lld/bin/ld.lld') if Path(p).is_file()), None)
     record('ld.lld', lld, note=None if lld else 'only needed for autoform regress --machine')
+    # Optional: the second (Wasm) IR needs a clang with a wasm64 target; Apple's has none.
+    wasm_clang = _find_wasm64_clang(env)
+    record('clang-wasm64', wasm_clang,
+           note=None if wasm_clang else "only needed for autoform wasm (brew install llvm)")
 
     # Optional: the machine-code frontend, pinned in pyproject's [machine] extra.
     for dist, pin in (('pypcode', '3.3.3'), ('pyelftools', '0.33'),
@@ -402,7 +426,26 @@ def doctor_report(env):
 
     return dict(schema_version=1, autoform=__version__, platform=sys.platform,
                 pins=dict(lean_toolchain=toolchain, joern=joern_pin),
+                required=sorted(required_names),
                 tools=tools, problems=problems, warnings=warnings)
+
+
+def _find_wasm64_clang(env):
+    """Same search as scripts/formalize_wasm.py: a clang that lists a wasm64 target."""
+    hints = [env.get('AUTOFORM_WASM_CLANG'), '/opt/homebrew/opt/llvm/bin/clang',
+             '/opt/homebrew/opt/llvm@19/bin/clang', '/opt/homebrew/opt/llvm@18/bin/clang',
+             '/usr/local/opt/llvm/bin/clang', '/usr/bin/clang-19', '/usr/bin/clang-18',
+             shutil.which('clang', path=env.get('PATH'))]
+    for c in hints:
+        if not c or not os.path.isfile(c):
+            continue
+        try:
+            out = subprocess.run([c, '-print-targets'], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if 'wasm64' in out:
+            return c
+    return None
 
 
 def doctor(env, strict=False, as_json=False):
@@ -423,7 +466,7 @@ def doctor(env, strict=False, as_json=False):
     else:
         tools = report['tools']
         required_ok = sum(1 for t in tools.values() if t['required'] and t['status'] == 'ok')
-        print(f"autoform doctor: {required_ok}/{len(_REQUIRED)} required ok, "
+        print(f"autoform doctor: {required_ok}/{len(report['required'])} required ok, "
               f"{len(problems)} problem(s), {len(warnings)} optional warning(s)  "
               f"[{report['platform']}, autoform {__version__}]")
         pins = report['pins']
@@ -614,6 +657,25 @@ def main(argv=None):
                         help="also fail when an optional tool or [machine] extra is unavailable")
     health.add_argument("--json", action="store_true",
                         help="machine-readable report on stdout (schema_version 1) instead of the summary")
+    installer = sub.add_parser("setup",
+                               help="install the missing external tools from the pinned mirror (no sudo, no PATH edits)")
+    installer.add_argument("--yes", "-y", action="store_true", help="do not ask before downloading")
+    installer.add_argument("--dry-run", action="store_true", help="show what would be installed and stop")
+    installer.add_argument("--only", help="comma-separated subset: jdk, joern, lean, lake-packages, shims, machine")
+    installer.add_argument("--machine", action="store_true",
+                           help="also install the [machine] extra (pypcode, pyelftools, ...) from the mirrored wheelhouse")
+    installer.add_argument("--mirror", metavar="URL_OR_DIR",
+                           help="mirror base URL or a local directory (default: the Release named in toolchains.json; "
+                                "env AUTOFORM_MIRROR)")
+    installer.add_argument("--allow-unpinned-manifest", action="store_true",
+                           help="trust a mirror manifest whose hash is not yet pinned in toolchains.json")
+    installer.add_argument("--manifest-sha256", metavar="HEX",
+                           help="SHA-256 of the mirror manifest (install.sh passes the value it embeds)")
+    installer.add_argument("--force", action="store_true",
+                           help="with --only: reinstall those components even if they are already present (repair)")
+    installer.add_argument("--keep-downloads", action="store_true",
+                           help="keep the downloaded archives under ~/.autoform/cache")
+    sub.add_parser("demo", help="run the bundled C example end to end: a quick first check after installing")
     for name in ("source", "assure"):
         command = sub.add_parser(name, help="translate and prove native observations" if name == "source" else "run the full assurance pipeline")
         command.add_argument("source", help="source directory or Git URL")
@@ -662,6 +724,10 @@ def main(argv=None):
                    help="infer candidate claims, rank them with a SemIf judge, verify in Lean (formalize --help)")
     machine = sub.add_parser("machine", add_help=False, help="binary/assembly frontend (machine --help for options)")
     machine.add_argument("args", nargs=argparse.REMAINDER)
+    wasm = sub.add_parser("wasm", add_help=False,
+                          help="second IR: C -> clang wasm64 -> Lean Wasm model, a cross-check on the "
+                               "source path (wasm --help for options)")
+    wasm.add_argument("args", nargs=argparse.REMAINDER)
     # Let the machine frontend own its flags, including --help and --list-languages.
     values = list(sys.argv[1:] if argv is None else argv)
     if values[:1] == ['formalize']:
@@ -684,7 +750,7 @@ def main(argv=None):
                 values.insert(index, 'assure')
             break
     args, unknown = parser.parse_known_args(values)
-    if args.command == "machine":
+    if args.command in ("machine", "wasm"):
         args.args = unknown + args.args
     elif unknown:
         parser.error("unrecognized arguments: " + " ".join(unknown))
@@ -704,9 +770,30 @@ def main(argv=None):
         except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
             print(f"autoform: {exc}", file=sys.stderr)
             return 2
+    if args.command == "setup":
+        from .setup import run_setup
+        only = set(args.only.split(",")) if args.only else None
+        return run_setup(env, yes=args.yes, dry_run=args.dry_run, mirror=args.mirror, only=only,
+                         with_machine=args.machine, allow_unpinned=args.allow_unpinned_manifest,
+                         keep=args.keep_downloads, force=args.force,
+                         manifest_sha256=args.manifest_sha256)
     run_lock = workspace_lock = repository = None
     try:
         workspace = prepare_workspace(args.workspace)
+        # First build needs no network: the mirrored Lean package sources are copied in.
+        try:
+            from .setup import seed_workspace
+            seed_workspace(workspace, env)
+        except Exception as exc:    # an optimization; the build can still fetch them itself
+            print(f"autoform: could not seed Lean packages ({exc}); lake will fetch them", file=sys.stderr)
+        if args.command == "demo":
+            # Same pipeline as `source`, on the example that ships in every install.
+            args.command, args.module = "source", "Demo"
+            args.source = str(workspace / "examples" / "source" / "c")
+            args.ref = args.subdir = args.timeout = None
+            args.keep_checkout = False
+            print(f"autoform demo: translating {args.source} and checking it with Lean "
+                  f"(the first run also builds the Lean library, which takes a while)", file=sys.stderr)
         if args.command == "init":
             print(workspace)
             return 0
@@ -718,6 +805,8 @@ def main(argv=None):
         if args.command == "machine":
             # Preserve the caller's cwd so relative input and --out paths keep their meaning.
             command = [sys.executable, str(workspace / "scripts/formalize_machine.py"), *args.args]
+        elif args.command == "wasm":
+            command = [sys.executable, str(workspace / "scripts/formalize_wasm.py"), *args.args]
         else:
             if not re.fullmatch(r'[A-Z][A-Za-z0-9_]*', args.module):
                 raise ValueError('module must be a Lean identifier beginning with an uppercase letter')

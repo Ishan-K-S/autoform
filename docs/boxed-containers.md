@@ -502,7 +502,7 @@ unmodelled builtins and generator expressions. Not one of them is a container-id
 case. The aliasing that now works (§6b) is real and checked against CPython, and
 `cachetools` does not exercise it in any case the oracle can reach.
 
-This is the same lesson `README.md` states as "coverage, not agreement, is the limit",
+This is the same lesson `docs/status.md` states as "coverage, not agreement, is the limit",
 arriving from a new direction: a capability can be genuinely added, verified against the
 runtime, and leave every headline number exactly where it was. A migration judged by
 whether the number moved would have been abandoned at step 1 — and a migration that

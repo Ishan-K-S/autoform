@@ -226,6 +226,10 @@ def compile_sources(source, funcs, work):
     flags = source_context.native_flags(context, work) + shlex.split(os.environ.get('AUTOFORM_CFLAGS', ''))
     arch = ['-arch', platform.machine()] if sys.platform == 'darwin' else []
     suffix = '.dylib' if sys.platform == 'darwin' else '.so'
+    # macOS refuses to link a library with an undefined symbol; an ELF linker accepts it,
+    # and the unit then fails only when it is loaded, after the link-partner retry below
+    # had its chance. `-z defs` makes the ELF link fail the same way.
+    no_undefined = ['-Wl,-z,defs'] if sys.platform.startswith('linux') else []
 
     def build(selected, label, partners=()):
         output, deps = work / (label + suffix), work / (label + '.d')
@@ -236,7 +240,7 @@ def compile_sources(source, funcs, work):
         # they supply definitions, not entry points.
         inputs += [arg for p in partners for arg in
                    ('-x', 'c++' if p.suffix != '.c' else 'c', str(p))]
-        command = [compiler, '-shared', '-fPIC', '-O0', *arch, *flags,
+        command = [compiler, '-shared', '-fPIC', '-O0', *arch, *no_undefined, *flags,
                    '-MMD', '-MF', str(deps), '-MT', 'autoform', '-o', str(output),
                    *inputs]
         record = dict(files=[str(p.relative_to(source)) for _, p, _ in selected], command=command)

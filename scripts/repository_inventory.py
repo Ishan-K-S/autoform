@@ -227,7 +227,10 @@ def discover(source: str | os.PathLike[str], exclude=()) -> dict[str, Any]:
                 if stream is not None:
                     os.close(stream)
         try:
-            if _identity(os.fstat(fd)) != _identity(before):
+            # The entry list is compared as well as the stat: on Linux a directory's size
+            # does not grow with one small entry and its timestamps are coarse, so a file
+            # added while the directory was read can leave the stat unchanged.
+            if _identity(os.fstat(fd)) != _identity(before) or sorted(os.listdir(fd)) != names:
                 error(prefix or ".", "directory changed during traversal")
         except OSError as exc:
             error(prefix or ".", f"cannot verify directory: {exc.strerror or exc}")

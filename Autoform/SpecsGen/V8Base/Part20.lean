@@ -19,7 +19,7 @@ theorem runs_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_at_FUEL : ((dom_runs_v8
 -- Transported to every fuel budget at or above FUEL.
 theorem runs_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t : ∀ fuel, FUEL ≤ fuel → ((dom_runs_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t).all (lawRuns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawRuns C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawRuns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
+  exact all_transfer dom_runs_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t (gRun C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawRuns C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawRuns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -37,7 +37,7 @@ theorem returns_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_at_FUEL : ((dom_retu
 -- Transported to every fuel budget at or above FUEL.
 theorem returns_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t : ∀ fuel, FUEL ≤ fuel → ((dom_returns_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t).all (lawReturns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawReturns C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawReturns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
+  exact all_transfer dom_returns_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t (gRun C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawReturns C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawReturns C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

@@ -965,6 +965,12 @@ def trace_tests(src_root, test_dirs, index, wanted, limit_per_fn, stats,
         if code.co_flags & (inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR):
             stats['skip_suspended_frame'] = stats.get('skip_suspended_frame', 0) + 1
             return None
+        if code.co_freevars:
+            # A closure (`_unlocked.wrapper` reads `cache`, `key`, `method` from its
+            # factory). The case replays the function by name with its arguments only, so
+            # Lean would run the body without the captured values: not the same call.
+            stats['skip_closure_frame'] = stats.get('skip_closure_frame', 0) + 1
+            return None
         snap = snapshot(frame, qual, key)
         if snap is None: return None
         enc, slf, args = snap
@@ -2284,6 +2290,10 @@ def main():
         rel_files = sorted(set(f.get("file", "") for f in funcs))
         test_dirs = [tests_override] if tests_override else find_tests(src_root)
         src_root = resolve_src_root(src_root, rel_files)
+        # The fingerprints taken above used the root as given; under a corrected root
+        # (`/tmp/cachetools` -> `/tmp/cachetools/src`) none of the AST's files were found
+        # there, so they recorded nothing and the evidence was bound to no source at all.
+        fingerprints = runtime_backends.source_fingerprints(src_root, funcs)
         identities = class_identity_index(funcs, src_root)
         from native_heap import function_identities
         callable_ids = function_identities(funcs, src_root)

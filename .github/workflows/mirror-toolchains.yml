@@ -1,0 +1,81 @@
+name: Mirror toolchains
+
+# Populates the GitHub Release that `autoform setup` and install.sh download from.
+# Run it once per `mirror.tag` in toolchains.json (docs/mirror.md). It is manual on purpose:
+# publishing is a decision, not a side effect of a push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the Release (false = build and verify only, as a dry run)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # create the Release and upload its assets
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Free disk space
+        # The mirror is about 12 GB (four platforms of Joern, Lean and a JDK); the default
+        # runner has far less free. Remove toolchains this job never uses.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Pins are consistent with the rest of the repository
+        run: |
+          python - <<'EOF'
+          import json, pathlib
+          pins = json.loads(pathlib.Path('toolchains.json').read_text())
+          assert pins['components']['joern']['version'] == pathlib.Path('joern-version').read_text().strip(), 'joern-version and toolchains.json disagree: run scripts/mirror_toolchains.py pin'
+          assert pins['components']['lean']['toolchain'] == pathlib.Path('lean-toolchain').read_text().strip(), 'lean-toolchain and toolchains.json disagree'
+          manifest = json.loads(pathlib.Path('lake-manifest.json').read_text())
+          assert {p['name']: p['rev'] for p in pins['components']['lake-packages']['packages']} == {p['name']: p['rev'] for p in manifest['packages']}, 'lake-manifest.json changed: run scripts/mirror_toolchains.py pin'
+          print('mirror tag:', pins['mirror']['tag'])
+          EOF
+
+      - name: Build the mirror (downloads upstream, verifies every hash)
+        run: python scripts/mirror_toolchains.py build --out mirror
+
+      - name: Verify the mirror against the pins
+        run: python scripts/mirror_toolchains.py verify --dir mirror
+
+      - name: Render install.sh with this mirror's checksums
+        run: python scripts/mirror_toolchains.py bootstrap --dir mirror --output mirror/install.sh
+
+      - name: Record what to pin
+        run: |
+          HASH=$(sha256sum mirror/mirror-manifest.json | cut -d' ' -f1)
+          {
+            echo "### Toolchain mirror built"
+            echo ""
+            echo "Set \`mirror.manifest_sha256\` in \`toolchains.json\` to:"
+            echo ""
+            echo "\`$HASH\`"
+            echo ""
+            echo "and commit \`mirror/install.sh\` (attached to the Release and to this run) as \`install.sh\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: install-sh
+          path: |
+            mirror/install.sh
+            mirror/mirror-manifest.json
+
+      - name: Publish the Release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/mirror_toolchains.py upload --dir mirror --yes

@@ -1,5 +1,7 @@
 import Autoform.Refine
 import Autoform.FuelMono
+import Autoform.Lang.Core.NameIndex
+import Autoform.SpecsGen.NameIndexLiteral
 import Autoform.Lang.Core.Observation
 
 /-!

@@ -66,7 +66,7 @@ CROSS = [
 # (doc, regex with one capturing group, artifact, counter) — figures quoted in prose
 # rather than held in a JSON field.
 COUNTED = [
-    ("README.md", r"\|\s*(\d+) holes, all named\s*\|",
+    ("docs/status.md", r"\|\s*(\d+) holes, all named\s*\|",
      "ast-Cachetools.json", "ast_hole_count", "hole count"),
 ]
 

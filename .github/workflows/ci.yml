@@ -284,6 +284,20 @@ jobs:
           python3 -m pip install --quiet pytest -r requirements.txt
           python3 -m pytest tests/ -q
 
+      # The second IR (docs/wasm-ir.md): every fixture is translated a second,
+      # independent way (clang wasm64 -> Lean Wasm semantics) and must reproduce the
+      # native result or refuse. ubuntu-latest's clang has the wasm64 target; a run
+      # that finds none fails here rather than skipping into a pass.
+      - name: Wasm IR — second translation agrees with native C
+        run: |
+          set -euo pipefail
+          python3 -c "import sys; sys.path.insert(0, '.'); from scripts.formalize_wasm import find_clang; c = find_clang(); print('wasm64 clang:', c); sys.exit(0 if c else 1)"
+          python3 scripts/c_fixture_check.py --wasm-only tests/fixtures/bytes/walk.c \
+            tests/fixtures/unary/plus.c tests/fixtures/forclause/for_empty_init.c \
+            tests/fixtures/purity/aug_index.c tests/fixtures/bytes/refuse.c \
+            tests/fixtures/wasm/second_ir.c tests/fixtures/sizeof/layout.c
+          python3 scripts/c_fixture_check.py --wasm-only tests/fixtures/casts/typedef_casts.c --cflags "-DAF_NATIVE=1"
+
       # Cheap, deterministic guard on the one invariant this repo has an
       # explicit rule about: the fuel-monotonicity exclusion list. Widening
       # it is how a genuine break gets hidden instead of proved.
@@ -314,26 +328,29 @@ jobs:
         run: |
           set -euo pipefail
           fail=0
-          check() {  # name file floor
-            n=$(grep -c '^ *theorem ' "$2")
-            echo "$1: $n theorems (floor $3)"
-            if [ "$n" -lt "$3" ]; then
-              echo "REGRESSION: $2 lost proofs ($n < $3)"; fail=1
+          check() {  # name floor file...
+            name=$1; floor=$2; shift 2
+            # `|| true`: grep -c exits 1 on a count of 0, which `set -e` would make an abort
+            n=$(cat "$@" | grep -c '^ *theorem ' || true)
+            echo "$name: $n theorems (floor $floor)"
+            if [ "$n" -lt "$floor" ]; then
+              echo "REGRESSION: $name lost proofs ($n < $floor)"; fail=1
             fi
           }
           # A floor here is a floor on TEXT. SpecsGen/V8Base still does not elaborate --
           # see STRATEGY.md 40 -- so its count is recorded to stop the text being deleted
           # while it waits for regeneration, NOT as a claim that it proves anything. The
           # elaboration verdict is the step below; read them together. SpecsGen/Cachetools
-          # DOES elaborate again and is imported from Autoform.lean, so `lake build` proves it; 72 of its laws
-          # are now Prop-valued open obligations (the fuel transport is refuted, not
-          # assumed) with their FUEL-instantiated content kept as *_at_FUEL theorems, so
-          # its text count is higher than the old floor and the floor stays where it was.
-          check SpecsGen-Cachetools Autoform/SpecsGen/Cachetools.lean 79
-          check SpecsGen-V8Base     Autoform/SpecsGen/V8Base.lean    229   # DOES NOT PROVE
-          check SpecsGen-Basis      Autoform/SpecsGen/Basis.lean      21
-          check SpecsGen-LinuxLib   Autoform/SpecsGen/LinuxLib.lean   12
-          check Refine              Autoform/Refine.lean             113
+          # DOES elaborate again and is imported from Autoform.lean, so `lake build` proves it.
+          # The re-land on the final exporter (9c6abbd) regenerated it as 32 conformance
+          # theorems, each carried to every fuel >= FUEL by fuel monotonicity, which has no
+          # exclusions (the step above); the old 79 counted the open obligations and
+          # *_at_FUEL copies of the spec it replaced. The floor follows the regeneration.
+          check SpecsGen-Cachetools 32  Autoform/SpecsGen/Cachetools.lean
+          check SpecsGen-V8Base     284 Autoform/SpecsGen/V8Base/Part*.lean   # the aggregate only imports the parts
+          check SpecsGen-Basis      21  Autoform/SpecsGen/Basis.lean
+          check SpecsGen-LinuxLib   12  Autoform/SpecsGen/LinuxLib.lean
+          check Refine              113 Autoform/Refine.lean
           exit $fail
 
       # ...and the count is only meaningful for a module that proves. This is the
@@ -364,13 +381,19 @@ jobs:
       # kept as `*_at_FUEL` theorems. This step guards that framing: if the refutation
       # ever stops holding, the module stops elaborating above and this comment is the
       # place to start.
-      - name: SpecsGen/Cachetools records the refutation, not the premise
+      # The cachetools corpus has try/finally bodies, so `TFFreeCtx C` is false. The spec
+      # once refuted it by name (`C_not_tfFree`); since e852b34 its theorems are carried
+      # to larger fuel by the unrestricted `*_fuel_mono_all` lemmas of SpecsGen/Basis,
+      # which need no such premise. What must never come back is the premise itself.
+      - name: SpecsGen/Cachetools does not assume the context is try/finally-free
         run: |
           set -euo pipefail
-          grep -q 'theorem C_not_tfFree : ¬ TFFreeCtx C' Autoform/SpecsGen/Cachetools.lean || {
-            echo "SpecsGen/Cachetools.lean no longer refutes TFFreeCtx C."
-            echo "If the corpus lost its tryFinally bodies, restore C_tfFree and the"
-            echo "transported theorems -- do not just drop this check."; exit 1; }
+          if grep -nE 'C_tfFree|hctx := C_tfFree|: TFFreeCtx C' Autoform/SpecsGen/Cachetools.lean; then
+            echo "SpecsGen/Cachetools.lean assumes TFFreeCtx C, which the corpus refutes:"
+            echo "its try/finally bodies make every law resting on it vacuous."; exit 1
+          fi
+          grep -q 'tryFinally' ast-Cachetools.json || {
+            echo "ast-Cachetools.json has no tryFinally left: revisit this check."; exit 1; }
 
       # The artifact policy makes the AST the tracked source of truth and the
       # render a build product. check_render verifies both halves against

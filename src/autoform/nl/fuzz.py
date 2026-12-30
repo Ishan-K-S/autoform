@@ -723,7 +723,8 @@ def _af_global(frame, event, arg):
     fn = frame.f_code.co_filename
     fid = _af_files.get(fn)
     if fid is None:
-        rp = _afo.path.realpath(fn)
+        # `<frozen codecs>`, `<string>`: not files, though realpath would put them in cwd
+        rp = '' if fn.startswith('<') else _afo.path.realpath(fn)
         fid = _af_files[fn] = rp if rp.startswith(_af_root + _afo.sep) else ''
     if not fid:
         return None
@@ -737,10 +738,16 @@ def _af_global(frame, event, arg):
             cur.add((fid, prev[0], 0))
         return _af_local
     return _af_local
+_af_last = [0]
 def _af_top(frame, event, arg):
-    if event == 'line' and frame.f_lineno == _af_mark:
-        _af_cur[0] = set()
-        _af_points.append(_af_cur[0])
+    # A new point starts when the loop body's first line is ENTERED. CPython 3.12 inlines
+    # a comprehension on that line into this frame, so the line repeats once per element;
+    # a repeat of the line it is already on is not a new point.
+    if event == 'line':
+        if frame.f_lineno == _af_mark and _af_last[0] != _af_mark:
+            _af_cur[0] = set()
+            _af_points.append(_af_cur[0])
+        _af_last[0] = frame.f_lineno
     return _af_top
 _afs.settrace(_af_global)
 _afs._getframe().f_trace = _af_top

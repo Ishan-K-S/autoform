@@ -19,7 +19,7 @@ theorem commutes_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_at_FUEL : ((d
 -- Transported to every fuel budget at or above FUEL.
 theorem commutes_v8_base_MulWithWraparound_int16_t_int16_t_int16_t : ∀ fuel, FUEL ≤ fuel → ((dom_commutes_v8_base_MulWithWraparound_int16_t_int16_t_int16_t).all (lawCommutes C fuel f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gComm C FUEL f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_) (lawCommutes C FUEL f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_) (lawCommutes C fuel f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_)
+  exact all_transfer dom_commutes_v8_base_MulWithWraparound_int16_t_int16_t_int16_t (gComm C FUEL f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_) (lawCommutes C FUEL f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_) (lawCommutes C fuel f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_)
     (fun c hgc hlc =>
       lawCommutes_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_MulWithWraparound_int16_t_int16_t_int16_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

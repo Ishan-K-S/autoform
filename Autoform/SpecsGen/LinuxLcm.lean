@@ -14,7 +14,11 @@ set_option maxHeartbeats 10000000
 set_option cbv.warning false
 set_option exponentiation.threshold 4096
 
-abbrev P : Program := Autoform.Generated.LinuxLcm.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.LinuxLcm.program.table
+abbrev P : Program := { Autoform.Generated.LinuxLcm.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -24,9 +28,13 @@ def h0 : Heap := [{ cls := "<globals>", fields := [], captured := [], payload :=
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
 def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref,
                  builtinBases := P.builtinBases, properties := P.properties,
-                 excClasses := P.excClasses, classDecls := P.classDecls }
+                 excClasses := P.excClasses, classDecls := P.classDecls, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 5000
 open Autoform.Generated.LinuxLcm
 
@@ -92,7 +100,7 @@ theorem conform_gcd : ∀ fuel, FUEL ≤ fuel → ((dom_conform_gcd).all (lawCon
   have hk : 16 ≤ fuel := Nat.le_trans (by decide : 16 ≤ FUEL) hf
   have hchecked : (dom_conform_gcd).all (lawConform C 16 f_gcd) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 16 f_gcd) (lawConform C 16 f_gcd) (lawConform C fuel f_gcd)
+  exact all_transfer dom_conform_gcd (gRunObs C 16 f_gcd) (lawConform C 16 f_gcd) (lawConform C fuel f_gcd)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)
@@ -112,7 +120,7 @@ theorem conform_lcm : ∀ fuel, FUEL ≤ fuel → ((dom_conform_lcm).all (lawCon
   have hk : 32 ≤ fuel := Nat.le_trans (by decide : 32 ≤ FUEL) hf
   have hchecked : (dom_conform_lcm).all (lawConform C 32 f_lcm) = true := by
     first | decide +kernel | fail "kernel computation did not establish the claim"
-  exact all_transfer _ (gRunObs C 32 f_lcm) (lawConform C 32 f_lcm) (lawConform C fuel f_lcm)
+  exact all_transfer dom_conform_lcm (gRunObs C 32 f_lcm) (lawConform C 32 f_lcm) (lawConform C fuel f_lcm)
     (fun c hgc hlc =>
       lawConform_fuel_mono_all (hk := hk) (hg := hgc) (h := hlc))
     (by first | decide +kernel | fail "kernel computation did not establish the claim") (hchecked)

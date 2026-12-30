@@ -19,7 +19,7 @@ theorem charact_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_at_FUEL : ((dom_char
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t).all (lawConform C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawConform C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawConform C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
+  exact all_transfer dom_charact_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t (gRunObs C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawConform C FUEL f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_) (lawConform C fuel f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_UnsignedDiv64_uint64_t_uint64_t_uint64_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -37,7 +37,7 @@ theorem charact_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_at_FUEL : ((dom_char
 -- Transported to every fuel budget at or above FUEL.
 theorem charact_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t : ∀ fuel, FUEL ≤ fuel → ((dom_charact_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t).all (lawConform C fuel f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_) (lawConform C FUEL f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_) (lawConform C fuel f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_)
+  exact all_transfer dom_charact_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t (gRunObs C FUEL f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_) (lawConform C FUEL f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_) (lawConform C fuel f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_UnsignedMod32_uint32_t_uint32_t_uint32_t_.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

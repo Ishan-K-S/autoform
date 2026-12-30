@@ -418,6 +418,117 @@ def javaFloatToIntegral (ty : IntType) (f : Fl) : Int :=
       | .error _ => 0
   IntType.wrap ty step1
 
+/-! ### `011-reach-80pct-structural-rework` W2: element-typed C pointer operations
+
+research.md §31. A C pointer of static element size `s` may step and be ordered only within
+one array object whose recorded element size (`Obj.elem`, set by `Expr.tagElem` when the
+array is allocated) is also `s`. Everything else -- an untagged object, a different element
+size (reinterpretation, `void*` laundering), a `Val.str` (whose address Core does not
+model), a step past one-past-the-end, two different objects -- is a hole, never a value. -/
+
+/-- The (object, element index, element count) a pointer value designates for element size
+`s`: an interior pointer at an index, or the bare reference of a tagged array (its element
+0), only when the object's recorded element size is `s`. -/
+def ptrPos (h : Heap) (s : Nat) : Val → Option (Ref × Int × Nat)
+  | .iref r (.idx i) =>
+      match h.elemOf r with
+      | some (sz, c) => if sz == s then some (r, i, c) else none
+      | none         => none
+  | .ref r =>
+      match h.elemOf r with
+      | some (sz, c) => if sz == s then some (r, 0, c) else none
+      | none         => none
+  | _ => none
+
+/-- `p + k`, element size `s`. -/
+def ptrAddV (h : Heap) (s : Nat) (p k : Val) : EResult :=
+  match p, k with
+  | .str _, _ => .hole "ptrAdd:string"
+  | _, .int n =>
+      match ptrPos h s p with
+      | some (r, i, c) =>
+          if 0 ≤ i + n ∧ i + n ≤ (c : Int) then .val (.iref r (.idx (i + n)))
+          else .hole "ptrAdd:out-of-range"
+      | none =>
+          match p with
+          | .iref _ _ | .ref _ => .hole "ptrAdd:elem-mismatch"
+          | _                  => .hole "ptrAdd:non-pointer"
+  | _, _ => .hole "ptrAdd:non-integer-offset"
+
+/-- `a - b`, element size `s`: defined only within one tagged array object. -/
+def ptrDiffV (h : Heap) (s : Nat) (a b : Val) : EResult :=
+  match a, b with
+  | .str _, _ => .hole "ptrDiff:string"
+  | _, .str _ => .hole "ptrDiff:string"
+  | _, _ =>
+      match ptrPos h s a, ptrPos h s b with
+      | some (r₁, i, _), some (r₂, j, _) =>
+          if r₁ == r₂ then .val (.int (i - j)) else .hole "ptrDiff:cross-object"
+      | _, _ => .hole "ptrDiff:elem-mismatch"
+
+/-- The identity of a pointer value for `==`: its object and, where it has one, its position
+(a tagged array's bare reference is its element 0, a scalar box's is its one cell). -/
+def ptrKey (h : Heap) : Val → Option (Ref × Option Sel)
+  | .iref r sel => some (r, some sel)
+  | .ref r =>
+      match h.elemOf r, h.boxCell r with
+      | some _, _      => some (r, some (.idx 0))
+      | none,   some k => some (r, some (.fld k))
+      | none,   none   => some (r, none)
+  | _ => none
+
+/-- Is this position one past the end of its tagged array? -/
+def ptrAtEnd (h : Heap) (r : Ref) : Option Sel → Bool
+  | some (.idx i) =>
+      match h.elemOf r with
+      | some (_, c) => i == (c : Int)
+      | none        => false
+  | _ => false
+
+/-- `a == b` on C pointers, or `none` where C does not decide it from what Core models:
+a string against a non-null pointer, one past the end against a different object (C allows
+that to equal the next object's start), or two views of one object that are not positions. -/
+def ptrEqV (h : Heap) : Val → Val → Option Bool
+  | .unit, .unit => some true
+  | .unit, .iref _ _ => some false
+  | .unit, .ref _    => some false
+  | .unit, .str _    => some false
+  | .iref _ _, .unit => some false
+  | .ref _, .unit    => some false
+  | .str _, .unit    => some false
+  | a, b =>
+      match ptrKey h a, ptrKey h b with
+      | some (r₁, s₁), some (r₂, s₂) =>
+          if r₁ == r₂ then
+            (if s₁ == s₂ then some true
+             else match s₁, s₂ with
+               | some _, some _ => some false
+               | _, _           => none)
+          else if ptrAtEnd h r₁ s₁ || ptrAtEnd h r₂ s₂ then none
+          else some false
+      | _, _ => none
+
+/-- `a op b` on C pointers of element size `s`. -/
+def ptrCmpV (h : Heap) (s : Nat) (op : String) (a b : Val) : EResult :=
+  if op == "==" || op == "!=" then
+    match ptrEqV h a b with
+    | some e => .val (.bool (if op == "==" then e else !e))
+    | none   => .hole "ptrCmp:undecided-equality"
+  else
+    match a, b with
+    | .str _, _ => .hole "ptrCmp:string"
+    | _, .str _ => .hole "ptrCmp:string"
+    | _, _ =>
+        match ptrPos h s a, ptrPos h s b with
+        | some (r₁, i, _), some (r₂, j, _) =>
+            if r₁ != r₂ then .hole "ptrCmp:cross-object"
+            else if op == "<" then .val (.bool (decide (i < j)))
+            else if op == "<=" then .val (.bool (decide (i ≤ j)))
+            else if op == ">" then .val (.bool (decide (i > j)))
+            else if op == ">=" then .val (.bool (decide (i ≥ j)))
+            else .hole ("ptrCmp:op:" ++ op)
+        | _, _ => .hole "ptrCmp:elem-mismatch"
+
 /-- Built-in binary operators. Unknown operators are holes, not guesses.
 
 Integer arithmetic goes through `NumConfig`, so width and overflow policy follow the
@@ -850,6 +961,17 @@ reduces it exactly as it reduced the inline `match` this replaces. -/
   | some s => [("self", s)]
   | none   => []
 
+/-- The dotted suffixes of a function table's names, precomputed: one entry per table row,
+in table order, holding `(suffixStrs k, suffixStrs (stripSig k))` for the row's key `k`.
+`NameIndex.build` makes one; `Ctx.resolve_nameIndex` and its siblings show that a `Ctx`
+carrying `NameIndex.build ctx.table` resolves every name exactly as one carrying none.
+
+It exists for kernel-checked execution. `String` is stored as UTF-8 bytes, so turning a
+name into its character list -- what `strEndsWith` does -- costs the kernel tens of MiB
+per name, and a suffix scan does it for every row of the table on every unresolved call.
+A literal list of the suffixes needs only string equality. -/
+abbrev NameIndex := List (List String × List String)
+
 /-- Everything the interpreter needs: the callable functions and the source dialect. -/
 structure Ctx where
   dialect : Dialect
@@ -868,6 +990,19 @@ structure Ctx where
   /-- The program's own exception classes -- see `Program.excClasses`. Passed through by
   every `Ctx` built from a `Program`, like `properties`. -/
   excClasses : List String := []
+  /-- A precomputed `NameIndex` of `table`, or none. Only the suffix scans of
+  `resolve`, `resolveMethod` and `classDefines` read it; with `none` they decode each
+  name as before. The kernel-checked spec modules set it to a literal built from their
+  own table (`name_index%`, `Autoform/SpecsGen/NameIndexLiteral.lean`), and nothing
+  else needs to. -/
+  nameIndex : Option NameIndex := none
+  /-- `strCode` of each table key, in table order, or `none`. The exact-name lookup that
+  starts `Ctx.resolve` compares strings, and the kernel decodes both sides of every
+  comparison: about 4.7 MiB a row on this toolchain, so a name near the end of a
+  1,920-row table costs 9 GiB to find. With the codes it compares numbers, and decodes
+  only the name being looked up and the one row whose code matches. As with `nameIndex`,
+  a correct list changes no answer (`Ctx.resolve_keyCodes`). -/
+  keyCodes : Option (List Nat) := none
 
 /-- Build a function table from a program. -/
 def Program.table (p : Program) : FuncTable :=
@@ -897,6 +1032,40 @@ theorem strEndsWith_eq_endsWith (s suffix : String) : strEndsWith s suffix = s.e
   unfold strEndsWith String.endsWith
   rw [Bool.eq_iff_iff, List.isSuffixOf_iff_suffix, String.Slice.endsWith_string_iff,
       String.copy_toSlice]
+
+/-- The tails of a character list that follow each `.` in it, longest first. -/
+def dotSuffixes : List Char → List (List Char)
+  | []      => []
+  | c :: cs => if c = '.' then cs :: dotSuffixes cs else dotSuffixes cs
+
+theorem dot_isSuffixOf_iff (q k : List Char) :
+    ('.' :: q).isSuffixOf k = true ↔ q ∈ dotSuffixes k := by
+  rw [List.isSuffixOf_iff_suffix]
+  induction k with
+  | nil => simp [dotSuffixes]
+  | cons c cs ih =>
+    rw [List.suffix_cons_iff, ih]
+    by_cases hc : c = '.'
+    · subst hc; simp [dotSuffixes]
+    · simp [dotSuffixes, hc, Ne.symm hc]
+
+/-- Every `n` with `strEndsWith k ("." ++ n)`, as strings: the `NameIndex` entry of `k`. -/
+def suffixStrs (k : String) : List String := (dotSuffixes k.toList).map String.ofList
+
+/-- A dotted-suffix test is membership in the precomputed suffixes. -/
+theorem strEndsWith_dot (k n : String) :
+    strEndsWith k ("." ++ n) = (suffixStrs k).contains n := by
+  have h1 : ("." ++ n).toList = '.' :: n.toList := by simp
+  rw [strEndsWith, h1, Bool.eq_iff_iff, dot_isSuffixOf_iff, suffixStrs, List.contains_iff_mem]
+  constructor
+  · intro h; exact List.mem_map.2 ⟨_, h, by simp⟩
+  · intro h
+    obtain ⟨l, hl, he⟩ := List.mem_map.1 h
+    subst he; simpa using hl
+
+#guard suffixStrs "cachetools/__init__.py:<module>.Cache.__len__" ==
+  ["py:<module>.Cache.__len__", "Cache.__len__", "__len__"]
+#guard suffixStrs "plain" == []
 
 /-- The last dotted segment of a character list; the whole list when there is no dot,
 the empty list when the dot is last -- the same answers as `(s.splitOn ".").getLastD s`. -/
@@ -1005,13 +1174,74 @@ def resolveClassBound (table : FuncTable) (name : String) : Option Func :=
   let original := String.ofList (name.toList.drop 14)
   ((table.find? (·.1 == original)).bind (fun entry => entry.2.bindClassReceiver)).map Prod.fst
 
+/-- `Ctx.resolve`'s unique-suffix scan, reading each row's suffixes from a `NameIndex`
+instead of decoding the row's name. Same shape as `Ctx.resolve.go`. -/
+def resolveSuffixIdx (n : String) : FuncTable → NameIndex → Option Func → Option Func
+  | (_, f) :: ps, (s, _) :: is, none   =>
+      if s.contains n then resolveSuffixIdx n ps is (some f) else resolveSuffixIdx n ps is none
+  | _ :: ps,      (s, _) :: is, some f =>
+      if s.contains n then none else resolveSuffixIdx n ps is (some f)
+  | _, _, acc => acc
+
+/-- A number for a name, computed from its characters (`Ctx.keyCodes`). Equal names have
+equal codes; the converse is not needed, because a code match is confirmed by comparing
+the names. -/
+def strCode (s : String) : Nat :=
+  s.toList.foldl (fun h c => (h * 1114112 + c.toNat) % 2305843009213693951) 0
+
+/-- `t.find? (·.1 == n)`, given `cs = t.map (strCode ·.1)` and `c = strCode n`: rows whose
+code differs from `c` are skipped without comparing names. -/
+def findCoded (n : String) (c : Nat) : FuncTable → List Nat → Option (String × Func)
+  | (k, f) :: ps, c' :: cs => if Nat.beq c' c && k == n then some (k, f) else findCoded n c ps cs
+  | _, _ => none
+
+/-- The table entry named exactly `n`, through `keyCodes` when the context has them. -/
+def Ctx.findExact (ctx : Ctx) (n : String) : Option (String × Func) :=
+  match ctx.keyCodes with
+  | some cs => findCoded n (strCode n) ctx.table cs
+  | none    => ctx.table.find? (·.1 == n)
+
+theorem findCoded_codes (n : String) (t : FuncTable) :
+    findCoded n (strCode n) t (t.map (strCode ·.1)) = t.find? (·.1 == n) := by
+  induction t with
+  | nil => rfl
+  | cons p ps ih =>
+    obtain ⟨k, f⟩ := p
+    by_cases hk : k = n
+    · subst hk; simp [findCoded, List.find?]
+    · have : (k == n) = false := by simpa using hk
+      simp [findCoded, List.find?, this, ih]
+
+theorem findCoded_mem {n : String} {c : Nat} :
+    ∀ {t : FuncTable} {cs : List Nat} {p}, findCoded n c t cs = some p → p ∈ t
+  | (k, f) :: ps, _ :: cs, p, h => by
+      unfold findCoded at h
+      split at h
+      · cases h; exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (findCoded_mem h)
+  | [], _, _, h => by simp [findCoded] at h
+  | _ :: _, [], _, h => by simp [findCoded] at h
+
+theorem Ctx.findExact_mem {ctx : Ctx} {n : String} {p : String × Func}
+    (h : ctx.findExact n = some p) : p ∈ ctx.table := by
+  unfold Ctx.findExact at h
+  split at h
+  · exact findCoded_mem h
+  · exact List.mem_of_find?_eq_some h
+
+/-- With its own table's codes, the exact lookup is the plain `find?`. -/
+theorem Ctx.findExact_keyCodes (ctx : Ctx) (n : String)
+    (h : ctx.keyCodes = some (ctx.table.map (strCode ·.1))) :
+    ctx.findExact n = ctx.table.find? (·.1 == n) := by
+  simp only [Ctx.findExact, h, findCoded_codes]
+
 /-- Resolve a callable by exact name, else by suffix.
 
 Joern emits fully-qualified names like `pkg/mod.py:<module>.Cls.meth`, while call sites
 carry only the short name. Suffix matching is a *heuristic*, and an ambiguous or missing
 resolution becomes a hole rather than a guess. -/
 def Ctx.resolve (ctx : Ctx) (n : String) : Option Func :=
-  match ctx.table.find? (·.1 == n) with
+  match ctx.findExact n with
   | some (_, f) => some f
   | none        =>
     if strStartsWith n "<bound-method>." then resolveBoundMethod n else
@@ -1020,9 +1250,13 @@ def Ctx.resolve (ctx : Ctx) (n : String) : Option Func :=
     -- The previous form built the full match list with `filter`, so every miss
     -- allocated across the whole table — on Django's 10,623 functions that made the
     -- ledger run 363s, 55x the cost of a corpus 5x smaller. This is still linear per
-    -- lookup (the asymptotic fix is an index on `Ctx`, recorded as an open item), but
-    -- it no longer allocates and it exits early on the ambiguous case. The suffix test
-    -- is `strEndsWith`, so a concrete miss REDUCES in the kernel (see above).
+    -- lookup, but it no longer allocates and it exits early on the ambiguous case. A
+    -- `Ctx` carrying a `NameIndex` answers from precomputed suffixes instead: decoding
+    -- every name with `strEndsWith` costs the kernel tens of MiB per row on this
+    -- toolchain, which is what kernel-checked spec modules cannot afford.
+    match ctx.nameIndex with
+    | some idx => resolveSuffixIdx n ctx.table idx none
+    | none =>
     let suffix := "." ++ n
     let rec go : FuncTable → Option Func → Option Func
       | [],           acc      => acc
@@ -1576,6 +1810,16 @@ def stripSig (k : String) : String :=
 #guard stripSig "a.py:<module>.C.f" == "a.py:<module>.C.f"
 #guard stripSig "plain" == "plain"
 
+/-- `NameIndex` of a table: each row's dotted suffixes, of its key and of `stripSig` of it. -/
+def NameIndex.build (t : FuncTable) : NameIndex :=
+  t.map fun p => (suffixStrs p.1, suffixStrs (stripSig p.1))
+
+/-- `resolveMethod`'s filter, reading each row's `stripSig` suffixes from a `NameIndex`. -/
+def filterMethodIdx (q : String) : FuncTable → NameIndex → FuncTable
+  | p :: ps, (_, m) :: is =>
+      if m.contains q then p :: filterMethodIdx q ps is else filterMethodIdx q ps is
+  | _, _ => []
+
 /-- Resolve a class method. Python never falls back to an unrelated free function;
 other dialects retain their legacy suffix fallback. -/
 def Ctx.resolveMethod (ctx : Ctx) (cls meth : String) : Option Func :=
@@ -1588,7 +1832,10 @@ def Ctx.resolveMethod (ctx : Ctx) (cls meth : String) : Option Func :=
         (ctx.table.find? (·.1 == name)).map Prod.snd
     | _ => none
   else
-  match ctx.table.filter (fun p => strEndsWith (stripSig p.1) ("." ++ cls ++ "." ++ meth)) with
+  match (match ctx.nameIndex with
+         | some idx => filterMethodIdx (cls ++ "." ++ meth) ctx.table idx
+         | none =>
+           ctx.table.filter (fun p => strEndsWith (stripSig p.1) ("." ++ cls ++ "." ++ meth))) with
   | (_, f) :: _ => some f
   | []          => if ctx.dialect == .python then none else ctx.resolve meth
 
@@ -1597,7 +1844,9 @@ free-function fallback, so a global `__eq__` cannot be mistaken for a class's ow
 def Ctx.classDefines (ctx : Ctx) (cls meth : String) : Bool :=
   if ctx.usesClassMetadata cls then (ctx.resolveMethod cls meth).isSome else
   (ctx.dialect == .python && (Iteration.resolveMethod cls meth).isSome) ||
-  ctx.table.any (fun p => strEndsWith (stripSig p.1) ("." ++ cls ++ "." ++ meth))
+  match ctx.nameIndex with
+  | some idx => idx.any (·.2.contains (cls ++ "." ++ meth))
+  | none     => ctx.table.any (fun p => strEndsWith (stripSig p.1) ("." ++ cls ++ "." ++ meth))
 
 /-- Python resolves an ordinary callable attribute before evaluating its arguments.
 Builtin container methods and the interpreter's iterator methods keep their dedicated
@@ -2895,7 +3144,20 @@ def evalExpr (ctx : Ctx) : Nat → Heap → Env → Expr → Heap × EResult
       match evalExpr ctx n h ρ a with
       | (h₁, .val (.ref r)) =>
         match evalExpr ctx n h₁ ρ i with
-        | (h₂, .val (.int k)) => (h₂, .val (.iref r (.idx k)))
+        -- `011-reach-80pct-structural-rework` US1: `&p[k]` where `p` is a bare reference to a
+        -- scalar BOX (`&x`): only index 0 is in bounds and it IS the box's one cell; any other
+        -- index is out of bounds in C, so a hole rather than an iref to a key that does not exist.
+        | (h₂, .val (.int k)) =>
+          match h₂.boxCell r with
+          | some _ => if k == 0 then (h₂, .val (.iref r (.fld "v"))) else (h₂, .hole "irefIndex:scalar-box-oob")
+          | none   => (h₂, .val (.iref r (.idx k)))
+        | (h₂, .val _)        => (h₂, .hole "irefIndex:non-int-index")
+        | (h₂, res)           => (h₂, res)
+      -- `011-reach-80pct-structural-rework` US1: `&p[k]` where `p` is ALREADY an interior pointer
+      -- into an array (`p + k`, the same arithmetic `applyBinop` does): stay in the same object.
+      | (h₁, .val (.iref r (.idx j))) =>
+        match evalExpr ctx n h₁ ρ i with
+        | (h₂, .val (.int k)) => (h₂, .val (.iref r (.idx (j + k))))
         | (h₂, .val _)        => (h₂, .hole "irefIndex:non-int-index")
         | (h₂, res)           => (h₂, res)
       | (h₁, .val _) => (h₁, .hole "irefIndex:non-object")
@@ -2913,8 +3175,50 @@ def evalExpr (ctx : Ctx) : Nat → Heap → Env → Expr → Heap × EResult
   | n+1, h, ρ, .derefIref a =>
       match evalExpr ctx n h ρ a with
       | (h₁, .val (.iref r sel)) => (h₁, .val (h₁.getField r sel.key))
+      -- `011-reach-80pct-structural-rework` US1: a bare `Val.ref` to a scalar BOX (what `&x`
+      -- of a boxed scalar local evaluates to) is also a valid pointer to that scalar.
+      | (h₁, .val (.ref r))      =>
+          match h₁.boxCell r with
+          | some k => (h₁, .val (h₁.getField r k))
+          | none   => (h₁, .hole "derefIref:non-box-ref")
       | (h₁, .val _)             => (h₁, .hole "derefIref:non-iref")
       | (h₁, res)                => (h₁, res)
+  -- `011-reach-80pct-structural-rework` W2 (research §31): record an array's element size;
+  -- then element-typed pointer arithmetic, difference and comparison. `tagElem` is one
+  -- recursive call then a pure step; the other three are two sequential calls then a pure
+  -- step (the `index` shape), so fuel monotonicity follows the existing arms.
+  | n+1, h, ρ, .tagElem e s =>
+      match evalExpr ctx n h ρ e with
+      | (h₁, .val (.ref r)) =>
+          match h₁.get r with
+          | some o =>
+              match o.elem with
+              | none => (h₁.setElem r (s, (o.fields.map Prod.fst).eraseDups.length), .val (.ref r))
+              | some (s', _) => if s' == s then (h₁, .val (.ref r)) else (h₁, .hole "tagElem:conflict")
+          | none => (h₁, .hole "tagElem:dangling")
+      | (h₁, .val _) => (h₁, .hole "tagElem:non-object")
+      | (h₁, res)    => (h₁, res)
+  | n+1, h, ρ, .ptrAdd p k s =>
+      match evalExpr ctx n h ρ p with
+      | (h₁, .val pv) =>
+          match evalExpr ctx n h₁ ρ k with
+          | (h₂, .val kv) => (h₂, ptrAddV h₂ s pv kv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
+  | n+1, h, ρ, .ptrDiff a b s =>
+      match evalExpr ctx n h ρ a with
+      | (h₁, .val av) =>
+          match evalExpr ctx n h₁ ρ b with
+          | (h₂, .val bv) => (h₂, ptrDiffV h₂ s av bv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
+  | n+1, h, ρ, .ptrCmp op a b s =>
+      match evalExpr ctx n h ρ a with
+      | (h₁, .val av) =>
+          match evalExpr ctx n h₁ ρ b with
+          | (h₂, .val bv) => (h₂, ptrCmpV h₂ s op av bv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
   | n+1, h, ρ, .alloc cls args =>
       match evalList ctx n h ρ args with
       | (h₁, .inl r)  => (h₁, r)
@@ -3352,6 +3656,16 @@ def execStmt (ctx : Ctx) : Nat → Heap → Env → Stmt → Heap × Ctl
         | (h₂, .exn e)     => (h₂, .exn e ρ)
         | (h₂, .hole l)    => (h₂, .hole l)
         | (h₂, .outOfFuel) => (h₂, .outOfFuel)
+      -- `011-reach-80pct-structural-rework` US1: same extension as `derefIref` above.
+      | (h₁, .val (.ref r)) =>
+        match h₁.boxCell r with
+        | none   => (h₁, .hole "setDerefIref:non-box-ref")
+        | some k =>
+          match evalExpr ctx n h₁ ρ v with
+          | (h₂, .val vv)    => (h₂.setField r k vv, .normal ρ)
+          | (h₂, .exn e)     => (h₂, .exn e ρ)
+          | (h₂, .hole l)    => (h₂, .hole l)
+          | (h₂, .outOfFuel) => (h₂, .outOfFuel)
       | (h₁, .val _)      => (h₁, .hole "setDerefIref:non-iref")
       | (h₁, .exn e)      => (h₁, .exn e ρ)
       | (h₁, .hole l)     => (h₁, .hole l)
@@ -3556,7 +3870,8 @@ theorems meaningful. Use `runMain` when module-level bindings matter. -/
 def runFunc (p : Program) (fuel : Nat) (name : String) (args : List Val) : EResult :=
   let ctx : Ctx := { dialect := p.dialect, table := p.table,
                      builtinBases := p.builtinBases, properties := p.properties,
-                     excClasses := p.excClasses, classDecls := p.classDecls }
+                     excClasses := p.excClasses, classDecls := p.classDecls,
+                     keyCodes := p.keyCodes }
   match ctx.resolve name with
   | none    => .hole s!"entry:{name}"
   | some fn => (applyFunc ctx fuel [] fn none args []).2

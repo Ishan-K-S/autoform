@@ -131,7 +131,7 @@ def _docs_repo(tmp_path, ledger_functions, ast_functions, doc_functions=None):
         fh.write("| Python | x | %d | 42%% |\n" % doc_functions)
         fh.write("the ledger's population (%d for cachetools) is the denominator.\n"
                  % doc_functions)
-    with open(os.path.join(d, "README.md"), "w") as fh:
+    with open(os.path.join(d, "docs", "status.md"), "w") as fh:
         fh.write("| 0 holes, all named |\n")
     return d
 

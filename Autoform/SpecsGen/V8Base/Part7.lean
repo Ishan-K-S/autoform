@@ -45,7 +45,7 @@ theorem idempotent_v8_base_PosixInitializeCommon_void_char_at_FUEL : ((dom_idemp
 -- Transported to every fuel budget at or above FUEL.
 theorem idempotent_v8_base_PosixInitializeCommon_void_char : ∀ fuel, FUEL ≤ fuel → ((dom_idempotent_v8_base_PosixInitializeCommon_void_char).all (lawIdempotent C fuel f_v8_base_PosixInitializeCommon_void_char__)) = true := by
   intro fuel hf
-  exact all_transfer _ (gIdem C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawIdempotent C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawIdempotent C fuel f_v8_base_PosixInitializeCommon_void_char__)
+  exact all_transfer dom_idempotent_v8_base_PosixInitializeCommon_void_char (gIdem C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawIdempotent C FUEL f_v8_base_PosixInitializeCommon_void_char__) (lawIdempotent C fuel f_v8_base_PosixInitializeCommon_void_char__)
     (fun c hgc hlc =>
       lawIdempotent_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_v8_base_PosixInitializeCommon_void_char__.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

@@ -12,7 +12,11 @@ open Autoform.Core Autoform.Refine Autoform.SpecsGen
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
 
-abbrev P : Program := Autoform.Generated.LinuxLibSample.program
+/-- The table's key codes (`Ctx.keyCodes`), stored as a literal by `key_codes%` so that
+the kernel finds an exact name by comparing numbers instead of decoding every name
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def KC : List Nat := key_codes% Autoform.Generated.LinuxLibSample.program.table
+abbrev P : Program := { Autoform.Generated.LinuxLibSample.program with keyCodes := some KC }
 
 /-- The module-initialiser heap, evaluated once by `initGlobals P 5000 moduleInits` and
 frozen into this literal so that the kernel does not re-run the initialisers for every
@@ -22,7 +26,11 @@ def h0 : Heap := [{ cls := "<globals>", fields := [("PRIME64_5", Autoform.Core.V
 /-- Address of the globals frame. -/
 def gref : Ref := 0
 def base : Nat := h0.length
-def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref }
+/-- The table's dotted-suffix index, stored as a literal by `name_index%` so that the
+kernel compares strings instead of decoding every name on each unresolved call
+(`Autoform/Lang/Core/NameIndex.lean`). -/
+def NI : NameIndex := name_index% P.table
+def C : Ctx := { dialect := P.dialect, table := P.table, globals := gref, nameIndex := some NI, keyCodes := some KC }
 def FUEL : Nat := 400
 open Autoform.Generated.LinuxLibSample
 
@@ -127,7 +135,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem runs_bad_io_access : ∀ fuel, FUEL ≤ fuel → ((dom_runs_bad_io_access).all (lawRuns C fuel f_bad_io_access)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_bad_io_access) (lawRuns C FUEL f_bad_io_access) (lawRuns C fuel f_bad_io_access)
+  exact all_transfer dom_runs_bad_io_access (gRun C FUEL f_bad_io_access) (lawRuns C FUEL f_bad_io_access) (lawRuns C fuel f_bad_io_access)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_bad_io_access.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -151,7 +159,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem returns_bad_io_access : ∀ fuel, FUEL ≤ fuel → ((dom_returns_bad_io_access).all (lawReturns C fuel f_bad_io_access)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_bad_io_access) (lawReturns C FUEL f_bad_io_access) (lawReturns C fuel f_bad_io_access)
+  exact all_transfer dom_returns_bad_io_access (gRun C FUEL f_bad_io_access) (lawReturns C FUEL f_bad_io_access) (lawReturns C fuel f_bad_io_access)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_bad_io_access.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -201,7 +209,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem runs_radix_tree_tagged : ∀ fuel, FUEL ≤ fuel → ((dom_runs_radix_tree_tagged).all (lawRuns C fuel f_radix_tree_tagged)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_radix_tree_tagged) (lawRuns C FUEL f_radix_tree_tagged) (lawRuns C fuel f_radix_tree_tagged)
+  exact all_transfer dom_runs_radix_tree_tagged (gRun C FUEL f_radix_tree_tagged) (lawRuns C FUEL f_radix_tree_tagged) (lawRuns C fuel f_radix_tree_tagged)
     (fun c hgc hlc =>
       lawRuns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_radix_tree_tagged.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -225,7 +233,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem returns_radix_tree_tagged : ∀ fuel, FUEL ≤ fuel → ((dom_returns_radix_tree_tagged).all (lawReturns C fuel f_radix_tree_tagged)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRun C FUEL f_radix_tree_tagged) (lawReturns C FUEL f_radix_tree_tagged) (lawReturns C fuel f_radix_tree_tagged)
+  exact all_transfer dom_returns_radix_tree_tagged (gRun C FUEL f_radix_tree_tagged) (lawReturns C FUEL f_radix_tree_tagged) (lawReturns C fuel f_radix_tree_tagged)
     (fun c hgc hlc =>
       lawReturns_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_radix_tree_tagged.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -249,7 +257,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem commutes_radix_tree_tagged : ∀ fuel, FUEL ≤ fuel → ((dom_commutes_radix_tree_tagged).all (lawCommutes C fuel f_radix_tree_tagged)) = true := by
   intro fuel hf
-  exact all_transfer _ (gComm C FUEL f_radix_tree_tagged) (lawCommutes C FUEL f_radix_tree_tagged) (lawCommutes C fuel f_radix_tree_tagged)
+  exact all_transfer dom_commutes_radix_tree_tagged (gComm C FUEL f_radix_tree_tagged) (lawCommutes C FUEL f_radix_tree_tagged) (lawCommutes C fuel f_radix_tree_tagged)
     (fun c hgc hlc =>
       lawCommutes_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_radix_tree_tagged.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -273,7 +281,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem charact_bad_io_access : ∀ fuel, FUEL ≤ fuel → ((dom_charact_bad_io_access).all (lawConform C fuel f_bad_io_access)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_bad_io_access) (lawConform C FUEL f_bad_io_access) (lawConform C fuel f_bad_io_access)
+  exact all_transfer dom_charact_bad_io_access (gRunObs C FUEL f_bad_io_access) (lawConform C FUEL f_bad_io_access) (lawConform C fuel f_bad_io_access)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_bad_io_access.body = true))
         (hk := hf) (hg := hgc) (h := hlc))
@@ -297,7 +305,7 @@ domain rather than assumed: without it a law could hold at `FUEL` for the reason
 nothing ran. -/
 theorem charact_radix_tree_tagged : ∀ fuel, FUEL ≤ fuel → ((dom_charact_radix_tree_tagged).all (lawConform C fuel f_radix_tree_tagged)) = true := by
   intro fuel hf
-  exact all_transfer _ (gRunObs C FUEL f_radix_tree_tagged) (lawConform C FUEL f_radix_tree_tagged) (lawConform C fuel f_radix_tree_tagged)
+  exact all_transfer dom_charact_radix_tree_tagged (gRunObs C FUEL f_radix_tree_tagged) (lawConform C FUEL f_radix_tree_tagged) (lawConform C fuel f_radix_tree_tagged)
     (fun c hgc hlc =>
       lawConform_fuel_mono (hctx := C_tfFree) (hfn := (by rfl : tfFreeS f_radix_tree_tagged.body = true))
         (hk := hf) (hg := hgc) (h := hlc))

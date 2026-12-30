@@ -42,6 +42,8 @@ object Numeric {
     "__s16" -> "i16",
     "uint16_t" -> "u16", "unsignedshort" -> "u16", "u16" -> "u16", "__u16" -> "u16",
     "int32_t" -> "i32", "int" -> "i32", "signedint" -> "i32", "s32" -> "i32",
+    // C11 6.7.2p2: `signed` alone is `signed int` (as `unsigned` alone is `unsigned int`).
+    "signed" -> "i32",
     "__s32" -> "i32",
     "uint32_t" -> "u32", "unsignedint" -> "u32", "unsigned" -> "u32", "u32" -> "u32",
     "__u32" -> "u32",

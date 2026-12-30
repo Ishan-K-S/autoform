@@ -9,6 +9,39 @@ Orientation: [`docs/architecture.md`](docs/architecture.md) for the shape of the
 [`docs/core-language.md`](docs/core-language.md) for the Core language and the hole
 taxonomy. `STRATEGY.md` is the design record and carries the reasoning.
 
+**Run builds and tests in the sandbox.** A full `lake build` next to a fixture or corpus
+run can exhaust a laptop's memory. `scripts/sandbox.sh <command>` runs the command in a
+Docker container (`docker/sandbox.Dockerfile`) with hard caps: 6 GiB with swap off,
+6 CPUs and 4096 processes by default (`AUTOFORM_SANDBOX_MEM`, `AUTOFORM_SANDBOX_CPUS`).
+A run that hits a cap is killed inside the container. The Linux `.lake` lives in a Docker
+volume, so it never collides with a host build.
+
+Lake runs Lean jobs in parallel, and they all share the container's cap; `taskset` does
+not change that. The `Autoform/SpecsGen` modules take gigabytes each, so build them one
+target at a time (several `V8Base` parts still need more than 6 GiB on their own).
+`AUTOFORM_SANDBOX_CPUS=3` keeps a long run cooler.
+
+```sh
+for m in Autoform.SpecsGen.Cachetools Autoform.SpecsGen.V8Base.Part1; do
+  scripts/sandbox.sh lake build "$m"; done        # heavy modules, one at a time
+scripts/sandbox.sh lake build Autoform.Lang.Wasm.Properties   # one target: parallel is fine
+scripts/sandbox.sh python3 -m pytest tests/ -q
+scripts/sandbox.sh python3 scripts/c_fixture_check.py --wasm tests/fixtures/bytes/walk.c
+```
+
+To run CI's `build + trust audit` job before pushing, use `scripts/ci_local.py`. It reads
+the steps from `.github/workflows/ci.yml`, runs each one in the sandbox on 3 cores, stops
+if macOS reports a thermal warning, and ends with a table of what passed, failed or was
+skipped (logs in `.ci-local/logs/`). It builds each module `Autoform.lean` imports in
+its own container, one at a time, before CI's plain `lake build`, so the spec modules
+never elaborate side by side in the 6 GiB cap.
+
+```sh
+scripts/ci_local.py --list          # the steps, and what happens to each
+scripts/ci_local.py                 # the whole job
+scripts/ci_local.py --only pytest   # one step, by name
+```
+
 ---
 
 ## The rules
