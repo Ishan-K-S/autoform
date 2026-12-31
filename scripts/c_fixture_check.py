@@ -142,6 +142,8 @@ def main(argv):
                    fx_facts / "layout/sizeof.json", work / "nodefs.txt"], ROOT, env).strip())
         print(run([sys.executable, ROOT / "scripts/type_probe.py", work / "src", work / "requests.json",
                    fx_facts / "layout/types.json", work / "nodefs.txt"], ROOT, env).strip())
+        print(run([sys.executable, ROOT / "scripts/const_probe.py", work / "src", work / "requests.json",
+                   fx_facts / "layout/constants.json", work / "nodefs.txt"], ROOT, env).strip())
         facts = fx_facts
         export()
     funcs = {f["name"]: f for f in json.loads((work / "ast.json").read_text())}

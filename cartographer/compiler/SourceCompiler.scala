@@ -108,6 +108,13 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
     j("exprs").obj.iterator.flatMap { case (site, m) =>
       m.obj.iterator.map { case (code, t) => (site, code) -> t.str } }.toMap
   }.getOrElse(Map.empty)
+  // `layout/constants.json` (scripts/const_probe.py): the C compiler's value of a name no
+  // analysed file defines, keyed by file and name, as (type tag, value).
+  val constantFacts: Map[(String, String), (String, BigInt)] = treeBoundFacts("layout/constants.json").map { j =>
+    requireFields("layout/constants.json", j, Set("_provenance", "values"))
+    j("values").obj.iterator.flatMap { case (rel, m) =>
+      m.obj.iterator.map { case (name, v) => (rel, name) -> (v(0).str, BigInt(v(1).str)) } }.toMap
+  }.getOrElse(Map.empty)
   def layoutInt(where: String, n: ujson.Value): Int = {
     val v = n.num
     if (v < 0 || v != v.floor || v > Int.MaxValue) throw new IllegalArgumentException(s"layout/sizeof.json $where: bad value $n")
@@ -4035,10 +4042,34 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   /** The named C++ constant a bare read denotes, if it is one. */
   def cxxConstOf(i: Identifier): Option[CxxConst] = {
     val m = i.method
-    if (cFile(m.filename) && !cxxDeclaredLocal(i)) cEnumConstant(m.filename, i.name)
+    if (cFile(m.filename) && !cDeclared(i))
+      cEnumConstant(m.filename, i.name).orElse(
+        if (!cUndefinedName(i)) None
+        else constantFacts.get((m.filename, i.name)).map { case (t, v) => CxxConst(v, t) })
     else if (!cxxFileName(m.filename) || i.name == "this" || cxxDeclaredLocal(i)) None
     else cxxLookup(cxxClassChain(m.fullName), i.name, 0)
   }
+
+  /** A name a C function reads that nothing in the analysed sources defines: not a local,
+    * parameter, global or function, and never assigned here. Read as a variable it would
+    * silently be `unit`. `NULL` is left alone: `unit` is Core's null pointer. */
+  def cUndefinedName(i: Identifier): Boolean =
+    cFile(i.method.filename) && i.name != "NULL" && !cDeclared(i) &&
+      !globalTypes.contains(i.name) && !methodNames.contains(i.name) &&
+      !cAssignedNames(i.method).contains(i.name)
+
+  /** `cxxDeclaredLocal`, except that c2cpg's placeholder for a name it could not resolve
+    * (code `<unknown> X`) is not a declaration. */
+  def cDeclared(i: Identifier): Boolean = cxxDeclaredLocal(i) && !i.refsTo.l.exists {
+    case l: Local => l.code.trim == "<unknown> " + l.name
+    case _ => false
+  }
+
+  lazy val methodNames: Set[String] = cpg.method.isExternal(false).name.toSet
+  val cAssignedCache = scala.collection.mutable.Map.empty[String, Set[String]]
+  def cAssignedNames(m: Method): Set[String] = cAssignedCache.getOrElseUpdate(m.fullName,
+    m.ast.isCall.filter(c => callName(c).startsWith("<operator>.assignment")).l
+      .flatMap(c => kidsOf(c).headOption).collect { case i: Identifier => i.name }.toSet)
 
   // ---- C enum constants ----------------------------------------------------------------
   // Read as a bare name, an enum constant is unbound at run time: it has to be its value.
@@ -8155,6 +8186,9 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     case i: Identifier if pythonGlobalBinding(i).isDefined =>
       pythonModuleRead(pythonGlobalBinding(i).get)
     case i: Identifier if cppFile && cxxConstRead(i).isDefined => cxxConstRead(i).get
+    case i: Identifier if cppFile && cUndefinedName(i) =>
+      factRequests += (("constant", Option(currentFile).getOrElse(""), i.lineNumber.map(_.intValue).getOrElse(0), i.name))
+      hole("name:no-value:" + i.name)
     case i: Identifier        => ujson.Obj("k" -> "name", "v" -> localName(i.name))
     case p: MethodParameterIn if boxedLocals.contains(p.name) => boxField(p.name)
     case p: MethodParameterIn => ujson.Obj("k" -> "name", "v" -> p.name)

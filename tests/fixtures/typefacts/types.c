@@ -23,5 +23,6 @@ macro_body(299)
 macro_body(300)
 in_macro(0)
 in_macro(1)
-from_missing_header(0) MUST-HOLE
+from_missing_header(0)
+from_missing_header(64)
 */
