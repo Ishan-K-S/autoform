@@ -162,6 +162,8 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
   // Facts this export needed but no table answered (or that it wants cross-checked):
   // written to `<ast>.meta.json` `factRequests` for the oracles to answer next time.
   val factRequests = scala.collection.mutable.LinkedHashSet.empty[(String, String, Int, String)]
+  // `++`/`--` nodes already run ahead of their statement, by node id: the value each stands for.
+  val hoistedIncrements = scala.collection.mutable.Map.empty[Long, ujson.Obj]
   val typeFactRequests = scala.collection.mutable.LinkedHashSet.empty[(String, String, String, String)]
   def requestable(ty: String): Boolean = ty.trim.matches("""[A-Za-z_]\w*(\[\d+\])*""") &&
     !Set("struct", "union", "enum", "ANY", "void").contains(ty.trim.takeWhile(_ != '['))
@@ -7209,6 +7211,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   }
 
   def expr(n: AstNode): ujson.Obj = unwrapMacro(n) match {
+    case c: Call if hoistedIncrements.contains(c.id) => hoistedIncrements(c.id)
     case l: Literal =>
       val c0 = l.code.trim
       // String-literal prefixes: L"x" (wide), u8"x", u"x", U"x". The prefix selects an
@@ -8872,7 +8875,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // and it is a different hole from the statement form, which is why the label says
     // `:value`.
     else if (incrOps.contains(mfn))
-      hole("op:" + opLabel(mfn) + ":value")
+      hoistedIncrements.getOrElse(c.id, hole("op:" + opLabel(mfn) + ":value"))
     // `<operator>.alloc` with children is a **stack array declaration** (`char b[N]`),
     // not a `new`. Core has no arrays and no sizes, so it stays a hole — but under a
     // label that says which of the two it was, because they are not the same problem.
@@ -10769,6 +10772,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   }
 
   def exprV(n: AstNode): (List[ujson.Obj], ujson.Obj) = unwrapMacro(n) match {
+    case c: Call if hoistedIncrements.contains(c.id) => (Nil, hoistedIncrements(c.id))
     // pysrc2cpg uses RETURN for both `return` and `yield`, including an assignment
     // RHS (`sent = yield value`). Keep suspension explicit for the generator pass;
     // treating this node as a return executes the body too early and loses the frame.
@@ -11249,7 +11253,77 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     } else holeS("assign:arity:go-shape")
   }
 
-  def stmt(n: AstNode): ujson.Obj = unwrapMacro(n) match {
+  /** `*p++ = x`, `a[i++]`, `&a[n++]`: an increment used as a value in a position that cannot
+    * hold a prelude. If the statement translates to that hole, run the increment first
+    * (`t = p; p++;` for postfix, `++p;` for prefix) and translate the statement again with
+    * the node standing for `t` or `p`. `hoistableIncrements` limits this to the cases
+    * where moving it cannot be observed. */
+  def stmt(n: AstNode): ujson.Obj = {
+    val plain = stmtPlain(n)
+    val found = hoistableIncrements(unwrapMacro(n))
+    if (found.isEmpty || !valueIncrementHole.findFirstIn(ujson.write(plain)).isDefined) plain
+    else {
+      val moved = found.flatMap { case (c, tgt) =>
+        val opName = callName(c).stripPrefix("<operator>.")
+        val write = incrStmt(tgt, incrOps(callName(c)), opName)
+        if (holeLabelOf(write).nonEmpty) None
+        else targetReadExpr(tgt).map { read =>
+          if (opName.startsWith("post")) {
+            val tmp = freshExprVTemp()
+            (c.id, List(ujson.Obj("k" -> "assign", "x" -> tmp, "e" -> read), write),
+             ujson.Obj("k" -> "name", "v" -> tmp))
+          } else (c.id, List(write), read)
+        }
+      }
+      if (moved.isEmpty) plain
+      else {
+        moved.foreach { case (id, _, value) => hoistedIncrements(id) = value }
+        val body = try stmtPlain(n) finally moved.foreach { case (id, _, _) => hoistedIncrements -= id }
+        seqOf(moved.flatMap(_._2) :+ body)
+      }
+    }
+  }
+
+  lazy val valueIncrementHole = "op:(pre|post)(In|De)crement:value".r
+
+  /** The `++`/`--` nodes of one statement (of an `if`, its condition only) that may run
+    * before it: the operand is a local or parameter whose address is never taken, it is
+    * named nowhere else in the statement, and the increment is always evaluated. Loop
+    * conditions are never offered -- they run more than once. */
+  def hoistableIncrements(n: AstNode): List[(Call, Identifier)] = {
+    val root: Option[AstNode] = if (!plainCFile) None else n match {
+      case c: Call if !incrOps.contains(callName(c)) => Some(c)
+      case r: Return => Some(r)
+      case s: ControlStructure if s.controlStructureType == "IF" => kidsOf(s).headOption
+      case _ => None
+    }
+    root.toList.flatMap { top =>
+      val names = top.ast.isIdentifier.name.l
+      def alwaysRuns(x: AstNode): Boolean = x.id == top.id || (parentOf(x) match {
+        case Some(up: Call) =>
+          val conditional = Set("<operator>.logicalAnd", "<operator>.logicalOr", "<operator>.conditional")
+          !(conditional.contains(callName(up)) && aidx(x) != 1) &&
+            !Set("<operator>.comma", "<operator>.sizeOf").contains(callName(up)) && alwaysRuns(up)
+        case Some(up: Return) => alwaysRuns(up)
+        case _ => false
+      })
+      top.ast.isCall.filter(c => incrOps.contains(callName(c))).l.flatMap { c =>
+        kidsOf(c) match {
+          case List(i: Identifier) =>
+            val nm = localName(i.name)
+            val addressTaken = i.method.ast.isCall.name("<operator>.addressOf").l.exists(a =>
+              kidsOf(a).headOption.flatMap(rawLocalOrParamName).contains(i.name))
+            if (localTypes.contains(i.name) && !declaredGlobals.contains(i.name) && !isGlobalWrite(nm) &&
+                !isBoxed(nm) && !strCursorParams.contains(nm) && !addressTaken &&
+                names.count(_ == i.name) == 1 && alwaysRuns(c)) Some((c, i))
+            else None
+          case _ => None
+        }
+      }
+    }
+  }
+
+  def stmtPlain(n: AstNode): ujson.Obj = unwrapMacro(n) match {
     case b: Block =>
       val kids = kidsOf(b)
       // An empty `kidsOf` is ambiguous by itself: it is the correct shape for a real
