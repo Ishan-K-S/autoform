@@ -51,14 +51,16 @@ DIMS = r"(\[\d*\])"
 def exporter_type(ty: str):
     """The exporter's spelling of a clang type, or None for one it is not told about:
     integers and plain `char`, pointers to and arrays of named types, and struct or union
-    values. Functions and pointers to them are spelled `fn*`; enums, floating values and unnamed records
-    are left out."""
+    values. Functions and pointers to them are spelled `fn*`, enums `enum`; floating values and unnamed
+    records are left out."""
     if INTEGER.fullmatch(ty) or ty == "char":
         return ty
     # A function, or a pointer to one, is only ever told apart as such.
     if not re.match(r"(const |volatile )*(enum|struct|union) [^()]*(\(unnamed|$)", ty) and (
             re.search(r"\(\*(const|volatile| )*\)\(", ty) or re.fullmatch(r"[\w\s*]+ \([^()]*\)", ty)):
         return "fn*"
+    if re.match(r"(const |volatile )*enum [^*\[]+$", ty):
+        return "enum"
     ty = re.sub(r"\b(const|volatile|restrict)\b", "", ty)
     ty = re.sub(r"\s+", " ", ty).strip()
     record = re.match(r"(struct|union) ", ty)

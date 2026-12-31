@@ -3048,7 +3048,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // report) -- a member-bearing `TypeDecl` can be named `Foo<duplicate>N`
     // while every real declaration in the program spells the tag `Foo`.
     val namedTypeDeclsWithMembers: Set[String] =
-      cpg.typeDecl.filter(_.member.nonEmpty).map(td => stripDuplicateSuffix(td.name)).toSet
+      cpg.typeDecl.filter(_.member.nonEmpty).filterNot(isEnumDecl).map(td => stripDuplicateSuffix(td.name)).toSet
     cpg.local.l
       .filter(_.method.name.headOption.contains("<global>"))
       .flatMap { l =>
@@ -4035,8 +4035,88 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   /** The named C++ constant a bare read denotes, if it is one. */
   def cxxConstOf(i: Identifier): Option[CxxConst] = {
     val m = i.method
-    if (!cxxFileName(m.filename) || i.name == "this" || cxxDeclaredLocal(i)) None
+    if (cFile(m.filename) && !cxxDeclaredLocal(i)) cEnumConstant(m.filename, i.name)
+    else if (!cxxFileName(m.filename) || i.name == "this" || cxxDeclaredLocal(i)) None
     else cxxLookup(cxxClassChain(m.fullName), i.name, 0)
+  }
+
+  // ---- C enum constants ----------------------------------------------------------------
+  // Read as a bare name, an enum constant is unbound at run time: it has to be its value.
+
+  def cFile(f: String): Boolean = f.endsWith(".c") || f.endsWith(".h")
+
+  def isEnumDecl(td: TypeDecl): Boolean = {
+    val head = td.code.takeWhile(_ != '{')
+    head.matches("(?s).*\\benum\\b.*") && !head.matches("(?s).*\\b(struct|union|class)\\b.*")
+  }
+
+  /** The `int` an enumerator's initializer denotes, over literals, earlier constants and
+    * integer operators; anything else is unknown. */
+  def cEnumEval(n: AstNode, known: String => Option[BigInt]): Option[BigInt] = {
+    val v: Option[BigInt] = n match {
+      case l: Literal => parseIntLiteral(l.code.trim).map(x => BigInt(x.toString))
+      case i: Identifier => known(i.name)
+      case c: Call =>
+        val kids = kidsOf(c).map(cEnumEval(_, known))
+        (callName(c), kids) match {
+          case ("<operator>.minus", List(Some(a))) => Some(-a)
+          case ("<operator>.plus", List(Some(a))) => Some(a)
+          case ("<operator>.not", List(Some(a))) => Some(~a)
+          case (op, List(Some(a), Some(b))) => op match {
+            case "<operator>.addition" => Some(a + b)
+            case "<operator>.subtraction" => Some(a - b)
+            case "<operator>.multiplication" => Some(a * b)
+            case "<operator>.shiftLeft" if b >= 0 && b < 31 => Some(a << b.toInt)
+            case "<operator>.arithmeticShiftRight" if b >= 0 && b < 31 => Some(a >> b.toInt)
+            case "<operator>.and" => Some(a & b)
+            case "<operator>.or" => Some(a | b)
+            case "<operator>.xor" => Some(a ^ b)
+            case _ => None
+          }
+          case _ => None
+        }
+      case _ => None
+    }
+    v.filter(_.isValidInt)
+  }
+
+  /** Every enumerator of the analysed C sources: name -> (file, value if known). An unknown
+    * value makes the implicit ones after it unknown too. */
+  lazy val cEnumerators: Map[String, List[(String, Option[BigInt])]] =
+    cpg.typeDecl.l.filter(td => cFile(td.filename) && isEnumDecl(td)).flatMap { td =>
+      val inits: Map[String, AstNode] = td.astChildren.isMethod.ast.isCall
+        .filter(c => callName(c) == "<operator>.assignment").l
+        .flatMap(c => kidsOf(c) match {
+          case (lhs: Identifier) :: rhs :: Nil => Some(lhs.name -> rhs)
+          case _ => None
+        }).toMap
+      var next: Option[BigInt] = Some(BigInt(0))
+      var seen = Map.empty[String, BigInt]
+      td.member.l.sortBy(_.order).map { mm =>
+        val rest = mm.code.trim.stripPrefix(mm.name).trim
+        val value =
+          if (!mm.code.trim.startsWith(mm.name)) None
+          else if (rest.isEmpty) next
+          else if (rest.startsWith("=")) inits.get(mm.name).flatMap(cEnumEval(_, seen.get))
+          else None
+        value.foreach(v => seen += mm.name -> v)
+        next = value.map(_ + 1).filter(_.isValidInt)
+        mm.name -> ((td.filename, value))
+      }
+    }.groupBy(_._1).map { case (k, v) => k -> v.map(_._2) }
+
+  /** The file's own enumerator of that name, else the headers' if they all agree. */
+  def cEnumConstant(file: String, name: String): Option[CxxConst] = {
+    val all = cEnumerators.getOrElse(name, Nil)
+    val here = all.filter(_._1 == file)
+    val found =
+      if (here.nonEmpty) here
+      else if (globalTypes.contains(name)) Nil
+      else all.filter(_._1.endsWith(".h"))
+    found.map(_._2).distinct match {
+      case List(Some(v)) => Some(CxxConst(v, "i32"))
+      case _ => None
+    }
   }
 
   /** A bare read of a named C++ constant, as its value; None leaves the read as it was. */
@@ -4753,7 +4833,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     var result = Option.empty[TypeDecl]
     var go     = true
     while (go) {
-      typeDeclsByName.get(t).flatMap(_.find(_.member.nonEmpty)) match {
+      typeDeclsByName.get(t).flatMap(_.find(td => td.member.nonEmpty && !isEnumDecl(td))) match {
         case found @ Some(_) => result = found; go = false
         case None =>
           if (seen.contains(t) || isPointerType(t) || t.contains("(")) go = false
@@ -8626,6 +8706,16 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       ((plainChar(a) && (ascii(b) || plainChar(b))) || (plainChar(b) && ascii(a)))
   }
 
+  /** `==`/`!=` between an enum and an enum or an integer of at most 32 bits. Equality of
+    * 32-bit patterns is the same whichever integer type the compiler picked for the enum,
+    * so this is not offered for ordering or arithmetic, where the choice shows. */
+  def enumEquality(op: String, a: AstNode, b: AstNode): Boolean = {
+    def isEnum(n: AstNode) = exprTypeFact(n).contains("enum")
+    def narrow(n: AstNode) = isEnum(n) ||
+      numericType(n).exists(Set("i8", "u8", "i16", "u16", "i32", "u32").contains)
+    numericFamily == "c" && (op == "==" || op == "!=") && (isEnum(a) || isEnum(b)) && narrow(a) && narrow(b)
+  }
+
   def exprSite(n: AstNode): Option[(Int, String)] = n match {
     case e: Expression if numericFamily == "c" =>
       e.lineNumber.map(l => (l, e.code.replace("<unknown> ", "").replaceAll("\\s+", "")))
@@ -8706,7 +8796,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val bitwise = Set("&", "|", "^", "<<", ">>", ">>>")
     val ty = if (family == "js" && bitwise.contains(op)) Some("i32")
              else if (Set("c", "java", "go").contains(family) && numeric.contains(op))
-               operationInt(op, a, b).orElse(if (charByteEquality(op, a, b)) Some("u8") else None)
+               operationInt(op, a, b).orElse(if (charByteEquality(op, a, b)) Some("u8")
+                 else if (enumEquality(op, a, b)) Some("i32") else None)
              else None
     // Untyped constant arithmetic is arbitrary precision, including intermediates
     // outside int64. Fold it before applying any runtime width. These are constants
