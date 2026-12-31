@@ -23,8 +23,9 @@
 
 import autoform.compiler.SourceCompiler
 
+// `factsDir` (default $AUTOFORM_FACTS_DIR) holds oracle-backed tables under layout/ and stubs/.
 @main def exec(cpgPath: String, out: String = "ast.json", maxMethods: Int = 100000,
-               dataModel: String = "lp64") = {
+               dataModel: String = "lp64", factsDir: String = "") = {
   importCpg(cpgPath)
-  new SourceCompiler(cpg, dataModel, maxMethods).run(out)
+  new SourceCompiler(cpg, dataModel, maxMethods, factsDir).run(out)
 }

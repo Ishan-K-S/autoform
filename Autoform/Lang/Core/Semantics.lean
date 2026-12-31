@@ -493,6 +493,128 @@ def javaFloatToIntegral (ty : IntType) (f : Fl) : Int :=
       | .error _ => 0
   IntType.wrap ty step1
 
+/-! ### `011-reach-80pct-structural-rework` W2: element-typed C pointer operations
+
+research.md §31. A C pointer of static element size `s` may step and be ordered only within
+one array object whose recorded element size (`Obj.elem`, set by `Expr.tagElem` when the
+array is allocated) is also `s`. Everything else -- an untagged object, a different element
+size (reinterpretation, `void*` laundering), a `Val.str` (whose address Core does not
+model), a step past one-past-the-end, two different objects -- is a hole, never a value. -/
+
+/-- The (object, element index, element count) a pointer value designates for element size
+`s`: an interior pointer at an index, or the bare reference of a tagged array (its element
+0), only when the object's recorded element size is `s`. -/
+def ptrPos (h : Heap) (s : Nat) : Val → Option (Ref × Int × Nat)
+  | .iref r (.idx i) =>
+      match h.elemOf r with
+      | some (sz, c) => if sz == s then some (r, i, c) else none
+      | none         => none
+  | .ref r =>
+      match h.elemOf r with
+      | some (sz, c) => if sz == s then some (r, 0, c) else none
+      | none         => none
+  | _ => none
+
+/-- `p + k`, element size `s`. -/
+def ptrAddV (h : Heap) (s : Nat) (p k : Val) : EResult :=
+  match p, k with
+  | .str _, _ => .hole "ptrAdd:string"
+  | _, .int n =>
+      match ptrPos h s p with
+      | some (r, i, c) =>
+          if 0 ≤ i + n ∧ i + n ≤ (c : Int) then .val (.iref r (.idx (i + n)))
+          else .hole "ptrAdd:out-of-range"
+      | none =>
+          match p with
+          | .iref _ _ | .ref _ => .hole "ptrAdd:elem-mismatch"
+          | _                  => .hole "ptrAdd:non-pointer"
+  | _, _ => .hole "ptrAdd:non-integer-offset"
+
+/-- `a - b`, element size `s`: defined only within one tagged array object. -/
+def ptrDiffV (h : Heap) (s : Nat) (a b : Val) : EResult :=
+  match a, b with
+  | .str _, _ => .hole "ptrDiff:string"
+  | _, .str _ => .hole "ptrDiff:string"
+  | _, _ =>
+      match ptrPos h s a, ptrPos h s b with
+      | some (r₁, i, _), some (r₂, j, _) =>
+          if r₁ == r₂ then .val (.int (i - j)) else .hole "ptrDiff:cross-object"
+      | _, _ => .hole "ptrDiff:elem-mismatch"
+
+/-- The identity of a pointer value for `==`: its object and, where it has one, its position
+(a tagged array's bare reference is its element 0, a scalar box's is its one cell). -/
+def ptrKey (h : Heap) : Val → Option (Ref × Option Sel)
+  | .iref r sel => some (r, some sel)
+  | .ref r =>
+      match h.elemOf r, h.boxCell r with
+      | some _, _      => some (r, some (.idx 0))
+      | none,   some k => some (r, some (.fld k))
+      | none,   none   => some (r, none)
+  | _ => none
+
+/-- Is this position one past the end of its tagged array? -/
+def ptrAtEnd (h : Heap) (r : Ref) : Option Sel → Bool
+  | some (.idx i) =>
+      match h.elemOf r with
+      | some (_, c) => i == (c : Int)
+      | none        => false
+  | _ => false
+
+/-- `a == b` on C pointers, or `none` where C does not decide it from what Core models:
+a string against a non-null pointer, one past the end against a different object (C allows
+that to equal the next object's start), or two views of one object that are not positions. -/
+def ptrEqV (h : Heap) : Val → Val → Option Bool
+  | .unit, .unit => some true
+  -- C 6.3.2.3p3: a `0` stored in a pointer is the same null pointer as `NULL`, which Core
+  -- spells `.unit`. A non-zero integer is not decided here.
+  | .unit, .int 0 | .int 0, .unit | .int 0, .int 0 => some true
+  | .int 0, .iref _ _ | .int 0, .ref _ | .int 0, .str _ => some false
+  | .iref _ _, .int 0 | .ref _, .int 0 | .str _, .int 0 => some false
+  | .unit, .iref _ _ => some false
+  | .unit, .ref _    => some false
+  | .unit, .str _    => some false
+  | .iref _ _, .unit => some false
+  | .ref _, .unit    => some false
+  | .str _, .unit    => some false
+  | a, b =>
+      match ptrKey h a, ptrKey h b with
+      | some (r₁, s₁), some (r₂, s₂) =>
+          if r₁ == r₂ then
+            (if s₁ == s₂ then some true
+             else match s₁, s₂ with
+               | some _, some _ => some false
+               | _, _           => none)
+          else if ptrAtEnd h r₁ s₁ || ptrAtEnd h r₂ s₂ then none
+          else some false
+      | _, _ => none
+
+/-- `a op b` on C pointers of element size `s`. -/
+def ptrCmpV (h : Heap) (s : Nat) (op : String) (a b : Val) : EResult :=
+  if op == "==" || op == "!=" then
+    match ptrEqV h a b with
+    | some e => .val (.bool (if op == "==" then e else !e))
+    | none   => .hole "ptrCmp:undecided-equality"
+  else
+    match a, b with
+    | .str _, _ => .hole "ptrCmp:string"
+    | _, .str _ => .hole "ptrCmp:string"
+    | _, _ =>
+        match ptrPos h s a, ptrPos h s b with
+        | some (r₁, i, _), some (r₂, j, _) =>
+            if r₁ != r₂ then .hole "ptrCmp:cross-object"
+            else if op == "<" then .val (.bool (decide (i < j)))
+            else if op == "<=" then .val (.bool (decide (i ≤ j)))
+            else if op == ">" then .val (.bool (decide (i > j)))
+            else if op == ">=" then .val (.bool (decide (i ≥ j)))
+            else .hole ("ptrCmp:op:" ++ op)
+        | _, _ => .hole "ptrCmp:elem-mismatch"
+
+/-- C only: the null pointer is `.unit` when it was spelled `NULL` and `.int 0` when it was
+spelled `0`, and the two are equal (C 6.3.2.3p3). Elsewhere `None`/`nil` is not `0`. -/
+def cNullPair (d : Dialect) : Val → Val → Bool
+  | .unit, .int n | .int n, .unit => d == .cLike && n == 0
+  | _, _ => false
+
 /-- Built-in binary operators. Unknown operators are holes, not guesses.
 
 Integer arithmetic goes through `NumConfig`, so width and overflow policy follow the
@@ -635,8 +757,8 @@ def applyBinop (d : Dialect) (op : String) (a b : Val) : EResult :=
            | _,      _      => .hole "iref:cmp-non-index"
   | "==", .iref r1 s1, .iref r2 s2 => .val (.bool (r1 == r2 && s1 == s2))
   | "!=", .iref r1 s1, .iref r2 s2 => .val (.bool !(r1 == r2 && s1 == s2))
-  | "==", x, y           => .val (.bool (Val.beq x y))
-  | "!=", x, y           => .val (.bool (!Val.beq x y))
+  | "==", x, y           => .val (.bool (cNullPair d x y || Val.beq x y))
+  | "!=", x, y           => .val (.bool (!(cNullPair d x y || Val.beq x y)))
   -- Reached only when the left operand did not decide the result, so the value
   -- of the expression is the RIGHT operand under value semantics.
   | "&&", _, y           => .val (if d.boolOpsAreValues then y else .bool y.truthy)
@@ -3382,7 +3504,20 @@ def evalExpr (ctx : Ctx) : Nat → Heap → Env → Expr → Heap × EResult
       match evalExpr ctx n h ρ a with
       | (h₁, .val (.ref r)) =>
         match evalExpr ctx n h₁ ρ i with
-        | (h₂, .val (.int k)) => (h₂, .val (.iref r (.idx k)))
+        -- `011-reach-80pct-structural-rework` US1: `&p[k]` where `p` is a bare reference to a
+        -- scalar BOX (`&x`): only index 0 is in bounds and it IS the box's one cell; any other
+        -- index is out of bounds in C, so a hole rather than an iref to a key that does not exist.
+        | (h₂, .val (.int k)) =>
+          match h₂.boxCell r with
+          | some _ => if k == 0 then (h₂, .val (.iref r (.fld "v"))) else (h₂, .hole "irefIndex:scalar-box-oob")
+          | none   => (h₂, .val (.iref r (.idx k)))
+        | (h₂, .val _)        => (h₂, .hole "irefIndex:non-int-index")
+        | (h₂, res)           => (h₂, res)
+      -- `011-reach-80pct-structural-rework` US1: `&p[k]` where `p` is ALREADY an interior pointer
+      -- into an array (`p + k`, the same arithmetic `applyBinop` does): stay in the same object.
+      | (h₁, .val (.iref r (.idx j))) =>
+        match evalExpr ctx n h₁ ρ i with
+        | (h₂, .val (.int k)) => (h₂, .val (.iref r (.idx (j + k))))
         | (h₂, .val _)        => (h₂, .hole "irefIndex:non-int-index")
         | (h₂, res)           => (h₂, res)
       | (h₁, .val _) => (h₁, .hole "irefIndex:non-object")
@@ -3400,8 +3535,50 @@ def evalExpr (ctx : Ctx) : Nat → Heap → Env → Expr → Heap × EResult
   | n+1, h, ρ, .derefIref a =>
       match evalExpr ctx n h ρ a with
       | (h₁, .val (.iref r sel)) => (h₁, .val (h₁.getField r sel.key))
+      -- `011-reach-80pct-structural-rework` US1: a bare `Val.ref` to a scalar BOX (what `&x`
+      -- of a boxed scalar local evaluates to) is also a valid pointer to that scalar.
+      | (h₁, .val (.ref r))      =>
+          match h₁.boxCell r with
+          | some k => (h₁, .val (h₁.getField r k))
+          | none   => (h₁, .hole "derefIref:non-box-ref")
       | (h₁, .val _)             => (h₁, .hole "derefIref:non-iref")
       | (h₁, res)                => (h₁, res)
+  -- `011-reach-80pct-structural-rework` W2 (research §31): record an array's element size;
+  -- then element-typed pointer arithmetic, difference and comparison. `tagElem` is one
+  -- recursive call then a pure step; the other three are two sequential calls then a pure
+  -- step (the `index` shape), so fuel monotonicity follows the existing arms.
+  | n+1, h, ρ, .tagElem e s =>
+      match evalExpr ctx n h ρ e with
+      | (h₁, .val (.ref r)) =>
+          match h₁.get r with
+          | some o =>
+              match o.elem with
+              | none => (h₁.setElem r (s, (o.fields.map Prod.fst).eraseDups.length), .val (.ref r))
+              | some (s', _) => if s' == s then (h₁, .val (.ref r)) else (h₁, .hole "tagElem:conflict")
+          | none => (h₁, .hole "tagElem:dangling")
+      | (h₁, .val _) => (h₁, .hole "tagElem:non-object")
+      | (h₁, res)    => (h₁, res)
+  | n+1, h, ρ, .ptrAdd p k s =>
+      match evalExpr ctx n h ρ p with
+      | (h₁, .val pv) =>
+          match evalExpr ctx n h₁ ρ k with
+          | (h₂, .val kv) => (h₂, ptrAddV h₂ s pv kv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
+  | n+1, h, ρ, .ptrDiff a b s =>
+      match evalExpr ctx n h ρ a with
+      | (h₁, .val av) =>
+          match evalExpr ctx n h₁ ρ b with
+          | (h₂, .val bv) => (h₂, ptrDiffV h₂ s av bv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
+  | n+1, h, ρ, .ptrCmp op a b s =>
+      match evalExpr ctx n h ρ a with
+      | (h₁, .val av) =>
+          match evalExpr ctx n h₁ ρ b with
+          | (h₂, .val bv) => (h₂, ptrCmpV h₂ s op av bv)
+          | (h₂, res)     => (h₂, res)
+      | (h₁, res) => (h₁, res)
   | n+1, h, ρ, .alloc cls args =>
       match evalList ctx n h ρ args with
       | (h₁, .inl r)  => (h₁, r)
@@ -3841,6 +4018,16 @@ def execStmt (ctx : Ctx) : Nat → Heap → Env → Stmt → Heap × Ctl
         | (h₂, .exn e)     => (h₂, .exn e ρ)
         | (h₂, .hole l)    => (h₂, .hole l)
         | (h₂, .outOfFuel) => (h₂, .outOfFuel)
+      -- `011-reach-80pct-structural-rework` US1: same extension as `derefIref` above.
+      | (h₁, .val (.ref r)) =>
+        match h₁.boxCell r with
+        | none   => (h₁, .hole "setDerefIref:non-box-ref")
+        | some k =>
+          match evalExpr ctx n h₁ ρ v with
+          | (h₂, .val vv)    => (h₂.setField r k vv, .normal ρ)
+          | (h₂, .exn e)     => (h₂, .exn e ρ)
+          | (h₂, .hole l)    => (h₂, .hole l)
+          | (h₂, .outOfFuel) => (h₂, .outOfFuel)
       | (h₁, .val _)      => (h₁, .hole "setDerefIref:non-iref")
       | (h₁, .exn e)      => (h₁, .exn e ρ)
       | (h₁, .hole l)     => (h₁, .hole l)

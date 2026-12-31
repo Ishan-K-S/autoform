@@ -202,6 +202,9 @@ _EXPR_FIELDS = {
     "starred": "e:a",
     "kwargE": "str:n e:a",
     "dstarred": "e:a",
+    # spec 011 W2 (research.md §31): element-typed C pointer operations.
+    "tagElem": "e:a nat:size", "ptrAdd": "e:a e:b nat:size",
+    "ptrDiff": "e:a e:b nat:size", "ptrCmp": "str:op e:a e:b nat:size",
 }
 _STMT_FIELDS = {
     "skip": "",
@@ -230,7 +233,13 @@ _STMT_FIELDS = {
     "declGlobal": "str:x",
 }
 _HEADS = {"callV": "callValue", "exprS": "expr", "holeS": "hole"}
-_ATOMS = {"str": lean_str, "bool": lean_bool}
+def lean_nat(n) -> str:
+    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        raise ValueError(f"expected a natural number, got {n!r}")
+    return str(n)
+
+
+_ATOMS = {"str": lean_str, "bool": lean_bool, "nat": lean_nat}
 
 
 def _shape(n, kind, fields):

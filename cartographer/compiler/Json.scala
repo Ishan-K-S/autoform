@@ -4,7 +4,11 @@ package autoform.compiler
 object Json {
   def hole(label: String): ujson.Obj  = ujson.Obj("k" -> "hole", "label" -> label)
   def holeS(label: String): ujson.Obj = ujson.Obj("k" -> "holeS", "label" -> label)
-  /** Renders a `ujson.Value` to JSON text by driving the same `Renderer`/`Visitor`
+  /** Entry count past which output is compact: indented, a whole-program export (SQLite,
+    * ~8,600 entries) is gigabytes of mostly whitespace. Every artifact committed to this
+    * repository is far below it and so stays byte-identical. */
+  val compactEntryThreshold = 5000
+  /** Renders a `ujson.Value` as JSON into `out` by driving the same `Renderer`/`Visitor`
     * protocol `ujson.write` itself uses (`ujson.Value$.transform` walks a value and
     * calls exactly these `visitObject`/`visitArray`/`visitString`/... methods), but with
     * an explicit heap-allocated frame stack instead of the JVM call stack -- so output is
@@ -20,9 +24,8 @@ object Json {
     * passes `indent = -1` once `maxSeqChainLen` crosses `seqChainCompactThreshold`;
     * every already-working (shallow) run keeps `indent = 1` and is therefore still
     * byte-identical to today's output (FR-004). */
-  def writeJson(root: ujson.Value, indent: Int): String = {
-    val sw = new java.io.StringWriter()
-    val renderer = new ujson.Renderer(sw, indent, false)
+  def writeJson(root: ujson.Value, indent: Int, out: java.io.Writer): Unit = {
+    val renderer = new ujson.Renderer(out, indent, false)
 
     sealed trait JsonFrame { var awaitingChild: Boolean = false }
     final case class ArrFrame(ov: upickle.core.ArrVisitor[Any, Any], it: Iterator[ujson.Value])
@@ -92,7 +95,7 @@ object Json {
       }
     }
     renderer.flushCharBuilder()
-    sw.toString
+    out.flush()
   }
   // Iterative for the same reason `writeJson` is: `all` may contain a "seq" chain as
   // deep as `maxSeqChainLen`, and this walk is our own code, not `ujson`'s -- a plain

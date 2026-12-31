@@ -267,6 +267,17 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                     cases r₂ <;> first
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                -- `011-reach-80pct-structural-rework` US1: the interior-pointer base arm.
+                case iref r sel =>
+                    cases sel with
+                    | idx j =>
+                        dsimp only at hy ⊢
+                        rcases hB : evalExpr ctx k h₁ ρ i with ⟨h₂, r₂⟩
+                        rw [hB] at hy
+                        cases r₂ <;> first
+                          | (cases hy; exact absurd rfl hne)
+                          | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                    | fld f => dsimp only at hy ⊢; exact hy
                 all_goals (dsimp only at hy ⊢; exact hy)
         -- `006-reduce-remaining-holes`, Story 5: `&s.f` -- same shape as `field`/
         -- `boxNew`, one recursive `evalExpr` call with no further recursion.
@@ -328,6 +339,69 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
                 all_goals (dsimp only at hy ⊢; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `tagElem a s` -- one recursive call, then a
+        -- fuel-free heap update (the `boxNew` shape).
+        | tagElem a s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ <;> first
+              | (cases hy; exact absurd rfl hne)
+              | (rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrAdd a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrAdd a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrDiff a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrDiff a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+        -- `011-reach-80pct-structural-rework` W2: `ptrCmp op a b s` -- two sequential `evalExpr`
+        -- calls (both kept only on a value) followed by a fuel-free pure step.
+        | ptrCmp op a b s =>
+            simp only [evalExpr] at hy ⊢
+            rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
+            rw [hA] at hy
+            cases r₁ with
+            | exn v => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | hole l => rw [ihE _ hctx _ _ _ _ _ hA (by simp)]; exact hy
+            | outOfFuel => cases hy; exact absurd rfl hne
+            | val x =>
+                rw [ihE _ hctx _ _ _ _ _ hA (by simp)]
+                dsimp only at hy ⊢
+                rcases hB : evalExpr ctx k h₁ ρ b with ⟨h₂, r₂⟩
+                rw [hB] at hy
+                cases r₂ <;> first
+                  | (cases hy; exact absurd rfl hne)
+                  | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
         | binop op a b =>
             simp only [evalExpr] at hy ⊢
             rcases hA : evalExpr ctx k h ρ a with ⟨h₁, r₁⟩
@@ -1530,6 +1604,16 @@ private theorem fuelStep : ∀ k, FuelStep k := by
                     cases r₂ <;> first
                       | (cases hy; exact absurd rfl hne)
                       | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
+                -- `011-reach-80pct-structural-rework` US1: the new scalar-box `ref` arm.
+                case ref r =>
+                    dsimp only at hy ⊢
+                    cases hbc : h₁.boxCell r <;> (try rw [hbc] at hy) <;> dsimp only at hy ⊢
+                    · exact hy
+                    · rcases hB : evalExpr ctx k h₁ ρ v with ⟨h₂, r₂⟩
+                      rw [hB] at hy
+                      cases r₂ <;> first
+                        | (cases hy; exact absurd rfl hne)
+                        | (rw [ihE _ hctx _ _ _ _ _ hB (by simp)]; exact hy)
                 all_goals (dsimp only at hy ⊢; exact hy)
         | tryFinally a b =>
             simp only [controlCovered, Bool.and_eq_true] at hfree

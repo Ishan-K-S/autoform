@@ -11,13 +11,207 @@ import Numeric.*
 
 /** A source compiler may be reused; each run owns fresh analysis and lowering state.
   * Its output is the existing neutral AST and census sidecar. */
-final class SourceCompiler(cpg: Cpg, dataModel: String = "lp64", maxMethods: Int = 100000) {
-  def run(out: String): Unit = new Compilation(cpg, dataModel, maxMethods).run(out)
+final class SourceCompiler(cpg: Cpg, dataModel: String = "lp64", maxMethods: Int = 100000,
+                           factsDir: String = "") {
+  def run(out: String): Unit = new Compilation(cpg, dataModel, maxMethods, factsDir).run(out)
 }
 
 /** Per-run source facts and mutable lowering context. Initialization follows the
   * original exporter order; emission begins only after every field is initialized. */
-private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int) {
+private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
+                                factsDir: String) {
+
+  // ---- oracle-backed fact tables (spec 011 Plan B) ----------------------------------
+  //
+  // Facts the CPG does not carry but an INDEPENDENT oracle (the C preprocessor or
+  // compiler) established, read from `<factsDir>/layout/*.json` and `<factsDir>/stubs/*.json`
+  // (`factsDir` param, else $AUTOFORM_FACTS_DIR; absent = no facts, the old behaviour).
+  // Each table is validated (unknown fields are an error, never ignored) and its digest is
+  // stamped into the export metadata, so an AST records which facts it relied on.
+  val factsRoot: Option[os.Path] =
+    Option(factsDir).filter(_.nonEmpty).orElse(sys.env.get("AUTOFORM_FACTS_DIR").filter(_.nonEmpty))
+      .map(p => os.Path(p, os.pwd)).filter(os.isDir)
+  val factsUsed = scala.collection.mutable.ListBuffer.empty[ujson.Obj]
+  def sha256Hex(bytes: Array[Byte]): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).map(b => f"${b & 0xff}%02x").mkString
+  def loadFacts(rel: String): Option[ujson.Value] =
+    factsRoot.map(_ / os.RelPath(rel)).filter(os.isFile).map { p =>
+      val bytes = os.read.bytes(p)
+      val j = ujson.read(bytes)
+      factsUsed += ujson.Obj("file" -> rel, "sha256" -> sha256Hex(bytes))
+      j
+    }
+  // A fact table is bound to the exact source tree it was derived from: its provenance
+  // carries `treeDigest` (scripts/preprocess_oracle.py `tree_digest`: sha256 over the sorted
+  // lines `relpath<TAB>sha256(content)` of every *.c/*.h/*.in under the parsed root), and it
+  // is loaded only if the tree recorded in this CPG has the same digest. Keyed by file, line
+  // and code, a table applied to another revision could otherwise hand a stale `sizeof` to a
+  // site whose struct changed.
+  lazy val sourceTreeDigest: Option[String] = scala.util.Try {
+    val root = os.Path(cpg.metaData.root.head, os.pwd)
+    val files = os.walk(root, skip = p => p.last.startsWith("."))
+      .filter(p => os.isFile(p) && Set("c", "h", "in").contains(p.ext))
+      .map(p => (p.relativeTo(root).toString, p)).sortBy(_._1)
+    val sb = new StringBuilder
+    files.foreach { case (rel, p) => sb.append(rel).append('\t').append(sha256Hex(os.read.bytes(p))).append('\n') }
+    sha256Hex(sb.toString.getBytes("UTF-8"))
+  }.toOption
+  val factsRejected = scala.collection.mutable.ListBuffer.empty[ujson.Obj]
+  def treeBoundFacts(rel: String): Option[ujson.Value] = loadFacts(rel).filter { j =>
+    val want = j.obj.get("_provenance").flatMap(_.obj.get("treeDigest")).map(_.str)
+    val ok = want.isDefined && want == sourceTreeDigest
+    if (!ok) factsRejected += ujson.Obj("file" -> rel, "reason" ->
+      (if (want.isEmpty) "no treeDigest in provenance" else "source tree digest differs (" + sourceTreeDigest.getOrElse("unknown") + ")"))
+    ok
+  }
+
+  def requireFields(where: String, o: ujson.Value, allowed: Set[String]): Unit = {
+    val unknown = o.obj.keySet.diff(allowed)
+    if (unknown.nonEmpty)
+      throw new IllegalArgumentException(s"$where: unknown field(s) ${unknown.mkString(", ")}")
+  }
+
+  // `layout/darkif.json` (scripts/preprocess_oracle.py): zero-child blocks whose text the
+  // C preprocessor removes under the recorded configuration, keyed `relpath:line`, each
+  // with the block code's digest so an entry never matches a changed block.
+  val darkBlocksByLine: Map[Int, List[(String, String)]] = treeBoundFacts("layout/darkif.json").map { j =>
+    requireFields("layout/darkif.json", j, Set("_provenance", "blocks"))
+    j("blocks").obj.toList.flatMap { case (k, v) =>
+      requireFields("layout/darkif.json " + k, v, Set("dark", "codeSha256", "method", "why"))
+      val i = k.lastIndexOf(':')
+      if (v("dark").bool) List((k.drop(i + 1).toInt, (k.take(i), v("codeSha256").str))) else Nil
+    }.groupMap(_._1)(_._2)
+  }.getOrElse(Map.empty)
+  // Fact keys use the file path relative to the parsed tree, which is how c2cpg records
+  // METHOD.filename; an absolute or differently rooted path simply never matches.
+  def isDarkBlock(b: Block): Boolean = darkBlocksByLine.nonEmpty && b.lineNumber.exists { line =>
+    val file = Option(currentFile).getOrElse("")
+    darkBlocksByLine.getOrElse(line, Nil).exists { case (rel, sha) =>
+      file == rel && sha == sha256Hex(b.code.getBytes("UTF-8"))
+    }
+  }
+
+  // `layout/sizeof.json` (scripts/layout_probe.py): the C compiler's value of a `sizeof`
+  // expression evaluated in place, at one source site (`relpath:line` + the call's exact
+  // code), agreed on by two LP64 targets. Consulted before the exporter's own layout
+  // computation; a disagreement with it is recorded in the export metadata.
+  // It also carries type-keyed answers for sites inside macro expansions: `types`
+  // (`sizeof(T)` at the end of the file) and `offsets` (`__builtin_offsetof(T, path)`),
+  // each per file, refused by the oracle where T is redeclared inside a function.
+  val layoutTable: Option[ujson.Value] = treeBoundFacts("layout/sizeof.json").map { j =>
+    requireFields("layout/sizeof.json", j, Set("_provenance", "sites", "types", "offsets")); j }
+  // `layout/types.json` (scripts/type_probe.py): the C compiler's type of an expression,
+  // keyed `relpath:line` then the expression's text without whitespace. Used only where
+  // the exporter's own typing found nothing (see `staticTypeOf`, `numericType`).
+  val exprTypeFacts: Map[(String, String), String] = treeBoundFacts("layout/types.json").map { j =>
+    requireFields("layout/types.json", j, Set("_provenance", "exprs"))
+    j("exprs").obj.iterator.flatMap { case (site, m) =>
+      m.obj.iterator.map { case (code, t) => (site, code) -> t.str } }.toMap
+  }.getOrElse(Map.empty)
+  def layoutInt(where: String, n: ujson.Value): Int = {
+    val v = n.num
+    if (v < 0 || v != v.floor || v > Int.MaxValue) throw new IllegalArgumentException(s"layout/sizeof.json $where: bad value $n")
+    v.toInt
+  }
+  val sizeofSitesByLine: Map[Int, List[(String, String, Int)]] = layoutTable.map { j =>
+    j.obj.get("sites").toList.flatMap(_.obj.toList).flatMap { case (k, v) =>
+      val i = k.lastIndexOf(':')
+      v.obj.toList.map { case (code, n) => (k.drop(i + 1).toInt, (k.take(i), code, layoutInt(k, n))) }
+    }.groupMap(_._1)(_._2)
+  }.getOrElse(Map.empty)
+  def perFileTable(key: String): Map[(String, String), Int] = layoutTable.toList.flatMap { j =>
+    j.obj.get(key).toList.flatMap(_.obj.toList).flatMap { case (rel, v) =>
+      v.obj.toList.map { case (k, n) => (rel, k) -> layoutInt(rel + " " + k, n) } }
+  }.toMap
+  val sizeofTypes: Map[(String, String), Int] = perFileTable("types")
+  val offsetofTypes: Map[(String, String), Int] = perFileTable("offsets")
+  def oracleSizeof(c: Call): Option[Int] = c.lineNumber.flatMap { line =>
+    val file = Option(currentFile).getOrElse("")
+    sizeofSitesByLine.getOrElse(line, Nil).collectFirst { case (rel, code, n) if rel == file && code == c.code => n }
+  }
+  // `stubs/*.json` (contracts item 1): declarative stubs for typedefs whose header the
+  // frontend never sees (jni.h, tcl.h). Each entry is `{name, kind: scalar|pointer,
+  // int?: i8..u64, source}`; the width must come from a normative source named in
+  // `source` (an ABI specification, or a header under the recorded data model), never a
+  // guess. Consulted only where the CPG's own alias chain ends without an answer, so a
+  // stub can never override a type the frontend resolved.
+  val typeStubs: Map[String, ujson.Value] = factsRoot.toList.flatMap { root =>
+    val dir = root / "stubs"
+    if (!os.isDir(dir)) Nil
+    else os.list(dir).filter(_.ext == "json").sortBy(_.last).toList.flatMap { p =>
+      val rel = "stubs/" + p.last
+      loadFacts(rel).toList.flatMap { j =>
+        requireFields(rel, j, Set("_provenance", "types"))
+        j("types").arr.toList.map { e =>
+          requireFields(rel + " " + e.obj.get("name").map(_.str).getOrElse("?"), e,
+                        Set("name", "kind", "int", "source", "note"))
+          val kind = e("kind").str
+          if (!Set("scalar", "pointer").contains(kind) || e.obj.get("source").forall(_.str.trim.isEmpty) ||
+              (kind == "scalar") != e.obj.contains("int") ||
+              e.obj.get("int").exists(w => !intTypeNames.values.toSet.contains(w.str)))
+            throw new IllegalArgumentException(s"$rel: malformed stub ${ujson.write(e)}")
+          e("name").str -> e
+        }
+      }
+    }
+  }.toMap
+  def stubInt(t: String): Option[String] =
+    typeStubs.get(t).filter(_("kind").str == "scalar").map(_("int").str)
+  def stubPointer(t: String): Boolean = typeStubs.get(t).exists(_("kind").str == "pointer")
+
+  // Facts this export needed but no table answered (or that it wants cross-checked):
+  // written to `<ast>.meta.json` `factRequests` for the oracles to answer next time.
+  val factRequests = scala.collection.mutable.LinkedHashSet.empty[(String, String, Int, String)]
+  // `++`/`--` nodes already run ahead of their statement, by node id: the value each stands for.
+  val hoistedIncrements = scala.collection.mutable.Map.empty[Long, ujson.Obj]
+  val typeFactRequests = scala.collection.mutable.LinkedHashSet.empty[(String, String, String, String)]
+  def requestable(ty: String): Boolean = ty.trim.matches("""[A-Za-z_]\w*(\[\d+\])*""") &&
+    !Set("struct", "union", "enum", "ANY", "void").contains(ty.trim.takeWhile(_ != '['))
+  def oracleSizeofType(ty: String): Option[Int] =
+    if (!requestable(ty)) None else sizeofTypes.get((Option(currentFile).getOrElse(""), ty.trim))
+
+  /** `&((T *)0)->path` (the classic `offsetof` expansion, possibly under pointer casts):
+    * the type name and member path, if the text has exactly that shape. */
+  val offsetofIdiomRe = """^&\s*\(\s*\(\s*(?:struct\s+|union\s+)?([A-Za-z_]\w*)\s*\*\s*\)\s*0\s*\)\s*->\s*([A-Za-z_]\w*(?:\s*(?:\.\s*[A-Za-z_]\w*|\[\s*\d+\s*\]))*)\s*$""".r
+  def offsetofIdiom(n0: AstNode): Option[(String, String)] = {
+    def strip(n0: AstNode): AstNode = {
+      var n = n0
+      while (isOp(n, "<operator>.cast") && kidsOf(n).size == 2) n = kidsOf(n)(1)
+      n
+    }
+    def idiom(n: AstNode): Option[(String, String)] =
+      if (!isOp(n, "<operator>.addressOf")) None
+      else n.code.trim match {
+        case offsetofIdiomRe(t, path) => Some((t, path.replaceAll("\\s+", "")))
+        case _ => None
+      }
+    // `(char *)&((T *)0)->f - (char *)0` (SQLite's own `offsetof` fallback): a difference
+    // of two BYTE pointers is a byte count, so only when both sides are cast to one.
+    def byteCast(n: AstNode): Boolean = isOp(n, "<operator>.cast") && kidsOf(n).size == 2 &&
+      n.code.trim.matches("""(?s)\(\s*(const\s+)?((unsigned|signed)\s+)?(char|u8)\s*\*\s*\).*""")
+    val n = strip(n0)
+    if (isOp(n, "<operator>.subtraction") && kidsOf(n).size == 2) {
+      val List(a, b) = kidsOf(n)
+      if (byteCast(a) && byteCast(b) && isNullLiteral(kidsOf(b)(1)) && strip(b).isInstanceOf[Literal])
+        idiom(strip(a))
+      else None
+    } else idiom(n)
+  }
+  val layoutDisagreements = scala.collection.mutable.ListBuffer.empty[ujson.Obj]
+  // Per distinct aggregate `sizeof` site: did the oracle and the exporter's own layout agree?
+  val layoutSiteOutcome = scala.collection.mutable.LinkedHashMap.empty[(String, Int, String), String]
+
+  /** Spec 011 T070: an integer cast (to width `w`) of the `offsetof` idiom is the C
+    * compiler's constant offset (`layout/sizeof.json` `offsets`), or None (and a request
+    * is recorded) when the idiom is present but unanswered, or absent. */
+  def offsetofCast(w: String, operand: AstNode): Option[ujson.Obj] =
+    if (!c2cpgFile) None
+    else offsetofIdiom(operand).flatMap { case (t, path) =>
+      val file = Option(currentFile).getOrElse("")
+      typeFactRequests += (("offsetof", file, t, path))
+      offsetofTypes.get((file, t + "|" + path)).map(off =>
+        ujson.Obj("k" -> "unop", "op" -> ("cast:" + w), "a" -> intLit(off)))
+    }
 
   // Frontends use both <operator> and <operators> for the same built-in
   // operations (C compound bitwise/modulo assignments and JavaScript shifts).
@@ -1625,6 +1819,14 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     case _             => false
   }
 
+  val pureArithOps = Set("<operator>.addition", "<operator>.subtraction", "<operator>.multiplication",
+    "<operator>.and", "<operator>.or", "<operator>.xor", "<operator>.shiftLeft",
+    "<operator>.arithmeticShiftRight", "<operator>.logicalShiftRight")
+  val pureDivOps = Set("<operator>.division", "<operator>.modulo")
+  def plainCFile: Boolean = Option(currentFile).exists(_.matches(".*\\.[ch]$"))
+  /** A file the C/C++ frontend (c2cpg) produced, whose `for` children carry clause ORDER. */
+  def c2cpgFile: Boolean = Option(currentFile).exists(_.matches(".*\\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$"))
+
   /** Re-evaluable without observable effect. Augmented assignment (`o.f += 1`) is
     * desugared by duplicating the target expression, which is only faithful if
     * evaluating it twice is the same as evaluating it once. */
@@ -1634,6 +1836,33 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       asField(c).exists(p => pureNode(p._1))
     case c: Call if indexOps.contains(callName(c)) =>
       asIndex(c).exists(p => pureNode(p._1) && pureNode(p._2))
+    case _ => false
+  }
+
+  /** Spec 011 T065: `pureNode`, plus C arithmetic on re-evaluable operands. Used ONLY
+    * where an augmented-assignment target is duplicated (`a[i/32] |= m` becomes
+    * `a[i/32] = a[i/32] | m`): arithmetic has no effect and the same inputs give the
+    * same result or the same hole, so the second evaluation reads the same element.
+    * `/` and `%` only by a non-zero integer literal, so the copy adds no possible trap.
+    * Deliberately not part of `pureNode`, whose callers may also DROP an evaluation
+    * (`(void)(x + y)`, block temporaries) and would then hide signed-overflow UB.
+    * Plain C only: C++ operators may be user functions, JavaScript `+` may run `valueOf`. */
+  def reevaluable(n: AstNode): Boolean = pureNode(n) || (n match {
+    case c: Call if fieldOps.contains(callName(c)) =>
+      asField(c).exists(p => reevaluable(p._1))
+    case c: Call if indexOps.contains(callName(c)) =>
+      asIndex(c).exists(p => reevaluable(p._1) && reevaluable(p._2))
+    case c: Call if plainCFile && kidsOf(c).size == 2 && kidsOf(c).forall(reevaluable) =>
+      pureArithOps.contains(callName(c)) ||
+        (pureDivOps.contains(callName(c)) && nonZeroIntLiteral(kidsOf(c)(1)))
+    case c: Call if plainCFile && kidsOf(c).size == 1 && kidsOf(c).forall(reevaluable) =>
+      Set("<operator>.minus", "<operator>.plus", "<operator>.not").contains(callName(c))
+    case _ => false
+  })
+  def nonZeroIntLiteral(n: AstNode): Boolean = n match {
+    case l: Literal => cIntegerLiteralType(l.code).isDefined &&
+      scala.util.Try(BigInt(l.code.trim.toLowerCase.replaceAll("[ul]+$", "").stripPrefix("0x"),
+        if (l.code.trim.toLowerCase.startsWith("0x")) 16 else 10) != 0).getOrElse(false)
     case _ => false
   }
 
@@ -2742,10 +2971,22 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * all (`td.member.l` is empty), so there is no risk of a real member list being
     * overwritten by an empty one after normalizing the key. */
   def stripDuplicateSuffix(name: String): String = name.replaceAll("""<duplicate>\d+$""", "")
-  lazy val memberTypes: Map[(String, String), String] =
-    cpg.typeDecl.l.flatMap { td =>
-      td.member.l.map(mm => (stripDuplicateSuffix(bareType(td.fullName)), mm.name) -> mm.typeFullName)
+  // A struct or union declared together with its first use (`struct _ht {..} *ht;`,
+  // `union {..} u;`) keeps its MEMBERs as AST children only, so `td.member` alone misses them.
+  def declaredMembers(td: TypeDecl): List[Member] =
+    (td.member.l ++ td.astChildren.collect { case m: Member => m }.l).distinct
+  lazy val memberTypes: Map[(String, String), String] = {
+    val byFullName = cpg.typeDecl.l.flatMap { td =>
+      declaredMembers(td).map(mm => (stripDuplicateSuffix(bareType(td.fullName)), mm.name) -> mm.typeFullName)
     }.toMap
+    // A nested tag is filed as `Outer._ht` but used as plain `_ht` (C has one tag
+    // namespace). Alias it only when exactly one nested declaration has that name and no
+    // top-level declaration does; otherwise the lookup stays unanswered.
+    val owners = byFullName.keys.map(_._1).toSet
+    val alias = owners.filter(_.contains('.')).groupBy(o => o.substring(o.lastIndexOf('.') + 1))
+      .collect { case (short, full) if full.size == 1 && !owners.contains(short) => full.head -> short }
+    byFullName ++ byFullName.collect { case ((o, f), t) if alias.contains(o) => (alias(o), f) -> t }
+  }
 
   /** The static type of an expression, **recovered from declarations when the node does
     * not carry one**.
@@ -2856,7 +3097,27 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     moduleScope || declaredGlobals.contains(name) ||
     (cLikeFile && !genuineLocalNames.contains(name) && globalTypes.contains(name))
 
+  /** `joernTypeOf`, and where Joern has nothing, the C compiler's own type of the same
+    * expression (`layout/types.json`). It never overrides a type Joern does give; an
+    * unanswered site is written to `factRequests`. */
   def staticTypeOf(x: AstNode): String = {
+    val t = joernTypeOf(x)
+    if (t.nonEmpty && t != "ANY") t else clangType(x).getOrElse(t)
+  }
+
+  // A field name (`base` in `p->base`) is not an expression: asking about it could pick up
+  // the type of a variable spelled the same on that line.
+  def clangType(x: AstNode): Option[String] = if (x.isInstanceOf[FieldIdentifier]) None
+  else exprSite(x).flatMap { case (line, code) =>
+    val known = exprTypeFact(x)
+    if (known.isEmpty) x match {
+      case e: Expression => factRequests += (("exprType", Option(currentFile).getOrElse(""), line, e.code))
+      case _             =>
+    }
+    known
+  }
+
+  def joernTypeOf(x: AstNode): String = {
     val direct = nodeType(x)
     if (direct.nonEmpty && direct != "ANY") direct
     else x match {
@@ -2869,7 +3130,19 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           r match {
             case i: Identifier if inlineStructFields.contains(i.name) =>
               inlineStructFields(i.name).find(_._1 == f).map(_._2)
-            case _ => memberTypes.get((owner, f))
+            case _ => memberTypes.get((owner, f)).orElse {
+              // `p->u.aHash`: `u`'s own type is just `union`/`struct`; its members are
+              // filed under `<Owner>.u`.
+              if (owner != "union" && owner != "struct") None
+              else r match {
+                case inner: Call if fieldOps.contains(callName(inner)) =>
+                  asField(inner).flatMap { case (r2, f2) =>
+                    val outer = bareType(staticTypeOf(r2)).reverse.dropWhile(_ == '*').reverse
+                    memberTypes.get((outer + "." + f2, f))
+                  }
+                case _ => None
+              }
+            }
           }
         }.getOrElse(direct)
       // `*p` has the type `p` points to.
@@ -2896,7 +3169,9 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
             // referencing that `val` from this earlier `def` is a genuine forward-
             // reference error in this file's script-object compilation, not merely a
             // style choice -- confirmed by trying it first.
-            else """^(.+)\[\d*\]$""".r.findFirstMatchIn(t) match {
+            else """^(.+)\[\d*\]$""".r.findFirstMatchIn(t)
+              // a one-dimensional array whose bound is a constant expression (`u32[(512/4)]`)
+              .orElse("""^([^\[\]]+)\[[^\[\]]*\]$""".r.findFirstMatchIn(t)) match {
               case Some(m) => m.group(1)
               case None    => direct
             }
@@ -3380,7 +3655,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         seen += t
         typeAliases.get(t) match {
           case Some(n) => t = n
-          case None    => go = false
+          // The chain ends at a name the CPG never defines: a declarative stub may answer.
+          case None    => res = stubInt(t); go = false
         }
       }
     }
@@ -3908,9 +4184,26 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * answer, not merely a missed case. Found and fixed before any code shipped, by
     * reading `isPointerType`'s own definition rather than assuming shape checks
     * commute. */
+  // `010-reach-90pct-hole-free`: an EMPTY-bracket array type (`T[]`, size
+  // determined by the array's own initializer list, not stated in the type
+  // itself -- SQLite's own recurring `static const struct {...} table[] =
+  // {...};` local dispatch-table idiom) must NOT fall through to the
+  // generic `isPointerType` branch below -- confirmed live as a genuine
+  // SILENT-WRONG-ANSWER bug, not merely a missed case: `isPointerType`'s own
+  // regex matches ANY bracket pair, including an empty one
+  // (`addrKind("const[]") == "pointer"` for `sqlite3JoinType`'s own
+  // `aKeyword[]`), so `sizeof(aKeyword)` was silently returning a POINTER's
+  // own byte width instead of the array's real size -- succeeding with the
+  // wrong number, never holing at all. `arrayShape` (just above) already
+  // handles the case where a real element count IS present in the type
+  // string; this shape has none to multiply by, so it must stay unresolved
+  // here -- honestly `None`, not a silent guess -- unless a more specific
+  // resolver at the call site (reading the array's own declaration text
+  // directly) can do better.
   def sizeofBytes(ty: String): Option[Int] = bareType(ty) match {
     case arrayShape(elem, n) => sizeofBytes(elem).map(_ * n.toInt)
     case t if functionPointerTypedefNames.contains(t) => pointerSizeofBytes
+    case t if t.endsWith("[]") => None
     case _                   => scalarSizeofBytes(ty).orElse(if (isPointerType(ty)) pointerSizeofBytes else None)
   }
 
@@ -3942,10 +4235,108 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * function-pointer typedef names (built for `memberSizeofBytes`'s
     * identical gap, an earlier push) -- reused verbatim, not re-derived. */
   def castTargetIsPointer(tref: AstNode, ty: String): Boolean =
-    isPointerType(ty) || functionPointerTypedefNames.contains(bareType(ty)) || {
+    isPointerType(ty) || functionPointerTypedefNames.contains(bareType(ty)) ||
+    (!typeAliases.contains(bareType(ty)) && stubPointer(bareType(ty))) || {
       val c = bareType(tref.code)
       c.endsWith("*") || c.endsWith("&") || c.matches(""".*\[.*\]""")
     }
+
+  /** `011-reach-80pct-structural-rework` US2: an integer literal (`-1`, `0x7f`, `5`) used as an
+    * OPAQUE SENTINEL pointer value -- SQLite's `SQLITE_TRANSIENT` (`(sqlite3_destructor_type)-1`),
+    * `SIG_ERR`-style `(handler_t)-1`, `MAP_FAILED`-style `(void*)-1`. Translated as the integer
+    * itself: two sentinels compare equal exactly when their literals do, it never equals a
+    * real object reference or the null value (`Val.unit`), and any dereference of it is stuck
+    * (a dynamic hole), so nothing unsound is claimed. Returns None for anything that is not a
+    * plain (optionally negated) integer literal. Callers must ALSO restrict the cast target
+    * (`sentinelPointerTarget`): pointer arithmetic on such a value would need element-size
+    * scaling, which an integer does not do. */
+  def pointerSentinelLiteral(n: AstNode): Option[BigInt] = {
+    def lit(l: Literal): Option[BigInt] = {
+      val c = l.code.trim.replaceAll("""[uUlL]+$""", "")
+      if (c.matches("""\d+""")) Some(BigInt(c))
+      else if (c.matches("""0[xX][0-9a-fA-F]+""")) Some(BigInt(c.drop(2), 16))
+      else None
+    }
+    n match {
+      case l: Literal => lit(l)
+      case c: Call if c.methodFullName == "<operator>.minus" || c.methodFullName == "<operator>.unaryMinus" =>
+        kidsOf(c) match {
+          case List(l: Literal) => lit(l).map(v => -v)
+          case _ => None
+        }
+      case _ => None
+    }
+  }
+
+  /** Cast targets whose sentinel values are only ever compared/passed, never offset:
+    * function-pointer typedefs (arithmetic is illegal C) and `void*` (compared, e.g. `MAP_FAILED`). */
+  def sentinelPointerTarget(tty: String): Boolean =
+    functionPointerTypedefNames.contains(bareType(tty)) || bareType(tty) == "void*"
+
+  /** `011-reach-80pct-structural-rework` US1: is `ty` a pointer to a BYTE-sized or untyped
+    * pointee (`char`, `unsigned char`/`u8`/`int8_t`, `void`)? Interior pointers count ELEMENTS, so
+    * `p + n` is only `n` bytes when the underlying array is itself an array of bytes. Byte pointers
+    * are exactly where C reinterprets memory (`(u8*)pObj + n`, `void*` laundering), so arithmetic on
+    * them stays refused; arithmetic on a typed non-byte pointer is the ordinary element step. */
+  /** Spec 011 W2 (research.md §31): a C expression of byte-pointer type (`char*`, a `char`
+    * array decaying to one, `signed/unsigned char*`, `u8*`/`i8*`, `void*`), whose `+`, `-`,
+    * ordering and equality are routed through `ptrAdd`/`ptrDiff`/`ptrCmp` with element size
+    * 1. Soundness does not rest on this static guess: those operations check at run time
+    * that the object pointed into is an array of 1-byte elements (`Expr.tagElem`). */
+  def bytePtrExpr(n: AstNode): Boolean = plainCFile && (isCString(n) || {
+    val t = bareType(staticTypeOf(n))
+    isPointerType(t) && { val pt = t.dropRight(1); pt == "void" || resolveIntType(pt).exists(w => w == "u8" || w == "i8") }
+  } || (n match {
+    // C 6.5.6p8: a pointer plus or minus an integer has the pointer's type.
+    case c: Call if kidsOf(c).size == 2 &&
+        Set("<operator>.addition", "<operator>.subtraction").contains(callName(c)) =>
+      val List(a, b) = kidsOf(c)
+      def intLike(x: AstNode) = !isPointerType(bareType(staticTypeOf(x))) && !isCString(x) && !bytePtrExpr(x)
+      (bytePtrExpr(a) && intLike(b)) || (callName(c) == "<operator>.addition" && bytePtrExpr(b) && intLike(a))
+    case _ => false
+  }))
+  def nameE(x: String): ujson.Obj = ujson.Obj("k" -> "name", "v" -> x)
+  def ptrAddE(p: ujson.Value, k: ujson.Value, size: Int): ujson.Obj =
+    ujson.Obj("k" -> "ptrAdd", "a" -> p, "b" -> k, "size" -> size)
+  def negE(e: ujson.Value): ujson.Obj = ujson.Obj("k" -> "unop", "op" -> "-", "a" -> e)
+  /** `p + n`, `n + p`, `p - n`, `p - q` and the six comparisons on byte pointers. None for a
+    * shape that is not one of those (left to the existing refusal). */
+  def bytePointerOp(mfn: String, kids: List[AstNode]): Option[ujson.Obj] = {
+    // A byte cursor tracked by `strCursorParams` keeps its BASE in its own binding and its
+    // position in `<name>$off`, so its binding is not the pointer value: an operand that
+    // mentions one is left to the cursor-specific lowering (or its refusal).
+    def mentionsCursor(n: AstNode): Boolean =
+      (n :: n.ast.l).exists {
+        case i: Identifier => strCursorParams.contains(localName(i.name))
+        case _             => false
+      }
+    if (kids.size != 2 || kids.exists(mentionsCursor)) None
+    else {
+      val List(a, b) = kids
+      val (pa, pb) = (bytePtrExpr(a), bytePtrExpr(b))
+      val ptrish = (n: AstNode) => bytePtrExpr(n) || isPointerType(bareType(staticTypeOf(n)))
+      mfn match {
+        case "<operator>.addition" if pa && !ptrish(b) => Some(ptrAddE(expr(a), expr(b), 1))
+        case "<operator>.addition" if pb && !ptrish(a) => Some(ptrAddE(expr(b), expr(a), 1))
+        case "<operator>.subtraction" if pa && pb =>
+          Some(ujson.Obj("k" -> "ptrDiff", "a" -> expr(a), "b" -> expr(b), "size" -> 1))
+        case "<operator>.subtraction" if pa && !ptrish(b) => Some(ptrAddE(expr(a), negE(expr(b)), 1))
+        case op if binops.get(op).exists(Set("<", "<=", ">", ">=", "==", "!=").contains) &&
+                   (pa || pb) && ptrish(a) && ptrish(b) =>
+          Some(ujson.Obj("k" -> "ptrCmp", "op" -> binops(op), "a" -> expr(a), "b" -> expr(b), "size" -> 1))
+        case _ => None
+      }
+    }
+  }
+
+  def byteLikePointer(ty: String): Boolean = {
+    val t = bareType(ty)
+    isPointerType(t) && {
+      val pointee = t.dropRight(1)
+      pointee == "void" || pointee == "ANY" || isCStringType(t) ||
+        resolveIntType(pointee).exists(w => w == "u8" || w == "i8")
+    }
+  }
 
   /** `007-reduce-remaining-holes-2` US3: is a cast's OPERAND (as opposed to its target,
     * `castTargetIsPointer` above) itself pointer-shaped -- i.e. is reinterpreting it as a
@@ -4219,6 +4610,74 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     else raw.startsWith("struct") || raw.startsWith("union") || raw.startsWith("class") ||
          aggregateNames.contains(b)
   }
+
+
+  /** `011-reach-80pct-structural-rework` US1: is `n` a pointer whose pointee is a SCALAR or
+    * another POINTER -- the shapes `Expr.derefIref`/`Stmt.setDerefIref` can now evaluate on
+    * either an interior pointer (`Val.iref`) or a bare reference to a scalar box (`Val.ref`,
+    * what `&x` of a boxed scalar local is)? This replaces having to PROVE statically which of
+    * the two `p` will hold (the `ptrAliases`/`closedOutParams`/`ptrIrefNames` provenance
+    * sets): the semantics decides at run time and gets stuck (a dynamic hole, counted in
+    * `dynamicHoleRisk`) on anything else -- a null, a string cursor, a struct or array object.
+    * Excluded on purpose: a struct/union/class pointee (`*p = s` is an aggregate copy, not a
+    * cell write), `void*`, unresolved types (`ANY`), and array-shaped pointees. */
+  /** The pointer type of `n`, looking through `p + i` / `p - i` / `i + p`, whose own recorded
+    * type is often `ANY` even though an operand is a typed pointer. */
+  def pointerExprType(n: AstNode): String = {
+    val t = staticTypeOf(n)
+    if (isPointerType(t)) t
+    else n match {
+      case c: Call if c.methodFullName == "<operator>.addition" || c.methodFullName == "<operator>.subtraction" =>
+        kidsOf(c).map(pointerExprType).find(isPointerType).getOrElse(t)
+      case _ => t
+    }
+  }
+
+  def genericScalarPointer(n: AstNode): Boolean = {
+    val ty = pointerExprType(n)
+    isPointerType(ty) && {
+      val pointee = bareType(ty).dropRight(1)
+      pointee.nonEmpty && pointee != "void" && pointee != "ANY" && !pointee.contains("[") &&
+        !isClassType(pointee) && sizeofBytes(pointee).isDefined
+    }
+  }
+
+  /** `011-reach-80pct-structural-rework` US1: `recv[idx]` where `recv` is a POINTER-typed value
+    * (never an array-typed one: an unboxed array is a list value with its own `index`/`setIndex`
+    * semantics) and the element is a scalar or pointer. Translated as `*(recv + idx)` through the
+    * run-time pointer dispatch (`irefIndex` then `derefIref`/`setDerefIref`), which is stuck, never
+    * wrong, when `recv` is not an interior pointer (a string cursor, a null, a struct object). */
+  def genericPointerIndex(recv: AstNode): Boolean = {
+    val ty = pointerExprType(recv)
+    isPointerType(ty) && {
+      val elem = bareType(ty).dropRight(1)
+      elem.nonEmpty && elem != "void" && elem != "ANY" && !elem.contains("[") &&
+        !isClassType(elem) && sizeofBytes(elem).isDefined
+    }
+  }
+
+  /** Do pointer types `from` and `to` name scalar pointees of DIFFERENT byte sizes? False whenever
+    * either side is untyped (`void`, unresolved) or not a scalar, since those give no size to compare. */
+  def reinterpretsScalarPointee(from: String, to: String): Boolean = {
+    def scalarSize(t: String): Option[Int] = {
+      val bt = bareType(t)
+      if (!isPointerType(bt)) None else { val pt = bt.dropRight(1); if (pt == "void" || pt.contains("[")) None else scalarSizeofBytes(pt) }
+    }
+    // A struct/class pointee on one side and a scalar (byte) pointee on the other is the classic
+    // `(u8*)pObj + n` reinterpretation: the struct pointer is an object reference, the byte pointer
+    // would step by BYTES into it.
+    def classPointee(t: String): Boolean = {
+      val bt = bareType(t); isPointerType(bt) && { val pt = bt.dropRight(1); pt != "void" && isClassType(pt) }
+    }
+    (scalarSize(from), scalarSize(to)) match {
+      case (Some(a), Some(b)) => a != b
+      case (Some(_), None)    => classPointee(to)
+      case (None, Some(_))    => classPointee(from)
+      case _                  => false
+    }
+  }
+
+
 
   /** `009-reduce-remaining-holes-4` US4: the resolvable aggregate name behind
     * `ty` when `ty` is EITHER an object type directly OR a POINTER to one --
@@ -4995,6 +5454,74 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * two copies of the same alignment/offset arithmetic. */
   def aggregateSizeofBytesViaText(td: TypeDecl): Option[Int] =
     structFieldSizesFromText(td).map(szs => aggregateLayoutBytes(szs, td.code.trim.startsWith("union")))
+
+  /** `010-reach-90pct-hole-free`: the byte size of ONE ELEMENT of a LOCAL
+    * variable declared with an inline, UNNAMED (no tag at all) struct/union
+    * element type -- `static const struct { u8 i; u8 nChar; u8 code; }
+    * aKeyword[] = {...};`, SQLite's own recurring local dispatch/keyword-
+    * table idiom (`sqlite3JoinType`'s own `aKeyword`, and others sharing the
+    * identical shape). Confirmed live: Joern's OWN `typeFullName` for such a
+    * local is literally `"const[]"` (or similar) -- the anonymous element
+    * type's identity is dropped entirely, keeping only the qualifier and the
+    * empty array brackets -- while the REAL declaration survives completely
+    * intact in the `Local` node's own `.code`. Applies the SAME text-based
+    * technique `structFieldSizesFromText`/`segmentSizes` already use for a
+    * real, tag-named struct's own top-level body, here to a LOCAL's inline
+    * element type instead: extracts the first balanced `{...}` block from
+    * the declaration text (brace-matched, not regex-backtracked, mirroring
+    * `structBodyText`'s own established technique) and runs it through the
+    * identical `segmentSizes`/`aggregateLayoutBytes` pipeline. `None` when
+    * `localCode` has no `{` at all (an ordinary, non-anonymous-typed local --
+    * the overwhelming majority -- never reaches this far in the first place,
+    * see this function's own call site) or its braces never balance. */
+  def anonymousLocalElementSizeofBytes(localCode: String, filePath: String): Option[Int] = {
+    val braceOpen = localCode.indexOf('{')
+    if (braceOpen < 0) None
+    else {
+      var depth = 0
+      var i = braceOpen
+      var closeIdx = -1
+      while (i < localCode.length && closeIdx < 0) {
+        localCode.charAt(i) match {
+          case '{' => depth += 1
+          case '}' => depth -= 1; if (depth == 0) closeIdx = i
+          case _   =>
+        }
+        i += 1
+      }
+      if (closeIdx < 0) None
+      else {
+        val body = localCode.substring(braceOpen + 1, closeIdx)
+        val isUnion = localCode.substring(0, braceOpen).contains("union")
+        segmentSizes(body, filePath).filter(_.nonEmpty).map(aggregateLayoutBytes(_, isUnion))
+      }
+    }
+  }
+
+  /** `010-reach-90pct-hole-free`: `anonymousLocalElementSizeofBytes`'s own
+    * call-site half -- given a `sizeof`'s OPERAND (`aKeyword[0]`, or a bare
+    * `aKeyword` used as a single-element stand-in, though the latter is not
+    * sampled live and not specifically targeted here), finds the base LOCAL
+    * NAME, looks up ITS OWN declaration in the CURRENT method's `local.l`,
+    * and sizes it via the text-based fallback above -- `None` immediately
+    * (no attempt at all) unless the operand's own receiver is a bare
+    * identifier, so this can never misfire on a shape it was not built for. */
+  def anonymousLocalArrayElementSizeofBytes(operand: AstNode): Option[Int] =
+    (asIndex(operand).flatMap { case (r, _) => rawLocalOrParamName(r) } orElse rawLocalOrParamName(operand))
+      .flatMap { nm =>
+        var n: AstNode = operand
+        var go = true
+        while (go) n match {
+          case _: Method => go = false
+          case other => scala.util.Try(other.astParent) match {
+            case scala.util.Success(p) => n = p
+            case scala.util.Failure(_) => go = false
+          }
+        }
+        (n match { case meth: Method => Some(meth); case _ => None })
+          .flatMap(_.local.l.find(_.name == nm))
+      }
+      .flatMap(l => anonymousLocalElementSizeofBytes(l.code, l.file.name.headOption.getOrElse("")))
 
   /** `010-reach-90pct-hole-free`: REWORKS how this whole function fails.
     * Before this push, the structural (member-list) path was ALL-OR-NOTHING:
@@ -7392,6 +7919,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // A Kotlin `?.` receiver already evaluated into a temporary (`ktSafeCallV`).
     case x if ktReceiverTemp.nonEmpty && ktReceiverTemp.contains(x.id()) => ktReceiverTemp(x.id())
     case c: Call if ktFile && ktSafeCallReceiver(c) != Right(None) => ktSafeCallPure(c)
+    case c: Call if hoistedIncrements.contains(c.id) => hoistedIncrements(c.id)
     case l: Literal =>
       val c0 = l.code.trim
       // String-literal prefixes: L"x" (wide), u8"x", u"x", U"x". The prefix selects an
@@ -7994,6 +8522,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     case _ => None
   }
 
+  def unaryPlusIsIdentity(k: AstNode): Boolean =
+    numericFamily == "c" && !currentFile.matches(".*\\.(cc|cpp|cxx|hh|hpp|hxx)$") &&
+    (numericType(k).isDefined || Set("float", "double").contains(bareType(staticTypeOf(k))))
+
   def promoteInt(t: String): String =
     if (numericFamily != "go" && t.drop(1).toInt < 32) "i32" else t
 
@@ -8072,8 +8604,46 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     } else for (l <- x; r <- y) yield commonInt(l, r)
   }
 
-  def numericType(n: AstNode, depth: Int = 0): Option[String] = {
+  /** The value of a C (not C++) character constant in 0..127, whose value and type are
+    * the same on every target that uses ASCII. */
+  def cAsciiCharConstant(n: AstNode): Option[Long] = {
+    val code = n.code.trim
+    if (numericFamily != "c" || currentFile.matches(".*\\.(cc|cpp|cxx|hh|hpp|hxx)$") ||
+        !n.isInstanceOf[Literal] || code.length < 3 || code.head != '\'' || code.last != '\'') None
+    else charLiteralValue(code.substring(1, code.length - 1)).filter(v => v >= 0 && v <= 127)
+  }
+
+  /** `==`/`!=` on a plain `char` against a constant in 0..127 or another plain `char`.
+    * Compared as `u8` the answer is C's whether `char` is signed or not. The comparison
+    * itself truncates, which matters: a value stored into a `char` is not truncated at
+    * the store (signedness unknown), so comparing it any wider gives wrong answers. */
+  def charByteEquality(op: String, a: AstNode, b: AstNode): Boolean = {
+    def plainChar(n: AstNode) = bareType(staticTypeOf(n)) == "char" ||
+      (primitiveInt(staticTypeOf(n)).isEmpty && exprTypeFact(n).contains("char"))
+    def ascii(n: AstNode) = cAsciiCharConstant(n).nonEmpty || (n.isInstanceOf[Literal] &&
+      n.code.trim.matches("[0-9]+") && BigInt(n.code.trim) <= 127)
+    numericFamily == "c" && (op == "==" || op == "!=") &&
+      ((plainChar(a) && (ascii(b) || plainChar(b))) || (plainChar(b) && ascii(a)))
+  }
+
+  def exprSite(n: AstNode): Option[(Int, String)] = n match {
+    case e: Expression if numericFamily == "c" =>
+      e.lineNumber.map(l => (l, e.code.replace("<unknown> ", "").replaceAll("\\s+", "")))
+    case _ => None
+  }
+
+  def exprTypeFact(n: AstNode): Option[String] = exprSite(n).flatMap { case (line, code) =>
+    exprTypeFacts.get((s"${Option(currentFile).getOrElse("")}:$line", code))
+  }
+
+  def numericType(n: AstNode, depth: Int = 0): Option[String] =
+    structuralNumericType(n, depth)
+      .orElse(exprTypeFact(n).filterNot(_.contains("*")).flatMap(primitiveInt))
+
+  def structuralNumericType(n: AstNode, depth: Int): Option[String] = {
     if (depth > 64) None
+    // C 6.4.4.4p10: a character constant has type `int`.
+    else if (cAsciiCharConstant(n).nonEmpty) primitiveInt("int")
     else if (numericFamily == "c" && n.isInstanceOf[Literal] && n.code.trim.matches("[+-]?[0-9].*"))
       cIntegerLiteralType(n.code)
     else n match {
@@ -8095,6 +8665,23 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         operationInt(">>", kidsOf(c)(0), kidsOf(c)(1), depth)
       case c: Call if unops.get(callName(c)).exists(op => op == "-" || op == "~") && kidsOf(c).size == 1 =>
         numericType(kidsOf(c).head, depth + 1).map(promoteInt)
+      // C 6.5.3.3p5, 6.5.8p6, 6.5.9p3, 6.5.13p3, 6.5.14p3: relational, equality and logical
+      // operators yield `int`, whatever their operands are.
+      case c: Call if numericFamily == "c" && Set("<operator>.lessThan", "<operator>.lessEqualsThan",
+          "<operator>.greaterThan", "<operator>.greaterEqualsThan", "<operator>.equals",
+          "<operator>.notEquals", "<operator>.logicalAnd", "<operator>.logicalOr",
+          "<operator>.logicalNot").contains(callName(c)) =>
+        primitiveInt("int")
+      case c: Call if numericFamily == "c" && callName(c) == "<operator>.plus" && kidsOf(c).size == 1 =>
+        numericType(kidsOf(c).head, depth + 1).map(promoteInt)
+      // C 6.5.6p9: the difference of two pointers has type `ptrdiff_t`.
+      case c: Call if numericFamily == "c" && callName(c) == "<operator>.subtraction" && kidsOf(c).size == 2 &&
+          kidsOf(c).forall(k => isPointerType(bareType(staticTypeOf(k))) || isCString(k)) =>
+        modelInts.get("ptrdiff_t")
+      // C 6.5.3.4p5: the result of `sizeof` has type `size_t`, whatever the operand; its
+      // width is the data model's (`u64` under lp64), absent when no model is stated.
+      case c: Call if numericFamily == "c" && callName(c) == "<operator>.sizeOf" =>
+        modelInts.get("size_t")
       // A call to a function of this corpus has the callee's declared return type,
       // which c2cpg does not propagate to the call node when the definition lives in
       // another translation unit: `(a / gcd(a, b)) * b` was `numeric:unknown-type:*`
@@ -8118,7 +8705,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val numeric = Set("+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", ">>>", "<", "<=", ">", ">=", "==", "!=")
     val bitwise = Set("&", "|", "^", "<<", ">>", ">>>")
     val ty = if (family == "js" && bitwise.contains(op)) Some("i32")
-             else if (Set("c", "java", "go").contains(family) && numeric.contains(op)) operationInt(op, a, b)
+             else if (Set("c", "java", "go").contains(family) && numeric.contains(op))
+               operationInt(op, a, b).orElse(if (charByteEquality(op, a, b)) Some("u8") else None)
              else None
     // Untyped constant arithmetic is arbitrary precision, including intermediates
     // outside int64. Fold it before applying any runtime width. These are constants
@@ -8158,8 +8746,13 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val referenceEquality = family != "c" && Set("==", "!=").contains(op) &&
       types.forall(t => t.nonEmpty && t != "ANY") && numericType(a).isEmpty && numericType(b).isEmpty
     if (Set("c", "java", "go").contains(family) && numeric.contains(op) &&
-        ty.isEmpty && !pointer && !nonInteger && !referenceEquality)
+        ty.isEmpty && !pointer && !nonInteger && !referenceEquality) {
+      // Ask the compiler next time about each operand that has no type.
+      for (k <- List(a, b) if family == "c" && numericType(k).isEmpty;
+           e <- List(k).collect { case e: Expression => e }; line <- e.lineNumber)
+        factRequests += (("exprType", Option(currentFile).getOrElse(""), line, e.code))
       hole("numeric:unknown-type:" + op)
+    }
     else ujson.Obj("k" -> "binop", "op" -> code, "a" -> ae, "b" -> be)
   }
 
@@ -8609,6 +9202,11 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                 "a" -> ujson.Obj("k" -> "name", "v" -> (nmA + "$off")),
                 "b" -> ujson.Obj("k" -> "name", "v" -> (nmB + "$off")))
     }
+    // Spec 011 W2: byte-pointer arithmetic and comparison through the element-typed
+    // pointer operations (checked at run time) instead of a static refusal.
+    else if (cLikeFile && kids.size == 2 && cStringUnsafe.contains(mfn) && !isNullCheck &&
+             kids.exists(bytePtrExpr) && bytePointerOp(mfn, kids).isDefined)
+      bytePointerOp(mfn, kids).get
     else if (cLikeFile && kids.size == 2 && kids.exists(isCString) &&
         cStringUnsafe.contains(mfn) && !isNullCheck)
       hole(cStringUnsafe(mfn))
@@ -8622,6 +9220,12 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       }
     else if (unops.contains(mfn) && kids.size == 1)
       typedUnop(unops(mfn), kids(0), expr(kids(0)))
+    // C 6.5.3.3: unary `+` is the integer promotion of an arithmetic operand, so its
+    // value is the operand's value (`numericType` above gives it the promoted type).
+    // Only for an operand whose arithmetic type is known: JavaScript `+x` is ToNumber
+    // and C++ `+p`/`+lambda` are conversions, none of them the identity.
+    else if (mfn == "<operator>.plus" && kids.size == 1 && unaryPlusIsIdentity(kids(0)))
+      expr(kids(0))
     // `009-reduce-remaining-holes-4`: `z[i]`, `z` a tracked byte cursor
     // (`strCursorParams`) -- C's own `z[i]` is exactly `*(z+i)`, so this reads the
     // byte at `z`'s CURRENT offset plus `i`, not literal position `i` from the
@@ -8636,6 +9240,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                                  "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")),
                                  "b" -> expr(kids(1))))
     }
+    // `011-reach-80pct-structural-rework` US1: `p[i]` on a pointer with no static provenance proof.
+    else if (indexOps.contains(mfn) && kids.size == 2 && genericPointerIndex(kids(0)))
+      ujson.Obj("k" -> "derefIref",
+                "p" -> ujson.Obj("k" -> "irefIndex", "a" -> expr(kids(0)), "i" -> expr(kids(1))))
     else if (indexOps.contains(mfn) && kids.size == 2)
       indexRead(c, kids, preludeAware = false)._2
     // `xs[lo:hi:st]` -- Python only; other frontends spell slices differently or not
@@ -8860,11 +9468,24 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           // function's own doc comment.
           if (castTargetIsPointer(kids(0), tty)) {
             if (isNullLiteral(kids(1))) ujson.Obj("k" -> "unit")
+            // `011-reach-80pct-structural-rework` US1: a pointer cast between two scalar pointee types
+            // of DIFFERENT sizes (`(int*)charBuf`, `(u8*)intArr`) is not the identity on an interior
+            // pointer: it counts elements of the ORIGINAL array, so any later step, comparison or
+            // dereference would be off by the size ratio. Hole rather than pass the pointer through.
+            else if (reinterpretsScalarPointee(staticTypeOf(kids(1)), tty))
+              hole("op:cast:pointer:reinterpret")
             else if (castOperandIsPointerShaped(kids(1)) || castFieldOperandPointerShaped(kids(1)))
               expr(kids(1))
+            else if (sentinelPointerTarget(tty) && pointerSentinelLiteral(kids(1)).isDefined)
+              intLit(pointerSentinelLiteral(kids(1)).get)
             else hole("op:cast:pointer:int-to-pointer")
           }
           else primitiveInt(tty) match {
+            // Spec 011 T070: `(size_t)(char *)&((T *)0)->f`, the `offsetof` expansion, read
+            // as an INTEGER is T's byte offset of `f`, a constant the C compiler gives
+            // (`layout/sizeof.json` `offsets`). Only under an integer cast: as a pointer the
+            // expression stays the `op:addressOf` hole it always was.
+            case Some(w) if offsetofCast(w, kids(1)).isDefined => offsetofCast(w, kids(1)).get
             case Some(w) => ujson.Obj("k" -> "unop", "op" -> ("cast:" + w),
                                       "a" -> expr(kids(1)))
             case None =>
@@ -9009,7 +9630,31 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       else {
         val k = if (kind == "unknown-type" && nm.exists(ptrReceivers.contains)) "pointer"
                 else kind
-        hole("op:addressOf:" + addrShape(kids(0)) + ":" + k)
+        // `011-reach-80pct-structural-rework` US1: `&p[i]` with NO static provenance proof, `p` a
+        // POINTER-typed expression and the element a scalar or pointer: pointer plus index. Every
+        // more specific case above (cursor, boxed array/struct, chains) has already been tried.
+        // `irefIndex` now accepts a bare array reference OR an interior pointer as its base and is
+        // stuck (a dynamic hole) on anything else. Array-typed (not pointer-typed) receivers are
+        // deliberately excluded: an unboxed global array has no run-time object to index.
+        // The same fallback for `&recv->f` / `&s.f` (an `irefField` on the receiver's object
+        // reference), and for an UNRESOLVED element/field type: the run-time dispatch never needs
+        // the static type, only that the result is used as a pointer to a scalar or pointer cell;
+        // if it is in fact an aggregate, a later field access on the resulting interior pointer is
+        // stuck (a dynamic hole), never a wrong answer.
+        val scalarish = k == "scalar" || k == "pointer" || k == "unknown-type"
+        val genericElemAddr: Option[ujson.Obj] =
+          if (addrShape(kids(0)) == "element" && scalarish)
+            asIndex(kids(0)).flatMap { case (recv, idx) =>
+              if (isPointerType(staticTypeOf(recv)) && pureNode(recv))
+                Some(ujson.Obj("k" -> "irefIndex", "a" -> expr(recv), "i" -> expr(idx)))
+              else None
+            }
+          else if (addrShape(kids(0)) == "field" && scalarish)
+            asField(kids(0)).flatMap { case (recv, f) =>
+              if (pureNode(recv)) Some(ujson.Obj("k" -> "irefField", "a" -> expr(recv), "f" -> f)) else None
+            }
+          else None
+        genericElemAddr.getOrElse(hole("op:addressOf:" + addrShape(kids(0)) + ":" + k))
       }
     }
     // `*p`. The dual of the above, and the same split — but the *identity* half is
@@ -9054,7 +9699,11 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       }
       else {
         val target = nm.flatMap(ptrAliases.get) orElse nm.filter(closedOutParams.contains)
-        target.map(boxField).getOrElse(hole("op:indirection:" + addrKind(staticTypeOf(kids(0)))))
+        target.map(boxField).getOrElse(
+          // `011-reach-80pct-structural-rework` US1: no static provenance proof, but the pointee is
+          // a scalar/pointer: read through `derefIref`, which now accepts a scalar-box `ref` too.
+          if (genericScalarPointer(kids(0))) ujson.Obj("k" -> "derefIref", "p" -> expr(kids(0)))
+          else hole("op:indirection:" + addrKind(staticTypeOf(kids(0)))))
       }
     }
     // `++x` / `x++` in **expression** position. In statement position these are
@@ -9064,7 +9713,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // and it is a different hole from the statement form, which is why the label says
     // `:value`.
     else if (incrOps.contains(mfn))
-      hole("op:" + opLabel(mfn) + ":value")
+      hoistedIncrements.getOrElse(c.id, hole("op:" + opLabel(mfn) + ":value"))
     // `<operator>.alloc` with children is a **stack array declaration** (`char b[N]`),
     // not a `new`. Core has no arrays and no sizes, so it stays a hole — but under a
     // label that says which of the two it was, because they are not the same problem.
@@ -9154,6 +9803,9 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         case _ => None
       }
       functionalCastWidth match {
+        // `(size_t)(...)` is exactly how SQLite's `offsetof` fallback arrives here
+        // (Joern sees no <stddef.h>), so the idiom is checked on this path too.
+        case Some(w) if offsetofCast(w, realArgs.head).isDefined => offsetofCast(w, realArgs.head).get
         case Some(w) =>
           ujson.Obj("k" -> "unop", "op" -> ("cast:" + w), "a" -> expr(realArgs.head))
         case None =>
@@ -9242,7 +9894,52 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // tries the aggregate layout resolver above; every other shape is unchanged
       // from `005`, and an aggregate whose layout does not resolve falls through
       // to the exact same `op:sizeOf:object` hole below it always has.
-      sizeofBytes(ty).orElse(aggregateSizeofBytes(ty)) match {
+      //
+      // `010-reach-90pct-hole-free`: a THIRD fallback -- `anonymousLocalArrayElementSizeofBytes`,
+      // for a local declared with an inline, unnamed struct/union element
+      // type (see that function's own doc comment) -- tried only after BOTH
+      // the ordinary type-string path and the tag-named-aggregate path have
+      // already failed, so it can only ADD resolving power, never change an
+      // already-correct answer.
+      // Spec 011 T068/T069: anything beyond a scalar, a pointer or a fixed array of them is
+      // asked of the C compiler at this exact site (`oracleSizeof`), which also covers
+      // `sizeof(arr)` for `T arr[] = {...}`, file-local typedefs and `sizeof(*p)`. The
+      // exporter's own aggregate layout is kept as the fallback for sites the oracle has
+      // not answered; when both answer and differ, the oracle wins and the disagreement
+      // is recorded (it would mean the exporter's own layout was wrong).
+      val plain = sizeofBytes(ty)
+      if (plain.isEmpty && c2cpgFile && c.lineNumber.isDefined)
+        factRequests += (("sizeof", Option(currentFile).getOrElse(""), c.lineNumber.get, c.code))
+      if (plain.isEmpty && c2cpgFile && requestable(ty))
+        typeFactRequests += (("sizeofType", Option(currentFile).getOrElse(""), ty.trim, ""))
+      val own = plain.orElse(aggregateSizeofBytes(ty)).orElse(anonymousLocalArrayElementSizeofBytes(operand))
+      // The site's own answer first; the type-keyed one only for an operand whose type
+      // the frontend resolved to a plain name (a `sizeof` inside a macro expansion).
+      val fromOracle = if (plain.isEmpty) oracleSizeof(c).orElse(oracleSizeofType(ty)) else None
+      if (plain.isEmpty) {
+        val site = (Option(currentFile).getOrElse(""), c.lineNumber.getOrElse(-1), c.code)
+        (fromOracle, own.filter(_ => plain.isEmpty)) match {
+          case (Some(o), Some(n)) if o != n =>
+            layoutSiteOutcome(site) = "disagree"
+            if (layoutDisagreements.size < 5000)
+              layoutDisagreements += ujson.Obj("file" -> site._1, "line" -> site._2,
+                                               "code" -> site._3, "oracle" -> o, "exporter" -> n)
+          case (Some(_), Some(_)) => layoutSiteOutcome(site) = "agree"
+          case (Some(_), None)    => layoutSiteOutcome(site) = "oracleOnly"
+          case (None, Some(_))    => layoutSiteOutcome(site) = "exporterOnly"
+          case (None, None)       => layoutSiteOutcome(site) = "neither"
+        }
+      }
+      // The exporter's own AGGREGATE layout (`aggregateSizeofBytes`, the anonymous-array
+      // path) is not used on its own: checked against the C compiler on the full SQLite
+      // corpus it disagreed at 347 of 1,072 sites, and an independent compile with the
+      // host's real headers sided with the compiler at every one it could check (research
+      // §30). It now only confirms; a site the oracle cannot answer stays a hole.
+      // `sizeofBytes` (scalars, pointers, fixed arrays of them) is unaffected.
+      val trusted = plain.orElse(fromOracle)
+      if (trusted.isEmpty && own.isDefined && c2cpgFile)
+        hole("op:sizeOf:layout-unverified")
+      else trusted.orElse(if (c2cpgFile) None else own) match {
         case Some(n) => intLit(n)
         case None =>
           if (modelDependentNames.contains(bareType(ty))) hole("op:sizeOf:model-dependent")
@@ -9409,8 +10106,27 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                        args.isEmpty && kwArgs.isEmpty)
                 ujson.Obj("k" -> "listE", "items" -> ujson.Arr())
               else if (methodByName.contains(mfn))
+                // `011-reach-80pct-structural-rework` US1: a NULL literal passed where the callee's
+                // parameter is a POINTER must be the null pointer value (`Val.unit`), the same value
+                // the callee's own `if (p)` / `p != 0` tests compare against -- passing the integer
+                // `0` made `p != unit` true and sent the callee down its non-null path. (Masked
+                // before because a callee that writes through `p` was a static hole anyway.) `args`
+                // is already 1-indexed by `aidx` (the receiver, index 0, is excluded and handled
+                // separately by `namedCallReceiver`), so `i + 1` lines up with `pp.index` unshifted.
                 ujson.Obj("k" -> "call", "f" -> mangledFullName(mfn),
-                          "args" -> argExprs(namedCallReceiver(c).toList ++ args, kwArgs))
+                          "args" -> ujson.Arr.from(namedCallReceiver(c).toList.map(expr) ++
+                            args.zipWithIndex.map { case (a, i) =>
+                              if (isNullPointerLiteral(a) &&
+                                  methodByName(mfn).parameter.l.exists(pp => pp.index == i + 1 && isPointerType(pp.typeFullName)))
+                                ujson.Obj("k" -> "unit")
+                              else argExpr(a)
+                            } ++ kwArgs.map { a =>
+                              argName(a) match {
+                                case Some("<keyword_dict>") => ujson.Obj("k" -> "dstarred", "a" -> expr(a))
+                                case Some(k)                => ujson.Obj("k" -> "kwargE", "n" -> k, "a" -> expr(a))
+                                case None                   => expr(a)
+                              }
+                            }))
               // `str(e)` / `repr(e)` / `format(e)` on an `except ... as e` binding is the
               // exception's MESSAGE, which Core does not carry: a payload hole, not the
               // class name masquerading as a message.
@@ -9823,6 +10539,13 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       "body" -> seqOf(prelude :+ ujson.Obj("k" -> "ifte", "c" -> cond,
         "t" -> body, "e" -> ujson.Obj("k" -> "brk"))))
 
+  /** The kept clauses of a C `for`, keyed by their ORDER (1 init, 2 cond, 3 step, 4 body),
+    * or None unless every order is distinct, within 1..4, and the body is present. */
+  def forClausesByOrder(ks: List[AstNode]): Option[Map[Int, AstNode]] = {
+    val m = ks.map(k => k.order -> k).toMap
+    if (m.size == ks.size && m.keySet.subsetOf(Set(1, 2, 3, 4)) && m.contains(4)) Some(m) else None
+  }
+
   def forStmt(cs: ControlStructure): ujson.Obj = {
     val ks = kidsOf(cs).filterNot(_.isInstanceOf[Local])
     // Go spec, "For statements": "A "for" statement specifies repeated execution of a
@@ -9851,6 +10574,21 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         ujson.Obj("k" -> "loop", "c" -> ujson.Obj("k" -> "bool", "v" -> true), "body" -> stmt(ks(0)))
       }
     else if (goFile && ks.size != 4) holeS("control:FOR:range")
+    // C `for (init; cond; step) body` with clauses left out (`for (;;)`, `for (i = 0;; i++)`):
+    // c2cpg omits a missing condition/step but numbers the children it keeps by clause --
+    // ORDER 1 init, 2 condition, 3 step, 4 body (checked live on all six combinations) --
+    // so each clause is identified by its order, never by its position in the list. A
+    // missing condition is `true` (C 6.8.5.3p2), a missing init or step does nothing.
+    // Any other shape (a repeated or unknown order) keeps the hole.
+    else if (ks.size != 4 && c2cpgFile && forClausesByOrder(ks).isDefined) outsideLoopScope {
+      val byOrder = forClausesByOrder(ks).get
+      val (condPrelude, cond) = byOrder.get(2).map(exprV).getOrElse((Nil, ujson.Obj("k" -> "bool", "v" -> true)))
+      val step = byOrder.get(3).map(stmt).getOrElse(skip)
+      val body = pushStep(stmt(byOrder(4)), step)
+      seqOf(List(byOrder.get(1).map(stmt).getOrElse(skip),
+                 conditionedLoop(condPrelude, cond,
+                   ujson.Obj("k" -> "seq", "a" -> body, "b" -> step))))
+    }
     else if (cFile && ks.size >= 2 && ks.size < 4) cForElided(cs, ks)
     else if (ks.size != 4) holeS("control:FOR:elided-clause")
     else outsideLoopScope {
@@ -10207,6 +10945,22 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                                    "a" -> ujson.Obj("k" -> "name", "v" -> offNm), "b" -> rhsE))
       // `s += n` on a `char*` advances a pointer; see `cStringUnsafe`. The augmented form
       // never reaches `callExpr`, so it is guarded here too.
+      // Spec 011 W2: `p += n` / `p -= n` on a byte pointer in a plain local, parameter or
+      // field: `p = ptrAdd(p, +-n, 1)`.
+      case i: Identifier if aug.exists(Set("+", "-").contains) && bytePtrExpr(lhs) && !bytePtrExpr(rhs) &&
+                            !isPointerType(bareType(staticTypeOf(rhs))) && !isBoxed(localName(i.name)) &&
+                            !strCursorParams.contains(localName(i.name)) =>
+        val nm = localName(i.name)
+        val k = if (isGlobalWrite(nm)) "setGlobal" else "assign"
+        ujson.Obj("k" -> k, "x" -> nm,
+                  "e" -> ptrAddE(beforeRhs(nameE(nm)), if (aug.get == "-") negE(rhsE) else rhsE, 1))
+      case fa if aug.exists(Set("+", "-").contains) && bytePtrExpr(lhs) && !bytePtrExpr(rhs) &&
+                  !isPointerType(bareType(staticTypeOf(rhs))) && asField(fa).exists(x => reevaluable(x._1)) =>
+        val (r, f) = asField(fa).get
+        val re = beforeRhs(expr(r))
+        ujson.Obj("k" -> "setField", "r" -> re, "f" -> f,
+                  "v" -> ptrAddE(ujson.Obj("k" -> "field", "a" -> re, "f" -> f),
+                                 if (aug.get == "-") negE(rhsE) else rhsE, 1))
       case _ if cLikeFile && aug.isDefined && (isCString(lhs) || isCString(rhs)) =>
         holeS("cstr:pointer-arith")
       // `003-box-address-taken-locals`: a plain write to a boxed local/parameter
@@ -10226,6 +10980,45 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // spec.md's own "no VLA/malloc-sized allocation" exclusion in spirit --
       // every quickstart.md Story 5 acceptance scenario only reads a
       // previously-WRITTEN element/field, never relies on this initializer).
+      // `011-reach-80pct-structural-rework` US1: BUT an array's initializer LIST used to be dropped
+      // here too, so `int a[4] = {5,6,7,8};` left every cell `.unit` and a later `a[1]` read got
+      // `unit` instead of 6 -- silently wrong, hidden only because functions that did this usually
+      // also carried a hole elsewhere. Now the listed values are written and (as C guarantees when
+      // an initializer list is present) the remaining cells are zeroed; a shape not modelled
+      // (nested/designated entries) is an honest hole, never a silent skip. An uninitialized
+      // `int a[4];` (RHS `<operator>.alloc`) is unchanged.
+      case i: Identifier if aug.isEmpty && boxedArrays.contains(localName(i.name)) &&
+                             isOp(rhs, "<operator>.arrayInitializer") =>
+        val nm = localName(i.name)
+        val n  = boxedArrays(nm)
+        val elems = kidsOf(rhs)
+        if (elems.size > n || !elems.forall(e => !isOp(e, "<operator>.arrayInitializer") &&
+                                                 !isOp(e, "<operator>.assignment")))
+          holeS("op:arrayInitializer:boxed-nonsimple")
+        else {
+          def cell(idx: ujson.Value, v: ujson.Value): ujson.Obj =
+            ujson.Obj("k" -> "setDerefIref",
+                      "p" -> ujson.Obj("k" -> "irefIndex", "a" -> ujson.Obj("k" -> "name", "v" -> nm), "i" -> idx),
+                      "v" -> v)
+          val listed = elems.zipWithIndex.map { case (e, ix) => cell(ujson.Obj("k" -> "int", "v" -> ix), expr(e)) }
+          val rest   = n - elems.size
+          val zeroed: List[ujson.Obj] =
+            if (rest <= 0) Nil
+            else if (rest <= 64)
+              (elems.size until n).toList.map(ix => cell(ujson.Obj("k" -> "int", "v" -> ix), ujson.Obj("k" -> "int", "v" -> 0)))
+            else {
+              val iv = nm + "$zi"
+              List(ujson.Obj("k" -> "assign", "x" -> iv, "e" -> ujson.Obj("k" -> "int", "v" -> elems.size)),
+                   ujson.Obj("k" -> "loop",
+                             "c" -> ujson.Obj("k" -> "binop", "op" -> "<", "a" -> ujson.Obj("k" -> "name", "v" -> iv),
+                                              "b" -> ujson.Obj("k" -> "int", "v" -> n)),
+                             "body" -> seqOf(List(
+                               cell(ujson.Obj("k" -> "name", "v" -> iv), ujson.Obj("k" -> "int", "v" -> 0)),
+                               ujson.Obj("k" -> "assign", "x" -> iv, "e" -> ujson.Obj("k" -> "binop", "op" -> "+",
+                                         "a" -> ujson.Obj("k" -> "name", "v" -> iv), "b" -> ujson.Obj("k" -> "int", "v" -> 1)))))))
+            }
+          seqOf(listed ++ zeroed)
+        }
       case i: Identifier if boxedArrays.contains(localName(i.name)) ||
                              boxedStructs.contains(localName(i.name)) =>
         skip
@@ -10299,9 +11092,11 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       case i: Identifier if aug.isEmpty && ptrIrefAllocNames.contains(localName(i.name)) =>
         val nm = localName(i.name)
         val lenE = expr(ptrIrefAllocNames(nm))
+        // Spec 011 W2: a byte buffer (`char *z = malloc(n)`) is an array of n 1-byte elements.
+        val buf = ujson.Obj("k" -> "boxArray", "n" -> lenE)
         ujson.Obj("k" -> "assign", "x" -> nm,
                   "e" -> ujson.Obj("k" -> "irefIndex",
-                                   "a" -> ujson.Obj("k" -> "boxArray", "n" -> lenE),
+                                   "a" -> (if (bytePtrExpr(i)) ujson.Obj("k" -> "tagElem", "a" -> buf, "size" -> 1) else buf),
                                    "i" -> ujson.Obj("k" -> "int", "v" -> 0)))
       case i: Identifier =>
         // At module scope, for a name a `global` statement rebound, or (C-like
@@ -10336,7 +11131,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // `-receiver`).
       case c: Call if callName(c) == "<operator>.indirection" && kidsOf(c).size == 1 &&
                        isIrefExpr(kidsOf(c)(0)) &&
-                       (aug.isEmpty || pureNode(kidsOf(c)(0))) =>
+                       (aug.isEmpty || reevaluable(kidsOf(c)(0))) =>
         val pRef = expr(kidsOf(c)(0))
         ujson.Obj("k" -> "setDerefIref", "p" -> pRef,
                   "v" -> combine(ujson.Obj("k" -> "derefIref", "p" -> pRef)))
@@ -10349,7 +11144,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                   "v" -> combine(boxField(target)))
       case fa if asField(fa).isDefined =>
         val (r, f) = asField(fa).get
-        if (aug.isDefined && !pureNode(r)) holeS("assign:aug-impure-receiver")
+        if (aug.isDefined && !reevaluable(r)) holeS("assign:aug-impure-receiver")
         else {
           val re = beforeRhs(expr(r))
           ujson.Obj("k" -> "setField", "r" -> re, "f" -> f,
@@ -10396,9 +11191,9 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // impure RECEIVER expression admitted by the new arithmetic/ternary
       // shapes.
       case ia if asIndex(ia).isDefined && isIrefExpr(asIndex(ia).get._1) &&
-                 (aug.isEmpty || pureNode(asIndex(ia).get._1)) =>
+                 (aug.isEmpty || reevaluable(asIndex(ia).get._1)) =>
         val (a, b) = asIndex(ia).get
-        if (aug.isDefined && !pureNode(b)) holeS("assign:aug-impure-target")
+        if (aug.isDefined && !reevaluable(b)) holeS("assign:aug-impure-target")
         else {
           val (pb, be) = exprV(b)
           indexPrelude = pb
@@ -10445,9 +11240,21 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           ujson.Obj("k" -> "setSlice", "r" -> ae, "lo" -> bs(0)._2, "hi" -> bs(1)._2,
                     "st" -> bs(2)._2, "v" -> rhsE)
         }
+      // `011-reach-80pct-structural-rework` US1: `p[i] = v` / `p[i] op= v` on a POINTER-typed `p`
+      // with no static provenance proof: `*(p + i) = v` through the run-time pointer dispatch.
+      // Both `a` and `b` are read once for a plain assignment; an augmented one reads the target
+      // twice, so it needs both pure (the same rule as the generic `setIndex` case just below).
+      case ia if asIndex(ia).isDefined && genericPointerIndex(asIndex(ia).get._1) &&
+                 (aug.isEmpty || (reevaluable(asIndex(ia).get._1) && reevaluable(asIndex(ia).get._2))) =>
+        val (a, b) = asIndex(ia).get
+        val (pb, be) = exprV(b)
+        indexPrelude = pb
+        val pRef = ujson.Obj("k" -> "irefIndex", "a" -> expr(a), "i" -> be)
+        ujson.Obj("k" -> "setDerefIref", "p" -> pRef,
+                  "v" -> combine(ujson.Obj("k" -> "derefIref", "p" -> pRef)))
       case ia if asIndex(ia).isDefined && aug.isDefined =>
         val (a, b) = asIndex(ia).get
-        if (!(pureNode(a) && pureNode(b))) holeS("assign:aug-impure-target")
+        if (!(reevaluable(a) && reevaluable(b))) holeS("assign:aug-impure-target")
         else {
           val ae = beforeRhs(expr(a)); val be = beforeRhs(expr(b))
           ujson.Obj("k" -> "setIndex", "r" -> ae, "i" -> be,
@@ -10465,6 +11272,18 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         val (pb, be) = exprV(b)
         indexPrelude = pa ++ pb
         ujson.Obj("k" -> "setIndex", "r" -> ae, "i" -> be, "v" -> rhsE)
+      // `011-reach-80pct-structural-rework` US1: `*p = v` with NO static provenance proof (the
+      // cases above all needed one) but a scalar/pointer pointee: emit `setDerefIref`, which now
+      // accepts an interior pointer or a scalar-box `ref` and is stuck otherwise. Last resort, so
+      // every translation that already existed is unchanged. `pRef` is evaluated once and reused
+      // for the read half of an augmented assignment, and an impure pointer expression is refused
+      // for `+=`-style forms (the same double-evaluation rule as the `isIrefExpr` case).
+      case c: Call if callName(c) == "<operator>.indirection" && kidsOf(c).size == 1 &&
+                       genericScalarPointer(kidsOf(c)(0)) &&
+                       (aug.isEmpty || pureNode(kidsOf(c)(0))) =>
+        val pRef = expr(kidsOf(c)(0))
+        ujson.Obj("k" -> "setDerefIref", "p" -> pRef,
+                  "v" -> combine(ujson.Obj("k" -> "derefIref", "p" -> pRef)))
       case c: Call if callName(c).startsWith("<operator>") =>
         holeS("assign:lhs:" + callName(c).stripPrefix("<operator>."))
       case other => holeS("assign:lhs:" + other.label)
@@ -10520,6 +11339,28 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       val offNm = rawLocalOrParamName(tgt).map(localName).get + "$off"
       ujson.Obj("k" -> "assign", "x" -> offNm, "e" -> bump(ujson.Obj("k" -> "name", "v" -> offNm)))
     }
+    // `011-reach-80pct-structural-rework` US1: `p++`/`p--` on a plain (unboxed) local or parameter
+    // that is a typed NON-BYTE pointer: an element step, `p = p +/- 1`. `applyBinop` steps an
+    // interior pointer by elements and is stuck (a dynamic hole) on a string, a null or a struct
+    // object. Byte pointers keep the refusal below (see `byteLikePointer`).
+    else if (isPointerType(staticTypeOf(tgt)) && !isCString(tgt) && !byteLikePointer(staticTypeOf(tgt)) &&
+             rawLocalOrParamName(tgt).exists(raw => !boxedLocals.contains(localName(raw)))) {
+      val nm = rawLocalOrParamName(tgt).map(localName).get
+      val k = if (isGlobalWrite(nm)) "setGlobal" else "assign"
+      ujson.Obj("k" -> k, "x" -> nm, "e" -> bump(ujson.Obj("k" -> "name", "v" -> nm)))
+    }
+    // Spec 011 W2: `p++`/`p--` on a byte pointer held in a plain local, parameter or field:
+    // `p = ptrAdd(p, +-1, 1)`, checked at run time against the array it points into.
+    else if (bytePtrExpr(tgt) && rawLocalOrParamName(tgt).exists(raw => !boxedLocals.contains(localName(raw)))) {
+      val nm = rawLocalOrParamName(tgt).map(localName).get
+      val k = if (isGlobalWrite(nm)) "setGlobal" else "assign"
+      ujson.Obj("k" -> k, "x" -> nm, "e" -> ptrAddE(nameE(nm), intLit(if (op == "-") -1 else 1), 1))
+    }
+    else if (bytePtrExpr(tgt) && asField(tgt).exists(fa => reevaluable(fa._1))) {
+      val (r, f) = asField(tgt).get
+      ujson.Obj("k" -> "setField", "r" -> expr(r), "f" -> f,
+                "v" -> ptrAddE(ujson.Obj("k" -> "field", "a" -> expr(r), "f" -> f), intLit(if (op == "-") -1 else 1), 1))
+    }
     else if (isPointerType(staticTypeOf(tgt)) || isCString(tgt)) holeS("op:" + opName + ":pointer")
     else tgt match {
       // `003-box-address-taken-locals`: `x++`/`x--` on a boxed local, same rewrite as
@@ -10532,14 +11373,38 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         bindName(localName(i.name), bump(bindingRead(localName(i.name))))
       case fa if asField(fa).isDefined =>
         val (r, f) = asField(fa).get
-        if (!pureNode(r)) holeS("op:" + opName + ":impure-receiver")
+        if (!reevaluable(r)) holeS("op:" + opName + ":impure-receiver")
         else ujson.Obj("k" -> "setField", "r" -> expr(r), "f" -> f,
                        "v" -> bump(ujson.Obj("k" -> "field", "a" -> expr(r), "f" -> f)))
       case ia if asIndex(ia).isDefined =>
         val (a, b) = asIndex(ia).get
-        if (!(pureNode(a) && pureNode(b))) holeS("op:" + opName + ":impure-target")
-        else ujson.Obj("k" -> "setIndex", "r" -> expr(a), "i" -> expr(b),
-                       "v" -> bump(ujson.Obj("k" -> "index", "a" -> expr(a), "b" -> expr(b))))
+        // Spec 011 T065: an element that lives in a heap box -- a boxed local array, a
+        // struct's array field, a typed pointer's target -- is reached through its interior
+        // pointer and written with `setDerefIref`, exactly as `assignTo`'s matching cases
+        // do for `a[i] += 1`. Core's `setIndex` cannot write a box, so the old generic case
+        // below translated `c[j]++` on a boxed array into a guaranteed run-time hole.
+        val boxedLoc: Option[ujson.Obj] =
+          if (rawLocalOrParamName(a).map(localName).exists(boxedArrays.contains))
+            Some(ujson.Obj("k" -> "irefIndex",
+                           "a" -> ujson.Obj("k" -> "name", "v" -> rawLocalOrParamName(a).map(localName).get),
+                           "i" -> expr(b)))
+          else boxedStructArrayIndexOperand(ia).orElse(pointerStructArrayIndexOperand(ia)) match {
+            case Some((structName, f, idxNode)) =>
+              Some(ujson.Obj("k" -> "irefIndex",
+                             "a" -> ujson.Obj("k" -> "field", "a" -> ujson.Obj("k" -> "name", "v" -> structName), "f" -> f),
+                             "i" -> expr(idxNode)))
+            case None if genericPointerIndex(a) =>
+              Some(ujson.Obj("k" -> "irefIndex", "a" -> expr(a), "i" -> expr(b)))
+            case None => None
+          }
+        if (!(reevaluable(a) && reevaluable(b))) holeS("op:" + opName + ":impure-target")
+        else boxedLoc match {
+          case Some(loc) =>
+            ujson.Obj("k" -> "setDerefIref", "p" -> loc, "v" -> bump(ujson.Obj("k" -> "derefIref", "p" -> loc)))
+          case None =>
+            ujson.Obj("k" -> "setIndex", "r" -> expr(a), "i" -> expr(b),
+                      "v" -> bump(ujson.Obj("k" -> "index", "a" -> expr(a), "b" -> expr(b))))
+        }
       // `++*p` — the target is a dereference, which is the location model Core lacks.
       case _ => holeS("op:" + opName + ":unsupported-target")
     }
@@ -10733,10 +11598,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         (Nil, hole(genericLabel))
       case _: Identifier               => proceed()
       case fa if asField(fa).isDefined =>
-        if (pureNode(asField(fa).get._1)) proceed() else (Nil, hole("assign:aug-impure-receiver"))
+        if (reevaluable(asField(fa).get._1)) proceed() else (Nil, hole("assign:aug-impure-receiver"))
       case ia if asIndex(ia).isDefined =>
         val (a, b) = asIndex(ia).get
-        if (pureNode(a) && pureNode(b)) proceed() else (Nil, hole("assign:aug-impure-target"))
+        if (reevaluable(a) && reevaluable(b)) proceed() else (Nil, hole("assign:aug-impure-target"))
       // `009-reduce-remaining-holes-4`: `*p = v` used AS A VALUE. `targetReadExpr`
       // already has its own matching case for exactly this shape (added earlier
       // this same feature, its own doc comment says so explicitly) and
@@ -10749,7 +11614,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // read, so always pure in practice), matching the SAME impure-receiver
       // discipline the `asField`/`asIndex` cases just above already apply.
       case c: Call if callName(c) == "<operator>.indirection" && kidsOf(c).size == 1 =>
-        if (pureNode(kidsOf(c).head)) proceed() else (Nil, hole("assign:aug-impure-target"))
+        if (reevaluable(kidsOf(c).head)) proceed() else (Nil, hole("assign:aug-impure-target"))
       case _ => (Nil, hole(genericLabel))
     }
   }
@@ -10788,10 +11653,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         (Nil, hole(genericLabel))
       case _: Identifier               => proceed()
       case fa if asField(fa).isDefined =>
-        if (pureNode(asField(fa).get._1)) proceed() else (Nil, hole("op:" + opName + ":impure-receiver"))
+        if (reevaluable(asField(fa).get._1)) proceed() else (Nil, hole("op:" + opName + ":impure-receiver"))
       case ia if asIndex(ia).isDefined =>
         val (a, b) = asIndex(ia).get
-        if (pureNode(a) && pureNode(b)) proceed() else (Nil, hole("op:" + opName + ":impure-target"))
+        if (reevaluable(a) && reevaluable(b)) proceed() else (Nil, hole("op:" + opName + ":impure-target"))
       case _ => (Nil, hole(genericLabel))
     }
   }
@@ -11971,6 +12836,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     case x if ktReceiverTemp.nonEmpty && ktReceiverTemp.contains(x.id()) => (Nil, ktReceiverTemp(x.id()))
     // Kotlin `r?.m(..)` / `r?.f`: `r` once, then the member only when it is not null.
     case c: Call if ktFile && ktSafeCallReceiver(c) != Right(None) => ktSafeCallV(c)
+    case c: Call if hoistedIncrements.contains(c.id) => (Nil, hoistedIncrements(c.id))
     // pysrc2cpg uses RETURN for both `return` and `yield`, including an assignment
     // RHS (`sent = yield value`). Keep suspension explicit for the generator pass;
     // treating this node as a return executes the body too early and loses the frame.
@@ -12058,7 +12924,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                     kidsOf(c).size >= 2 =>
       kidsOf(c).map(exprV).reduceRight((lhs, rhs) => pythonLogicalValues(binops(callName(c)), lhs, rhs))
     case c: Call if binops.contains(callName(c)) && kidsOf(c).size == 2 &&
-                    !(cLikeFile && kidsOf(c).exists(isCString) && cStringUnsafe.contains(callName(c))) =>
+                    !(cLikeFile && kidsOf(c).exists(isCString) && cStringUnsafe.contains(callName(c))) &&
+                    // Spec 011 W2: byte-pointer arithmetic/comparison goes through `callExpr`.
+                    !(cStringUnsafe.contains(callName(c)) && kidsOf(c).exists(bytePtrExpr) &&
+                      bytePointerOp(callName(c), kidsOf(c)).isDefined) =>
       val List(a, b) = kidsOf(c)
       binopValue(binops(callName(c)), a, b, c.typeFullName)
     case c: Call if unops.contains(callName(c)) && kidsOf(c).size == 1 =>
@@ -12616,6 +13485,37 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     }
   }
 
+  /** `*p++ = x`, `a[i++]`, `&a[n++]`: an increment used as a value in a position that cannot
+    * hold a prelude. If the statement translates to that hole, run the increment first
+    * (`t = p; p++;` for postfix, `++p;` for prefix) and translate the statement again with
+    * the node standing for `t` or `p`. `hoistableIncrements` limits this to the cases
+    * where moving it cannot be observed. */
+  def stmt(n: AstNode): ujson.Obj = {
+    val plain = stmtPlain(n)
+    val found = hoistableIncrements(unwrapMacro(n))
+    if (found.isEmpty || !valueIncrementHole.findFirstIn(ujson.write(plain)).isDefined) plain
+    else {
+      val moved = found.flatMap { case (c, tgt) =>
+        val opName = callName(c).stripPrefix("<operator>.")
+        val write = incrStmt(tgt, incrOps(callName(c)), opName)
+        if (holeLabelOf(write).nonEmpty) None
+        else targetReadExpr(tgt).map { read =>
+          if (opName.startsWith("post")) {
+            val tmp = freshExprVTemp()
+            (c.id, List(ujson.Obj("k" -> "assign", "x" -> tmp, "e" -> read), write),
+             ujson.Obj("k" -> "name", "v" -> tmp))
+          } else (c.id, List(write), read)
+        }
+      }
+      if (moved.isEmpty) plain
+      else {
+        moved.foreach { case (id, _, value) => hoistedIncrements(id) = value }
+        val body = try stmtPlain(n) finally moved.foreach { case (id, _, _) => hoistedIncrements -= id }
+        seqOf(moved.flatMap(_._2) :+ body)
+      }
+    }
+  }
+
   /** gosrc2cpg puts an `if`'s init clause (`if v := f(); v > 0`) in its own BLOCK,
     * the sibling just before the IF and at the IF's own source position -- also
     * when there is no init, as an empty block. `Some(the IF)` when `b` is one. */
@@ -12658,7 +13558,46 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       })
   }
 
-  def stmt(n: AstNode): ujson.Obj = unwrapMacro(n) match {
+  lazy val valueIncrementHole = "op:(pre|post)(In|De)crement:value".r
+
+  /** The `++`/`--` nodes of one statement (of an `if`, its condition only) that may run
+    * before it: the operand is a local or parameter whose address is never taken, it is
+    * named nowhere else in the statement, and the increment is always evaluated. Loop
+    * conditions are never offered -- they run more than once. */
+  def hoistableIncrements(n: AstNode): List[(Call, Identifier)] = {
+    val root: Option[AstNode] = if (!plainCFile) None else n match {
+      case c: Call if !incrOps.contains(callName(c)) => Some(c)
+      case r: Return => Some(r)
+      case s: ControlStructure if s.controlStructureType == "IF" => kidsOf(s).headOption
+      case _ => None
+    }
+    root.toList.flatMap { top =>
+      val names = top.ast.isIdentifier.name.l
+      def alwaysRuns(x: AstNode): Boolean = x.id == top.id || (parentOf(x) match {
+        case Some(up: Call) =>
+          val conditional = Set("<operator>.logicalAnd", "<operator>.logicalOr", "<operator>.conditional")
+          !(conditional.contains(callName(up)) && aidx(x) != 1) &&
+            !Set("<operator>.comma", "<operator>.sizeOf").contains(callName(up)) && alwaysRuns(up)
+        case Some(up: Return) => alwaysRuns(up)
+        case _ => false
+      })
+      top.ast.isCall.filter(c => incrOps.contains(callName(c))).l.flatMap { c =>
+        kidsOf(c) match {
+          case List(i: Identifier) =>
+            val nm = localName(i.name)
+            val addressTaken = i.method.ast.isCall.name("<operator>.addressOf").l.exists(a =>
+              kidsOf(a).headOption.flatMap(rawLocalOrParamName).contains(i.name))
+            if (localTypes.contains(i.name) && !declaredGlobals.contains(i.name) && !isGlobalWrite(nm) &&
+                !isBoxed(nm) && !strCursorParams.contains(nm) && !addressTaken &&
+                names.count(_ == i.name) == 1 && alwaysRuns(c)) Some((c, i))
+            else None
+          case _ => None
+        }
+      }
+    }
+  }
+
+  def stmtPlain(n: AstNode): ujson.Obj = unwrapMacro(n) match {
     case b: Block =>
       val kids = kidsOf(b)
       // An empty `kidsOf` is ambiguous by itself: it is the correct shape for a real
@@ -12680,8 +13619,32 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       // which is the init's order of evaluation; it is flattened into the enclosing
       // scope, exact unless an init variable's name is bound elsewhere in the
       // function (see `goIfInitShadows`), which keeps the named hole.
+      //
+      //
+      // One zero-child shape is neither: the literal text `<empty>` directly under a
+      // control structure is Joern's own placeholder for a clause the source does not
+      // have -- the missing init of `for (;i<n;i++)` or the null-statement body of
+      // `while (*p++ & 0x80);`. No source text exists there, so `skip` is exact
+      // (spec 011 research §26; 116 of the 152 flagged SQLite methods). The same marker
+      // is the body of every file's `<global>` method (even `btree.c`'s, which has 210
+      // children); with no children it means the file has no top-level statements left
+      // under this configuration (`mem0.c`, `os_win.c`, a header of `#define`s), so the
+      // module initializer is a no-op. A top-level declaration the parser could not read
+      // would be an UNKNOWN child, not an absent one.
+      //
+      // And a block whose whole text the C preprocessor removes under the recorded
+      // configuration (`{ #ifdef USE_LINENOISE ... #endif }`, or a debug-only macro that
+      // expands to nothing) is also nothing to translate -- but only when the independent
+      // preprocessor oracle `layout/darkif.json` says so for this exact block text; every
+      // other zero-child block with real text keeps the hole (spec 011 T063).
       if (goIfInitOf(b).isDefined && kids.isEmpty && b.code.trim == "<empty>") skip
       else if (goIfInitOf(b).exists(goIfInitShadows(b, _))) holeS("stmt:go-if-init")
+      else if (kids.isEmpty && b.code.trim == "<empty>" && parentOf(b).exists {
+            case _: ControlStructure => true
+            case m: Method           => m.name == "<global>"
+            case _                   => false
+          }) skip
+      else if (kids.isEmpty && stripBlockCode(b.code).nonEmpty && isDarkBlock(b)) skip
       else if (kids.isEmpty && stripBlockCode(b.code).nonEmpty) holeS("stmt:empty-ast-children")
       else forPattern(kids).getOrElse(seqOf(stmts(kids)))
     case l: Local => skip   // declarations carry no behaviour here
@@ -13972,10 +14935,13 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
             // `addressOf` at all.
             val bareArrayDecay = rawLocalOrParamName(k).map(localName).contains(nm)
             val calleeIsInProgram = !callName(c).startsWith("<operator>") && methodByName.contains(callName(c))
-            ((elementOrFieldAddress || bareArrayDecay) && calleeIsInProgram &&
-              methodByName.get(callName(c)).exists(callee =>
-                closedIrefOutParam(callee, aidx(k)) ||
-                closedIrefOutParamsTransitive.contains((callee.fullName, aidx(k))))) ||
+            // `011-reach-80pct-structural-rework` US1: the callee no longer has to be PROVEN (whole
+            // program) to treat its parameter as an interior pointer. A bare array decays to
+            // `irefIndex a 0` and `&a[i]`/`&s.f` are `irefIndex`/`irefField`, all interior-pointer
+            // VALUES, and `derefIref`/`setDerefIref`/`irefIndex` now dispatch on the value at run
+            // time (stuck, never wrong, on anything they cannot handle). The old closedness proof
+            // is kept as a comment-level reference: `closedIrefOutParam(callee, aidx(k))`.
+            ((elementOrFieldAddress || bareArrayDecay) && calleeIsInProgram) ||
             (wholeObjectAddress && calleeIsInProgram) ||
             // `010-reach-90pct-hole-free`: a GENUINELY EXTERNAL callee (not found
             // in `methodByName`, this exporter's own whole-program index of
@@ -14431,9 +15397,26 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         .flatMap(a => kidsOf(a) match { case _ :: rhs :: Nil => Some(rhs); case _ => None })
         .map(rhs => localName(l.name) -> rhs)
     }.toMap
+    // Spec 011 W2: a local whose one definition points INTO a boxed local array or an
+    // allocated buffer (`char *p = buf;`, `p = buf + 3`, `p = &buf[i]`, `p = malloc(n)`)
+    // is an interior pointer, stepped and compared with `ptrAdd`/`ptrCmp` (research
+    // §31). As a cursor it was a guaranteed run-time hole: `strByte` reads only strings.
+    def intoBoxedStorage(n: AstNode): Boolean = n match {
+      case c: Call if callName(c) == "<operator>.cast" && kidsOf(c).size == 2 => intoBoxedStorage(kidsOf(c)(1))
+      case i: Identifier => boxedArrays.contains(localName(i.name)) || ptrIrefNames.contains(localName(i.name))
+      case c: Call if Set("<operator>.addition", "<operator>.subtraction").contains(callName(c)) =>
+        kidsOf(c).headOption.exists(intoBoxedStorage)
+      case c: Call if callName(c) == "<operator>.addressOf" && kidsOf(c).size == 1 =>
+        asIndex(kidsOf(c).head).exists(p => intoBoxedStorage(p._1))
+      case _ => false
+    }
+    val boxedStorageLocals = candidateRhs.collect {
+      case (nm, rhs) if intoBoxedStorage(rhs) || ptrIrefNames.contains(nm) || ptrIrefAllocNames.contains(nm) => nm
+    }.toSet
     for (_ <- 1 to 4) {
       val newlyQualified = candidateRhs.collect {
-        case (nm, rhs) if !strCursorParams.contains(nm) && cursorBaseAndOffset(rhs).isDefined => nm
+        case (nm, rhs) if !strCursorParams.contains(nm) && !boxedStorageLocals.contains(nm) &&
+                          cursorBaseAndOffset(rhs).isDefined => nm
       }.toSet
       strCursorParams = strCursorParams ++ newlyQualified
     }
@@ -14608,7 +15591,16 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     val boxedStructParamNames = m.parameter.l.map(_.name).map(localName).filter(boxedStructs.contains).toSet
     val aggPrologues: List[ujson.Obj] =
       boxedArrays.toList.sortBy(_._1).map { case (nm, n) =>
-        ujson.Obj("k" -> "assign", "x" -> nm, "e" -> boxRangeExpr(n))
+        // Spec 011 W2: record the element size (`Expr.tagElem`) so element-typed pointer
+        // arithmetic can check it at run time; untagged when the element size is unknown.
+        val elemSize = localTypes.get(nm).map(bareType).collect { case arrayShape(elem, _) => elem }
+          .orElse(localTypes.get(nm).map(bareType).filter(_.contains("[")).map(t => t.take(t.indexOf('['))))
+          .flatMap(sizeofBytes)
+        val alloc = elemSize match {
+          case Some(sz) if plainCFile => ujson.Obj("k" -> "tagElem", "a" -> boxRangeExpr(n), "size" -> sz)
+          case _ => boxRangeExpr(n)
+        }
+        ujson.Obj("k" -> "assign", "x" -> nm, "e" -> alloc)
       } ++
       boxedStructs.toList.sortBy(_._1).map { case (nm, members) =>
         val seedFrom = if (boxedStructParamNames.contains(nm)) Some(nm) else None
@@ -15069,8 +16061,12 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // OutOfMemoryErrors regardless of stack safety), so compact (`indent = -1`) is used
     // instead -- valid here per data-model.md, since a run that crosses this threshold
     // never produced byte-identical (or any) output before this fix.
-    val jsonIndent = if (maxSeqChainLen >= seqChainCompactThreshold) -1 else 1
-    os.write.over(os.Path(out, os.pwd), writeJson(ujson.Arr.from(all), indent = jsonIndent))
+    // Streamed to the file, never held as one string: a whole-program export does not fit.
+    val jsonIndent =
+      if (maxSeqChainLen >= seqChainCompactThreshold || all.size >= compactEntryThreshold) -1 else 1
+    val writer = java.nio.file.Files.newBufferedWriter(
+      os.Path(out, os.pwd).toNIO, java.nio.charset.StandardCharsets.UTF_8)
+    try writeJson(ujson.Arr.from(all), jsonIndent, writer) finally writer.close()
 
     val doc = ujson.Arr.from(all)
     val metadata = ujson.Obj(
@@ -15084,6 +16080,16 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       }),
       "sourceCensusComplete" -> false,
       "note" -> "CPG census only. Unparsed source functions may be absent; compiler census not available.")
+    metadata("facts") = ujson.Arr.from(factsUsed)
+    metadata("factsRejected") = ujson.Arr.from(factsRejected)
+    metadata("sourceTreeDigest") = sourceTreeDigest.map(ujson.Str(_)).getOrElse(ujson.Null)
+    metadata("factRequests") = ujson.Arr.from(factRequests.toList.map { case (kind, file, line, code) =>
+      ujson.Obj("kind" -> kind, "file" -> file, "line" -> line, "code" -> code) } ++
+      typeFactRequests.toList.map { case (kind, file, ty, path) =>
+        ujson.Obj("kind" -> kind, "file" -> file, "type" -> ty, "path" -> path) })
+    metadata("layoutDisagreements") = ujson.Arr.from(layoutDisagreements)
+    metadata("layoutSiteOutcomes") = ujson.Obj.from(
+      layoutSiteOutcome.values.groupBy(identity).view.mapValues(v => ujson.Num(v.size.toDouble)).toSeq.sortBy(_._1))
     os.write.over(os.Path(out + ".meta.json", os.pwd), ujson.write(metadata, indent = 2))
     println(s"data model assumed for target-sized integer types: ${dataModel.toLowerCase}"
           + (if (modelInts.isEmpty) " (UNKNOWN -- `long`/`size_t` casts are holes)" else ""))

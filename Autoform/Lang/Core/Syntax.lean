@@ -369,6 +369,13 @@ structure Obj where
   become CPython's `RuntimeError` rather than a silently different answer. Inert until
   step 4. -/
   version  : Nat := 0
+  /-- `011-reach-80pct-structural-rework` W2 (research §31): for an ARRAY object a C pointer
+  may walk, `(element size in bytes, element count)`, recorded once by `Expr.tagElem` when the
+  array is allocated. `ptrAdd`/`ptrDiff`/`ptrCmp` step and compare positions only when the
+  pointer's own static element size equals the recorded one, so a `char*` walking an `int`
+  array (reinterpretation, `void*` laundering) is a hole, never a step of the wrong size.
+  `none` for every other object, on which those operations are holes. -/
+  elem     : Option (Nat × Nat) := none
   deriving Repr, Inhabited
 
 /-- The heap. Index into the list is the `Ref`; allocation appends. -/
@@ -389,6 +396,26 @@ def getField (h : Heap) (r : Ref) (f : String) : Val :=
   | some o => match o.fields.find? (·.1 == f) with
               | some (_, v) => v
               | none        => .unit
+
+/-- `011-reach-80pct-structural-rework` US1: is `r` a scalar BOX -- the object `Expr.boxNew`
+allocates for an address-taken scalar local, whose every field is keyed `"v"` (a write
+SHADOWS by prepending, so after writes it has several `"v"` fields, never a different key)?
+`some "v"` if so. This is what lets `*p` be evaluated on a bare `Val.ref` (the value `&x`
+produces) as well as on an interior pointer, without the exporter proving statically which
+one `p` will hold. A struct or array object is deliberately NOT a box (its fields have other
+keys), so a `(int*)pStruct`-style reinterpretation gets a hole, not a write to a wrong field. -/
+def boxCell (h : Heap) (r : Ref) : Option String :=
+  match h.get r with
+  | some o => if !o.fields.isEmpty && o.fields.all (fun kv => kv.1 == "v") then some "v" else none
+  | none   => none
+
+/-- `011-reach-80pct-structural-rework` W2: the recorded `(element size, element count)` of
+an array object (`Obj.elem`), `none` for any other object or a dangling reference. -/
+def elemOf (h : Heap) (r : Ref) : Option (Nat × Nat) := (h.get r).bind (·.elem)
+
+/-- `011-reach-80pct-structural-rework` W2: record an array object's element size and count. -/
+def setElem (h : Heap) (r : Ref) (e : Nat × Nat) : Heap :=
+  h.mapIdx fun i o => if i == r then { o with elem := some e } else o
 
 /-- Write a field, shadowing any previous binding. -/
 def setField (h : Heap) (r : Ref) (f : String) (v : Val) : Heap :=
@@ -626,6 +653,21 @@ inductive Expr where
   a tuple, a `Val.str` for a string — with CPython's `slice.indices` normalisation for
   negative, out-of-range and reversed bounds and its `ValueError` for a zero step. -/
   | slice : Expr → Expr → Expr → Expr → Expr
+  /-- `011-reach-80pct-structural-rework` W2 (research §31): `e`, a freshly allocated array
+  object, recorded as holding elements of `size` bytes (`Obj.elem`). Evaluates to `e`'s
+  reference. Re-tagging with a different size is a hole. -/
+  | tagElem : Expr → Nat → Expr
+  /-- `p + k` for a C pointer whose static element size is `size` bytes: steps `k` elements
+  within the same tagged array object, staying within one past its end. -/
+  | ptrAdd : Expr → Expr → Nat → Expr
+  /-- `a - b` for two C pointers of element size `size`: the element distance, defined only
+  within one tagged array object. -/
+  | ptrDiff : Expr → Expr → Nat → Expr
+  /-- `a op b` (`<`, `<=`, `>`, `>=`, `==`, `!=`) for two C pointers of element size `size`.
+  Ordering only within one tagged array object; equality is (object, position) identity
+  with null, refusing the cases C leaves open (one past the end vs another object, and
+  any string, whose address Core does not model). -/
+  | ptrCmp : String → Expr → Expr → Nat → Expr
   deriving Repr, Inhabited
 
 /-- Statements. -/
@@ -827,6 +869,10 @@ def Func.isMethod (fn : Func) : Bool :=
 /-- A whole translated codebase, tagged with the dialect it came from. -/
 structure Program where
   funcs   : List Func
+  /-- `strCode` of each `Program.table` key, for the contexts `ctxOf` builds: see
+  `Ctx.keyCodes`. Never emitted by the exporter; a spec module that reasons by kernel
+  computation over a large table sets it to a literal (`key_codes%`). -/
+  keyCodes : Option (List Nat) := none
   /-- Compiler-generated frame methods. Available for execution and resolution, but
   not additional source functions in the coverage denominator. Their source operations
   are represented in the owning function's `analysisBody`. -/
@@ -912,6 +958,10 @@ def holes : Expr → List String
   | .irefIndex a i => holes a ++ holes i
   | .irefField a _ => holes a
   | .derefIref a   => holes a
+  | .tagElem a _   => holes a
+  | .ptrAdd a b _  => holes a ++ holes b
+  | .ptrDiff a b _ => holes a ++ holes b
+  | .ptrCmp _ a b _ => holes a ++ holes b
   | _             => []
 
 /-- Holes across a list of expressions. -/
@@ -952,6 +1002,10 @@ def size : Expr → Nat
   | .irefIndex a i => 1 + size a + size i
   | .irefField a _ => 1 + size a
   | .derefIref a   => 1 + size a
+  | .tagElem a _   => 1 + size a
+  | .ptrAdd a b _  => 1 + size a + size b
+  | .ptrDiff a b _ => 1 + size a + size b
+  | .ptrCmp _ a b _ => 1 + size a + size b
   | _             => 1
 
 /-- Node count across a list of expressions. -/

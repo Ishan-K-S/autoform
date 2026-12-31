@@ -135,6 +135,10 @@ def substE (σ : Impl) : Expr → Expr
   | .derefIref a   => .derefIref (substE σ a)
   | .strByte a b   => .strByte (substE σ a) (substE σ b)
   | .strFrom a b   => .strFrom (substE σ a) (substE σ b)
+  | .tagElem a s   => .tagElem (substE σ a) s
+  | .ptrAdd a b s  => .ptrAdd (substE σ a) (substE σ b) s
+  | .ptrDiff a b s => .ptrDiff (substE σ a) (substE σ b) s
+  | .ptrCmp o a b s => .ptrCmp o (substE σ a) (substE σ b) s
   | .lit l         => .lit l
   | .name x        => .name x
   | .fnref f       => .fnref f
@@ -232,6 +236,10 @@ theorem substE_nil : ∀ e : Expr, substE [] e = e
   | .derefIref a   => by rw [substE, substE_nil a]
   | .strByte a b   => by rw [substE, substE_nil a, substE_nil b]
   | .strFrom a b   => by rw [substE, substE_nil a, substE_nil b]
+  | .tagElem a _   => by rw [substE, substE_nil a]
+  | .ptrAdd a b _  => by rw [substE, substE_nil a, substE_nil b]
+  | .ptrDiff a b _ => by rw [substE, substE_nil a, substE_nil b]
+  | .ptrCmp _ a b _ => by rw [substE, substE_nil a, substE_nil b]
 
 theorem substEL_nil : ∀ es : List Expr, substEL [] es = es
   | []      => rfl

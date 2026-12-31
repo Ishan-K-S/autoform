@@ -90,6 +90,10 @@ def eCalls : Expr → List (Bool × String)
   | .strByte a b      => eCalls a ++ eCalls b
   | .strFrom a b      => eCalls a ++ eCalls b
   | .slice a b c d    => eCalls a ++ eCalls b ++ eCalls c ++ eCalls d
+  | .tagElem a _      => eCalls a
+  | .ptrAdd a b _     => eCalls a ++ eCalls b
+  | .ptrDiff a b _    => eCalls a ++ eCalls b
+  | .ptrCmp _ a b _   => eCalls a ++ eCalls b
 /-- Names called across a list of expressions. -/
 def eCallsL : List Expr → List (Bool × String)
   | []      => []
@@ -135,6 +139,10 @@ def eRisk : Expr → Nat
   | .strByte a b      => 1 + eRisk a + eRisk b   -- out-of-range byte
   | .strFrom a b      => 1 + eRisk a + eRisk b
   | .slice a b c d    => 1 + eRisk a + eRisk b + eRisk c + eRisk d  -- non-int bound, zero step
+  | .tagElem a _      => 1 + eRisk a             -- non-object, conflicting element size
+  | .ptrAdd a b _     => 1 + eRisk a + eRisk b   -- untagged/other-size object, out of range, string
+  | .ptrDiff a b _    => 1 + eRisk a + eRisk b   -- cross-object, untagged, string
+  | .ptrCmp _ a b _   => 1 + eRisk a + eRisk b   -- cross-object order, undecided equality
 /-- Risk across a list of expressions. -/
 def eRiskL : List Expr → Nat
   | []      => 0
@@ -255,6 +263,10 @@ def eCallees : Expr → List (Bool × String × String)
   | .strByte a b      => eCallees a ++ eCallees b
   | .strFrom a b      => eCallees a ++ eCallees b
   | .slice a b c d    => eCallees a ++ eCallees b ++ eCallees c ++ eCallees d
+  | .tagElem a _      => eCallees a
+  | .ptrAdd a b _     => eCallees a ++ eCallees b
+  | .ptrDiff a b _    => eCallees a ++ eCallees b
+  | .ptrCmp _ a b _   => eCallees a ++ eCallees b
 def eCalleesL : List Expr → List (Bool × String × String)
   | []      => []
   | e :: es => eCallees e ++ eCalleesL es
