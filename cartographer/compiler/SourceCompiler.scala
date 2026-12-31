@@ -8740,7 +8740,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // Leave reference/string/float operations to their existing lowering. An
     // unresolved scalar arithmetic type must not silently become signed int32.
     val types = List(staticTypeOf(a), staticTypeOf(b)).map(bareType)
-    val pointer = types.exists(isPointerType)
+    // `==`/`!=` with a function or function pointer on either side compares addresses.
+    // Joern often calls such a variable plain `void`, so ask clang.
+    val pointer = types.exists(isPointerType) || (family == "c" && Set("==", "!=").contains(op) &&
+      List(a, b).exists(k => k.isInstanceOf[MethodRef] || exprTypeFact(k).contains("fn*")))
     val nonInteger = types.exists(t => Set("float", "double", "float32", "float64",
       "string", "java.lang.String", "java.lang.Boolean", "boolean", "bool").contains(t))
     val referenceEquality = family != "c" && Set("==", "!=").contains(op) &&
