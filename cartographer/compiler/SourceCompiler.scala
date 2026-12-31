@@ -100,9 +100,9 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
   // each per file, refused by the oracle where T is redeclared inside a function.
   val layoutTable: Option[ujson.Value] = treeBoundFacts("layout/sizeof.json").map { j =>
     requireFields("layout/sizeof.json", j, Set("_provenance", "sites", "types", "offsets")); j }
-  // `layout/types.json` (scripts/type_probe.py): the C compiler's integer type of an
-  // expression, keyed `relpath:line` then the expression's text without whitespace. Used
-  // only where the exporter's own typing found nothing (see `numericType`).
+  // `layout/types.json` (scripts/type_probe.py): the C compiler's type of an expression,
+  // keyed `relpath:line` then the expression's text without whitespace. Used only where
+  // the exporter's own typing found nothing (see `staticTypeOf`, `numericType`).
   val exprTypeFacts: Map[(String, String), String] = treeBoundFacts("layout/types.json").map { j =>
     requireFields("layout/types.json", j, Set("_provenance", "exprs"))
     j("exprs").obj.iterator.flatMap { case (site, m) =>
@@ -2909,7 +2909,27 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     moduleScope || declaredGlobals.contains(name) ||
     (cLikeFile && !genuineLocalNames.contains(name) && globalTypes.contains(name))
 
+  /** `joernTypeOf`, and where Joern has nothing, the C compiler's own type of the same
+    * expression (`layout/types.json`). It never overrides a type Joern does give; an
+    * unanswered site is written to `factRequests`. */
   def staticTypeOf(x: AstNode): String = {
+    val t = joernTypeOf(x)
+    if (t.nonEmpty && t != "ANY") t else clangType(x).getOrElse(t)
+  }
+
+  // A field name (`base` in `p->base`) is not an expression: asking about it could pick up
+  // the type of a variable spelled the same on that line.
+  def clangType(x: AstNode): Option[String] = if (x.isInstanceOf[FieldIdentifier]) None
+  else exprSite(x).flatMap { case (line, code) =>
+    val known = exprTypeFact(x)
+    if (known.isEmpty) x match {
+      case e: Expression => factRequests += (("exprType", Option(currentFile).getOrElse(""), line, e.code))
+      case _             =>
+    }
+    known
+  }
+
+  def joernTypeOf(x: AstNode): String = {
     val direct = nodeType(x)
     if (direct.nonEmpty && direct != "ANY") direct
     else x match {

@@ -11,7 +11,7 @@ An expression gets an answer only if
   * both targets give that type,
   * nothing under it came from clang's error recovery: no `RecoveryExpr`, no reference to
     a declaration clang marks invalid or declared implicitly,
-  * the type is an integer type or plain `char` (the exporter only tests `char` for equality).
+  * the type is one `exporter_type` can spell.
 Both the file as written and its preprocessed form are asked.
 Anything else is left unanswered and the exporter keeps its hole.
 """
@@ -44,6 +44,28 @@ STUB_DECLS = {
 BUILTIN = {"stddef.h", "stdint.h", "stdarg.h", "limits.h", "stdbool.h", "float.h",
            "stdalign.h", "stdnoreturn.h", "iso646.h"}
 INTEGER = re.compile(r"((un)?signed )?(short|int|long|long long|__int128)( int)?|(un)?signed( char)?|_Bool")
+NAME = r"[A-Za-z_]\w*"
+DIMS = r"(\[\d*\])"
+
+
+def exporter_type(ty: str):
+    """The exporter's spelling of a clang type, or None for one it is not told about:
+    integers and plain `char`, pointers to and arrays of named types, and struct or union
+    values. Function types, enums, floating values and unnamed records are left out."""
+    if INTEGER.fullmatch(ty) or ty == "char":
+        return ty
+    ty = re.sub(r"\b(const|volatile|restrict)\b", "", ty)
+    ty = re.sub(r"\s+", " ", ty).strip()
+    record = re.match(r"(struct|union) ", ty)
+    shape = re.fullmatch(r"(?:(?:struct|union|enum) )?(.+?) ?((?:\* ?)*)(" + DIMS + r"*)", ty)
+    if not shape:
+        return None
+    base, stars, dims = shape[1].strip(), shape[2].replace(" ", ""), shape[3]
+    if not (INTEGER.fullmatch(base) or re.fullmatch(NAME, base)):
+        return None
+    if stars or dims:
+        return base + stars + dims
+    return base if record else None
 
 
 def norm(code: str) -> str:
@@ -192,11 +214,12 @@ def main(argv):
                     stats["ambiguous-or-error"] += 1
                 else:
                     ty = next(iter(seen[0]))
-                    if INTEGER.fullmatch(ty) or ty == "char":
-                        exprs.setdefault(f"{rel}:{line}", {})[code] = ty
+                    spelled = exporter_type(ty)
+                    if spelled:
+                        exprs.setdefault(f"{rel}:{line}", {})[code] = spelled
                         stats["answered"] += 1
                     else:
-                        stats["not-an-integer-type"] += 1
+                        stats["unsupported-type"] += 1
             print(f"[{index}/{len(by_file)}] {rel}", file=sys.stderr, flush=True)
     version = subprocess.run([CLANG, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     doc = {"_provenance": {"producer": "scripts/type_probe.py",
