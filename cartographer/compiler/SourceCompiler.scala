@@ -118,10 +118,17 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
   // `layout/globals.json` (scripts/global_probe.py): the C compiler's starting value of
   // every file-scope variable, keyed by file and name; null where it has none.
   val globalFacts: Map[String, List[(String, ujson.Value)]] = treeBoundFacts("layout/globals.json").map { j =>
-    requireFields("layout/globals.json", j, Set("_provenance", "globals"))
+    requireFields("layout/globals.json", j, Set("_provenance", "globals", "statics"))
     j("globals").obj.toList.flatMap { case (rel, m) => m.obj.toList.map { case (name, v) => (name, (rel, v)) } }
       .groupMap(_._1)(_._2)
   }.getOrElse(Map.empty)
+  val globalTableLoaded: Boolean = treeBoundFacts("layout/globals.json").isDefined
+  // The same table's function-level `static`s: (file, function, name) -> (const, value).
+  val staticFacts: Map[(String, String, String), (Boolean, ujson.Value)] =
+    treeBoundFacts("layout/globals.json").flatMap(_.obj.get("statics")).map { j =>
+      j.obj.toList.flatMap { case (rel, fns) => fns.obj.toList.flatMap { case (fn, names) =>
+        names.obj.toList.map { case (name, v) => (rel, fn, name) -> (v("const").bool, v("value")) } } }.toMap
+    }.getOrElse(Map.empty)
   def layoutInt(where: String, n: ujson.Value): Int = {
     val v = n.num
     if (v < 0 || v != v.floor || v > Int.MaxValue) throw new IllegalArgumentException(s"layout/sizeof.json $where: bad value $n")
@@ -4098,20 +4105,25 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   /** Names used in a way the translation cannot follow: a scalar whose address is taken,
     * an array used other than by indexing, a struct used other than through its fields. */
   lazy val cGlobalEscapes: Set[String] = cpg.identifier.l.filter(cGlobalRef).filterNot { i =>
+    globalFacts.get(i.name) match {
+      case Some(List((_, v))) if !v.isNull => cUseAllowed(v(0).str, i)
+      case _ => false
+    }
+  }.map(_.name).toSet
+
+  /** Can the translation follow this use of a variable of that shape? */
+  def cUseAllowed(shape: String, i: Identifier): Boolean = {
     val (parent, first) = i.astParent match {
       case c: Call => (callName(c), kidsOf(c).headOption.exists(_.id == i.id))
       case _ => ("", false)
     }
-    globalFacts.get(i.name) match {
-      case Some(List((_, v))) if !v.isNull => v(0).str match {
-        case "array" => first && parent.toLowerCase.endsWith("indexaccess") || parent == "<operator>.sizeOf"
-        case "struct" => first && parent.toLowerCase.endsWith("fieldaccess") ||
-          parent == "<operator>.addressOf" || parent == "<operator>.sizeOf"
-        case _ => parent != "<operator>.addressOf"
-      }
-      case _ => false
+    shape match {
+      case "array" => first && parent.toLowerCase.endsWith("indexaccess") || parent == "<operator>.sizeOf"
+      case "struct" => first && parent.toLowerCase.endsWith("fieldaccess") ||
+        parent == "<operator>.addressOf" || parent == "<operator>.sizeOf"
+      case _ => parent != "<operator>.addressOf"
     }
-  }.map(_.name).toSet
+  }
 
   def cGlobalUsable(name: String): Boolean = cGlobalShape(name).isDefined && !cGlobalEscapes.contains(name)
 
@@ -4135,10 +4147,110 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     }
   }
 
+  // A `static` inside a function keeps its value between calls. Each gets a slot of its own
+  // in the globals frame, filled once by its file's setup.
+
+  /** `value`: the slot and starting value; None: reads are refused. */
+  final case class CStatic(name: String, value: Option[(String, ujson.Value)], initIds: Set[Long])
+
+  val cStaticCache = scala.collection.mutable.Map.empty[String, List[CStatic]]
+
+  /** The statics of `m` whose translation changes. One that provably never changes and has
+    * no usable value is left as it was: re-running its initializer gives the same value. */
+  def cStatics(m: Method): List[CStatic] = cStaticCache.getOrElseUpdate(m.fullName + "\t" + m.filename, {
+    if (!globalTableLoaded || !cFile(m.filename) || m.name == "<global>") Nil
+    else {
+      val locals = m.ast.isLocal.l
+      val params = m.parameter.name.toSet
+      locals.filter(_.code.trim.startsWith("static ")).groupBy(_.name).toList.sortBy(_._1).flatMap {
+        case (name, decls) =>
+          val uses = m.ast.isIdentifier.l.filter(_.name == name)
+          // The declaration's initializer: the first assignment to the name on its line.
+          // c2cpg repeats it for a sized array, at the same column.
+          val onLine = decls.head.lineNumber.toList.flatMap { line =>
+            m.ast.isCall.l.filter(c => callName(c) == "<operator>.assignment" && c.lineNumber.contains(line))
+              .filter(c => kidsOf(c).headOption.exists {
+                case i: Identifier => i.name == name
+                case _ => false
+              })
+          }
+          val column = onLine.flatMap(_.columnNumber.map(_.intValue)).minOption
+          val init = onLine.filter(_.columnNumber.map(_.intValue) == column)
+          val initIds = init.map(_.id).toSet
+          val fact = staticFacts.get((m.filename, m.name, name))
+          val ty = decls.head.typeFullName
+          val shape = fact.flatMap(f => if (f._2.isNull) None else Some(f._2(0).str)).getOrElse(
+            if (ty.contains("[")) "array" else if (isClassType(ty) && !ty.contains("*")) "struct" else "scalar")
+          val others = uses.filterNot(i => init.exists(c => kidsOf(c).head.id == i.id))
+          // Written: the name, or an element or member of it, is assigned, stepped or addressed.
+          val written = others.exists { i =>
+            var top: AstNode = i
+            var up = top.astParent
+            while (up match {
+                     case c: Call => (callName(c).toLowerCase.endsWith("indexaccess") ||
+                       callName(c).toLowerCase.endsWith("fieldaccess")) && kidsOf(c).headOption.exists(_.id == top.id)
+                     case _ => false
+                   }) { top = up.asInstanceOf[AstNode]; up = top.astParent }
+            up match {
+              case c: Call =>
+                val op = callName(c);
+                (op.startsWith("<operator>.assignment") && kidsOf(c).headOption.exists(_.id == top.id)) ||
+                  op.endsWith("Increment") || op.endsWith("Decrement") || op == "<operator>.addressOf"
+              case _ => false
+            }
+          }
+          val escaped = !others.forall(cUseAllowed(shape, _))
+          val shadowed = params.contains(name) || locals.count(_.name == name) > 1
+          val usable = !shadowed && !escaped &&
+            fact.exists { case (_, v) => !v.isNull && cGlobalExpr(v).isDefined }
+          val unchanging = fact.exists(_._1) || (!written && !escaped) ||
+            (decls.head.code.contains("const ") && !decls.head.code.contains("*"))
+          if (usable) List(CStatic(name, Some(s"$name@${m.filename}:${m.name}" -> fact.get._2), initIds))
+          else if (unchanging && !shadowed) Nil
+          else List(CStatic(name, None, initIds))
+      }
+    }
+  })
+
+  lazy val cStaticInits: List[(String, String, ujson.Value)] =
+    cpg.method.isExternal(false).l.flatMap(m =>
+      cStatics(m).flatMap(_.value).map { case (slot, v) => (m.filename, slot, v) })
+      .distinctBy(_._2).sortBy(_._2)
+
+  var cStaticInitIds = Set.empty[Long]
+
+  /** Point every mention of a changed static at its slot, or refuse its reads. */
+  def cStaticRewrite(statics: List[CStatic], body: ujson.Obj): ujson.Obj = {
+    val by = statics.map(s => s.name -> s).toMap
+    // A static stepped as a string cursor also carries a `$off` local: not followed.
+    val cursors = statics.map(_.name).filter(n => ujson.write(body).contains("\"" + n + "$off\"")).toSet
+    def slot(n: String): Option[String] = by(n).value.map(_._1).filterNot(_ => cursors(n))
+    def go(v: ujson.Value): ujson.Value = v match {
+      case o: ujson.Obj =>
+        val kind = o.value.get("k").map(_.str).getOrElse("")
+        if (kind == "name" && by.contains(o("v").str)) {
+          val n = o("v").str
+          slot(n).map(s => ujson.Obj("k" -> "name", "v" -> s)).getOrElse(hole("static:no-value:" + n))
+        } else {
+          val out = ujson.Obj.from(o.value.toSeq.map { case (k, x) => k -> go(x) })
+          if ((kind == "assign" || kind == "setGlobal") && by.contains(o("x").str)) {
+            out("k") = "setGlobal"
+            out("x") = slot(o("x").str).getOrElse("refused@" + o("x").str)
+          }
+          out
+        }
+      case a: ujson.Arr => ujson.Arr.from(a.value.map(go))
+      case other => other
+    }
+    go(body).asInstanceOf[ujson.Obj]
+  }
+
   /** A C file's setup: each variable it defines gets its starting value. */
   def cGlobalInit(file: String): ujson.Obj = seqOf(
     globalFacts.toList.collect { case (name, List((rel, _))) if rel == file && cGlobalUsable(name) => name }.sorted
-      .map(name => ujson.Obj("k" -> "setGlobal", "x" -> name, "e" -> cGlobalExpr(cGlobalShape(name).get).get)))
+      .map(name => ujson.Obj("k" -> "setGlobal", "x" -> name, "e" -> cGlobalExpr(cGlobalShape(name).get).get)) ++
+    cStaticInits.collect { case (rel, slot, v) if rel == file =>
+      ujson.Obj("k" -> "setGlobal", "x" -> slot, "e" -> cGlobalExpr(v).get) })
 
   // ---- C enum constants ----------------------------------------------------------------
   // Read as a bare name, an enum constant is unbound at run time: it has to be its value.
@@ -13847,6 +13959,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       else if (kids.isEmpty && stripBlockCode(b.code).nonEmpty) holeS("stmt:empty-ast-children")
       else forPattern(kids).getOrElse(seqOf(stmts(kids)))
     case l: Local => skip   // declarations carry no behaviour here
+    // A `static`'s initializer runs once, in the file's setup, not on each call.
+    case c: Call if cStaticInitIds.contains(c.id) => skip
     case td: TypeDecl => skip   // a struct/union/typedef/class decl carries no behaviour either
     // A bare annotation (`self.name: str`) is not a read of its target: Joern leaves only
     // the target expression, which lowered as a load and raised AttributeError where
@@ -15271,9 +15385,12 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           nm -> td.member.l.flatMap(mm => arraySizeOf(mm.typeFullName, m.filename).map(mm.name -> _)).toMap
         }
         .filter { case (_, arrMembers) => arrMembers.nonEmpty }
-    val cGlobalAggregates = if (moduleScope || globalFacts.isEmpty) Nil
+    val staticsHere = if (moduleScope) Nil else cStatics(m)
+    cStaticInitIds = staticsHere.flatMap(_.initIds).toSet
+    val cGlobalAggregates = if (moduleScope || !globalTableLoaded) Nil
       else m.ast.isIdentifier.l.filter(cGlobalRef).map(_.name).distinct.filter(cGlobalUsable)
-        .flatMap(n => cGlobalShape(n).map(n -> _))
+        .flatMap(n => cGlobalShape(n).map(n -> _)) ++
+        staticsHere.flatMap(s => s.value.map { case (_, v) => s.name -> v })
     val cGlobalArrays = cGlobalAggregates.collect { case (n, v) if v(0).str == "array" => n -> v(1).arr.size }
     val cGlobalStructs = cGlobalAggregates.collect { case (n, v) if v(0).str == "struct" => n -> v(1).arr.toList }
     boxedArrays = boxedArrays ++ cGlobalArrays
@@ -15723,7 +15840,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         strCursorBase = strCursorBase + (nameI -> nameI) + (nameJ -> nameI)
       }
     }
-    val body0 = if (isModule && cFile(m.filename) && globalFacts.nonEmpty) cGlobalInit(m.filename)
+    val body0 = if (isModule && cFile(m.filename) && globalTableLoaded) cGlobalInit(m.filename)
                 else methodBody(m)
     // `003-box-address-taken-locals`: allocate every boxed local's/parameter's cell
     // exactly once, unconditionally, before the translated body's first real
@@ -15825,8 +15942,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     }
     val allPrologues = prologues ++ aggPrologues ++ strCursorPrologues
     val translatedBody = if (allPrologues.isEmpty) body0 else seqOf(allPrologues :+ body0)
-    val body = pythonSignatureGap(m).map(label => seqOf(List(holeS(label), translatedBody)))
+    val signed = pythonSignatureGap(m).map(label => seqOf(List(holeS(label), translatedBody)))
       .getOrElse(translatedBody)
+    val body = if (staticsHere.isEmpty) signed else cStaticRewrite(staticsHere, signed)
+    cStaticInitIds = Set.empty
     moduleScope = false
     localTypes = Map.empty
     inlineStructFields = Map.empty

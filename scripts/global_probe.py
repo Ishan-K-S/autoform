@@ -78,7 +78,7 @@ class Unit:
     """The declarations of one translation unit."""
 
     def __init__(self, ast, path: str):
-        self.records, self.enums, self.variables = {}, {}, []
+        self.records, self.enums, self.variables, self.statics = {}, {}, [], []
         file = [None, None]       # clang omits `file` and `line` when unchanged, in print order
 
         def see(loc):
@@ -107,6 +107,9 @@ class Unit:
                 if top:
                     start, end, decl_file = begin, last, own_file
                 kind = n.get("kind")
+                if (kind == "VarDecl" and not top and n.get("storageClass") == "static"
+                        and decl.get("kind") == "FunctionDecl"):
+                    self.statics.append((decl.get("name"), n, own_file, begin, last))
                 if kind == "RecordDecl" and n.get("completeDefinition"):
                     fields = [(f.get("name"), type_of(f)) for f in n.get("inner", []) if f.get("kind") == "FieldDecl"]
                     record = (n.get("tagUsed"), fields)
@@ -258,7 +261,7 @@ def main(argv):
     tree, out = Path(argv[1]).resolve(), Path(argv[2])
     defines = read_defines(argv[3:])
     extra = [d for d in os.environ.get("AUTOFORM_CONST_INCLUDE", "").split(":") if d]
-    result, total, known = {}, 0, 0
+    result, statics, total, known = {}, {}, 0, 0
     sources = sorted(p for p in tree.rglob("*.c"))
     with tempfile.TemporaryDirectory() as td:
         flags = compile_flags(tree, Path(td), defines, extra)
@@ -276,7 +279,30 @@ def main(argv):
             except (ValueError, RecursionError, MemoryError):
                 print(f"[{index}/{len(sources)}] {rel}: unreadable", file=sys.stderr, flush=True)
                 continue
-            text = path.read_text(errors="replace").split("\n")
+            raw = path.read_bytes()
+            text = raw.decode("utf-8", "replace").split("\n")
+            def initial(decl, start, end):
+                """The starting value, or None."""
+                inits = [c for c in decl.get("inner", []) if not c.get("kind", "").endswith(("Attr", "Comment"))]
+                try:
+                    span = [decl.get("range", {}).get(k, {}) for k in ("begin", "end")]
+                    first, last = (p.get("expansionLoc", p) for p in span)
+                    # Only the declaration's own text: its line may hold other statements.
+                    if "offset" in first and "offset" in last:
+                        source = raw[first["offset"]:last["offset"] + last.get("tokLen", 1)].decode("utf-8", "replace")
+                    else:
+                        source = "\n".join(text[start - 1:end])
+                    if (broken or decl.get("isInvalid") or decl.get("tls")
+                            or any(start <= line <= end for line in errors)
+                            or ("init" not in decl and "=" in source)):
+                        raise Unknown
+                    ty = type_of(decl)
+                    budget = [4 * MAX_ELEMENTS]
+                    value = unit.value(inits[-1], ty, budget) if "init" in decl else unit.zero(ty, budget)
+                    return None if value[0] == "array" and len(value[1]) > MAX_ELEMENTS else value
+                except (Unknown, IndexError, KeyError, TypeError, RecursionError):
+                    return None
+
             found = {}
             for decl, where, start, end in unit.variables:
                 name = decl.get("name")
@@ -284,20 +310,20 @@ def main(argv):
                     continue
                 if name in found and "init" not in decl:
                     continue
-                inits = [c for c in decl.get("inner", []) if not c.get("kind", "").endswith(("Attr", "Comment"))]
-                try:
-                    source = "\n".join(text[start - 1:end])
-                    if (broken or decl.get("isInvalid") or decl.get("tls")
-                            or any(start <= line <= end for line in errors)
-                            or ("init" not in decl and "=" in source)):
-                        raise Unknown
-                    ty = type_of(decl)
-                    budget = [4 * MAX_ELEMENTS]
-                    found[name] = unit.value(inits[-1], ty, budget) if "init" in decl else unit.zero(ty, budget)
-                    if found[name][0] == "array" and len(found[name][1]) > MAX_ELEMENTS:
-                        found[name] = None
-                except (Unknown, IndexError, KeyError, TypeError, RecursionError):
-                    found[name] = None
+                found[name] = initial(decl, start, end)
+            local = {}
+            for function, decl, where, start, end in unit.statics:
+                name = decl.get("name")
+                if where != str(path) or not name:
+                    continue
+                qualified = decl.get("type", {}).get("desugaredQualType") or decl.get("type", {}).get("qualType", "")
+                constant = "const" in qualified.split("*")[-1]
+                names = local.setdefault(function, {})
+                # Two declarations of one name in a function cannot be told apart by name.
+                names[name] = ({"const": False, "value": None} if name in names
+                               else {"const": constant, "value": initial(decl, start, end)})
+            if local:
+                statics[rel] = local
             if found:
                 result[rel] = found
                 total += len(found)
@@ -310,7 +336,7 @@ def main(argv):
                            "cc": version, "defines": defines, "extraIncludes": extra,
                            "stats": {"variables": total, "valued": known},
                            "treeDigest": tree_digest(tree)},
-           "globals": result}
+           "globals": result, "statics": statics}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc) + "\n")
     print(f"{known} of {total} file-scope variables given values -> {out}")
