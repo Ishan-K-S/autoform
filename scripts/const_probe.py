@@ -49,6 +49,21 @@ def missing_header_stubs(tree: Path, stubs: Path):
                 f.touch()
 
 
+def compile_flags(tree: Path, work: Path, defines, extra):
+    """Flags that parse the tree's files with this machine's headers; see the module doc."""
+    stubs, generated = work / "stubs", work / "generated"
+    stubs.mkdir()
+    generated.mkdir()
+    missing_header_stubs(tree, stubs)
+    template = sorted(tree.rglob("sqlite.h.in"))
+    if template and not list(tree.rglob("sqlite3.h")):
+        shutil.copyfile(template[0], generated / "sqlite3.h")
+    incdirs = [str(generated), *project_include_dirs(tree), *extra]
+    return ["-fsyntax-only", "-w", "-ferror-limit=0", "-fno-spell-checking",
+            *["-D" + d for d in defines], *[x for d in incdirs for x in ("-I", d)],
+            "-idirafter", str(stubs)]
+
+
 def decls(text: str):
     """The JSON objects in clang's filtered AST dump."""
     decoder, i = json.JSONDecoder(), text.find("{")
@@ -110,14 +125,7 @@ def main(argv):
     extra = [d for d in os.environ.get("AUTOFORM_CONST_INCLUDE", "").split(":") if d]
     values, asked, got = {}, 0, 0
     with tempfile.TemporaryDirectory() as td:
-        stubs, generated = Path(td) / "stubs", Path(td) / "generated"
-        stubs.mkdir()
-        generated.mkdir()
-        missing_header_stubs(tree, stubs)
-        template = sorted(tree.rglob("sqlite.h.in"))
-        if template and not list(tree.rglob("sqlite3.h")):
-            shutil.copyfile(template[0], generated / "sqlite3.h")
-        incdirs = [str(generated), *project_include_dirs(tree), *extra]
+        flags = compile_flags(tree, Path(td), defines, extra)
         probe = Path(td) / "probe.c"
         for index, rel in enumerate(sorted(by_file), 1):
             names = sorted(by_file[rel])
@@ -129,9 +137,7 @@ def main(argv):
                 lines.append(f"__typeof__(({name}) + 0) __af_t{i};")
             probe.write_text("\n".join(lines) + "\n")
             run = subprocess.run(
-                [CLANG, "-fsyntax-only", "-w", "-ferror-limit=0", "-fno-spell-checking",
-                 *["-D" + d for d in defines], "-I", str(path.parent),
-                 *[x for d in incdirs for x in ("-I", d)], "-idirafter", str(stubs),
+                [CLANG, "-I", str(path.parent), *flags,
                  "-Xclang", "-ast-dump=json", "-Xclang", "-ast-dump-filter=__af_", str(probe)],
                 capture_output=True, text=True, errors="replace")
             found = answers(run.stdout, names)

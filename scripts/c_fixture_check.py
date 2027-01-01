@@ -144,6 +144,8 @@ def main(argv):
                    fx_facts / "layout/types.json", work / "nodefs.txt"], ROOT, env).strip())
         print(run([sys.executable, ROOT / "scripts/const_probe.py", work / "src", work / "requests.json",
                    fx_facts / "layout/constants.json", work / "nodefs.txt"], ROOT, env).strip())
+        print(run([sys.executable, ROOT / "scripts/global_probe.py", work / "src",
+                   fx_facts / "layout/globals.json", work / "nodefs.txt"], ROOT, env).strip())
         facts = fx_facts
         export()
     funcs = {f["name"]: f for f in json.loads((work / "ast.json").read_text())}
@@ -155,7 +157,7 @@ def main(argv):
     driver = model.read_text() + "\nopen Autoform.Core Autoform.Generated.Fixture\n\ndef main : IO Unit := do\n"
     for name, a_, _, _ in cases:
         vals = ", ".join(f".int ({a})" for a in a_)
-        driver += (f'  match runFunc program 400 "{name}" [{vals}] with\n'
+        driver += (f'  match runMain program 2000 moduleInits "{name}" [{vals}] with\n'
                    f'  | .val (.int n) => IO.println ("int " ++ toString n)\n'
                    f'  | .val (.bool b) => IO.println (if b then "int 1" else "int 0")\n'
                    f'  | .hole h => IO.println ("hole " ++ h)\n'

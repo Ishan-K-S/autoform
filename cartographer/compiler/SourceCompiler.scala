@@ -115,6 +115,13 @@ private final class Compilation(cpg: Cpg, dataModel: String, maxMethods: Int,
     j("values").obj.iterator.flatMap { case (rel, m) =>
       m.obj.iterator.map { case (name, v) => (rel, name) -> (v(0).str, BigInt(v(1).str)) } }.toMap
   }.getOrElse(Map.empty)
+  // `layout/globals.json` (scripts/global_probe.py): the C compiler's starting value of
+  // every file-scope variable, keyed by file and name; null where it has none.
+  val globalFacts: Map[String, List[(String, ujson.Value)]] = treeBoundFacts("layout/globals.json").map { j =>
+    requireFields("layout/globals.json", j, Set("_provenance", "globals"))
+    j("globals").obj.toList.flatMap { case (rel, m) => m.obj.toList.map { case (name, v) => (name, (rel, v)) } }
+      .groupMap(_._1)(_._2)
+  }.getOrElse(Map.empty)
   def layoutInt(where: String, n: ujson.Value): Int = {
     val v = n.num
     if (v < 0 || v != v.floor || v > Int.MaxValue) throw new IllegalArgumentException(s"layout/sizeof.json $where: bad value $n")
@@ -3102,7 +3109,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * broadly, matching every other whole-program recognition in this file. */
   def isGlobalWrite(name: String): Boolean =
     moduleScope || declaredGlobals.contains(name) ||
-    (cLikeFile && !genuineLocalNames.contains(name) && globalTypes.contains(name))
+    (cLikeFile && !genuineLocalNames.contains(name) &&
+      (globalTypes.contains(name) || (plainCFile && globalFacts.contains(name))))
 
   /** `joernTypeOf`, and where Joern has nothing, the C compiler's own type of the same
     * expression (`layout/types.json`). It never overrides a type Joern does give; an
@@ -4055,7 +4063,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     * silently be `unit`. `NULL` is left alone: `unit` is Core's null pointer. */
   def cUndefinedName(i: Identifier): Boolean =
     cFile(i.method.filename) && i.name != "NULL" && !cDeclared(i) &&
-      !globalTypes.contains(i.name) && !methodNames.contains(i.name) &&
+      !globalTypes.contains(i.name) && !globalFacts.contains(i.name) && !methodNames.contains(i.name) &&
       !cAssignedNames(i.method).contains(i.name)
 
   /** `cxxDeclaredLocal`, except that c2cpg's placeholder for a name it could not resolve
@@ -4070,6 +4078,67 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   def cAssignedNames(m: Method): Set[String] = cAssignedCache.getOrElseUpdate(m.fullName,
     m.ast.isCall.filter(c => callName(c).startsWith("<operator>.assignment")).l
       .flatMap(c => kidsOf(c).headOption).collect { case i: Identifier => i.name }.toSet)
+
+  // ---- C file-scope variables ----------------------------------------------------------
+  // Core has one globals frame keyed by bare name. A variable is read only if its starting
+  // value is known, one file defines the name, and no use lets it change unseen.
+
+  /** A C identifier that means a file-scope variable. */
+  def cGlobalRef(i: Identifier): Boolean = globalFacts.nonEmpty && cFile(i.method.filename) &&
+    !cDeclared(i) && (globalFacts.contains(i.name) || i.refsTo.l.exists {
+      case l: Local => l.code.trim.startsWith("<global>")
+      case _ => false
+    })
+
+  def cGlobalShape(name: String): Option[ujson.Value] = globalFacts.get(name) match {
+    case Some(List((_, v))) if !v.isNull && cGlobalExpr(v).isDefined => Some(v)
+    case _ => None
+  }
+
+  /** Names used in a way the translation cannot follow: a scalar whose address is taken,
+    * an array used other than by indexing, a struct used other than through its fields. */
+  lazy val cGlobalEscapes: Set[String] = cpg.identifier.l.filter(cGlobalRef).filterNot { i =>
+    val (parent, first) = i.astParent match {
+      case c: Call => (callName(c), kidsOf(c).headOption.exists(_.id == i.id))
+      case _ => ("", false)
+    }
+    globalFacts.get(i.name) match {
+      case Some(List((_, v))) if !v.isNull => v(0).str match {
+        case "array" => first && parent.toLowerCase.endsWith("indexaccess") || parent == "<operator>.sizeOf"
+        case "struct" => first && parent.toLowerCase.endsWith("fieldaccess") ||
+          parent == "<operator>.addressOf" || parent == "<operator>.sizeOf"
+        case _ => parent != "<operator>.addressOf"
+      }
+      case _ => false
+    }
+  }.map(_.name).toSet
+
+  def cGlobalUsable(name: String): Boolean = cGlobalShape(name).isDefined && !cGlobalEscapes.contains(name)
+
+  /** The Core expression building a starting value; None for a function outside the sources. */
+  def cGlobalExpr(v: ujson.Value): Option[ujson.Obj] = {
+    def box(entries: List[(String, Option[ujson.Obj])]): Option[ujson.Obj] =
+      if (entries.exists(_._2.isEmpty)) None
+      else Some(ujson.Obj("k" -> "boxFields",
+        "fields" -> ujson.Arr.from(entries.map { case (k, e) => ujson.Arr(ujson.Str(k), e.get) })))
+    v(0).str match {
+      case "int" => Some(ujson.Obj("k" -> "int", "v" -> v(2).str))
+      case "null" => Some(ujson.Obj("k" -> "unit"))
+      case "str" => Some(ujson.Obj("k" -> "str", "v" -> v(1).str))
+      case "fn" => cpg.method.isExternal(false).nameExact(v(1).str).l match {
+        case List(f) => Some(fnValue(f.fullName))
+        case _ => None
+      }
+      case "array" => box(v(1).arr.toList.zipWithIndex.map { case (e, n) => n.toString -> cGlobalExpr(e) })
+      case "struct" => box(v(1).arr.toList.map(f => f(0).str -> cGlobalExpr(f(1))))
+      case _ => None
+    }
+  }
+
+  /** A C file's setup: each variable it defines gets its starting value. */
+  def cGlobalInit(file: String): ujson.Obj = seqOf(
+    globalFacts.toList.collect { case (name, List((rel, _))) if rel == file && cGlobalUsable(name) => name }.sorted
+      .map(name => ujson.Obj("k" -> "setGlobal", "x" -> name, "e" -> cGlobalExpr(cGlobalShape(name).get).get)))
 
   // ---- C enum constants ----------------------------------------------------------------
   // Read as a bare name, an enum constant is unbound at run time: it has to be its value.
@@ -8185,6 +8254,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       ujson.Obj("k" -> "fnref", "v" -> ("$pythonExceptionClass$" + pythonSourceInfo(i, "class_refs").get.str))
     case i: Identifier if pythonGlobalBinding(i).isDefined =>
       pythonModuleRead(pythonGlobalBinding(i).get)
+    case i: Identifier if cGlobalRef(i) && !cGlobalUsable(i.name) => hole("global:no-value:" + i.name)
+    case i: Identifier if cGlobalRef(i) => ujson.Obj("k" -> "name", "v" -> i.name)
     case i: Identifier if cppFile && cxxConstRead(i).isDefined => cxxConstRead(i).get
     case i: Identifier if cppFile && cUndefinedName(i) =>
       factRequests += (("constant", Option(currentFile).getOrElse(""), i.lineNumber.map(_.intValue).getOrElse(0), i.name))
@@ -15200,6 +15271,16 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           nm -> td.member.l.flatMap(mm => arraySizeOf(mm.typeFullName, m.filename).map(mm.name -> _)).toMap
         }
         .filter { case (_, arrMembers) => arrMembers.nonEmpty }
+    val cGlobalAggregates = if (moduleScope || globalFacts.isEmpty) Nil
+      else m.ast.isIdentifier.l.filter(cGlobalRef).map(_.name).distinct.filter(cGlobalUsable)
+        .flatMap(n => cGlobalShape(n).map(n -> _))
+    val cGlobalArrays = cGlobalAggregates.collect { case (n, v) if v(0).str == "array" => n -> v(1).arr.size }
+    val cGlobalStructs = cGlobalAggregates.collect { case (n, v) if v(0).str == "struct" => n -> v(1).arr.toList }
+    boxedArrays = boxedArrays ++ cGlobalArrays
+    boxedStructs = boxedStructs ++ cGlobalStructs.map { case (n, fs) => n -> fs.map(_.apply(0).str) }
+    boxedStructArrayMembers = boxedStructArrayMembers ++ cGlobalStructs.map { case (n, fs) =>
+      n -> fs.collect { case f if f(1)(0).str == "array" => f(0).str -> f(1)(1).arr.size }.toMap
+    }.filter(_._2.nonEmpty)
     // `010-reach-90pct-hole-free`: `t = knownAllocator(len);` -- see
     // `ptrIrefAllocNames`'s own doc comment for the full reasoning. Requires
     // EXACTLY one bare assignment to `t` anywhere in the method, the same
@@ -15642,7 +15723,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         strCursorBase = strCursorBase + (nameI -> nameI) + (nameJ -> nameI)
       }
     }
-    val body0 = methodBody(m)
+    val body0 = if (isModule && cFile(m.filename) && globalFacts.nonEmpty) cGlobalInit(m.filename)
+                else methodBody(m)
     // `003-box-address-taken-locals`: allocate every boxed local's/parameter's cell
     // exactly once, unconditionally, before the translated body's first real
     // statement runs -- for a parameter, reboxing the plain incoming value; for a
@@ -15718,7 +15800,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         }))
     val boxedStructParamNames = m.parameter.l.map(_.name).map(localName).filter(boxedStructs.contains).toSet
     val aggPrologues: List[ujson.Obj] =
-      boxedArrays.toList.sortBy(_._1).map { case (nm, n) =>
+      boxedArrays.toList.filterNot(a => cGlobalArrays.exists(_._1 == a._1)).sortBy(_._1).map { case (nm, n) =>
         // Spec 011 W2: record the element size (`Expr.tagElem`) so element-typed pointer
         // arithmetic can check it at run time; untagged when the element size is unknown.
         val elemSize = localTypes.get(nm).map(bareType).collect { case arrayShape(elem, _) => elem }
@@ -15730,7 +15812,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         }
         ujson.Obj("k" -> "assign", "x" -> nm, "e" -> alloc)
       } ++
-      boxedStructs.toList.sortBy(_._1).map { case (nm, members) =>
+      boxedStructs.toList.filterNot(a => cGlobalStructs.exists(_._1 == a._1)).sortBy(_._1).map { case (nm, members) =>
         val seedFrom = if (boxedStructParamNames.contains(nm)) Some(nm) else None
         val arrayMembers = boxedStructArrayMembers.getOrElse(nm, Map.empty)
         ujson.Obj("k" -> "assign", "x" -> nm, "e" -> boxFieldsExpr(members, seedFrom, arrayMembers))
