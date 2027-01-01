@@ -9007,6 +9007,10 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     }
   }
 
+  /** The operator for arithmetic on a byte cursor's `$off`. In C it needs a type (`ptrdiff_t`),
+    * because an untyped `+` stops at run time. */
+  def offsetOp(op: String): String = if (numericFamily == "c") "num:c:i64:" + op else op
+
   def typedBinop(op: String, a: AstNode, b: AstNode, ae: ujson.Obj, be: ujson.Obj): ujson.Obj = {
     val family = numericFamily
     val numeric = Set("+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", ">>>", "<", "<=", ">", ">=", "==", "!=")
@@ -9351,12 +9355,20 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
   // own `<operator>.addressOf` case) and its write-side twin in `assignTo`,
   // same push. `c` here IS the index-access call itself, matching exactly how
   // `boxedArrayIndexOperand`/its own callers are invoked elsewhere.
-  /** Shared index classification and construction. Byte cursors remain a callExpr-only
-    * case. Pointer/boxed accesses lower only the index through exprV; ordinary accesses
+  /** Shared index classification and construction. A byte cursor is read relative to its
+    * position. Pointer/boxed accesses lower only the index through exprV; ordinary accesses
     * lower both operands and save the receiver before an effectful index, even when the
     * receiver is literal. Keep these existing context differences and temp order. */
   def indexRead(c: Call, kids: List[AstNode], preludeAware: Boolean): (List[ujson.Obj], ujson.Obj) = {
     val List(a, b) = kids
+    rawLocalOrParamName(a).map(localName).filter(strCursorParams.contains) match {
+      case Some(nm) =>
+        val (pb, be) = if (preludeAware) exprV(b) else (Nil, expr(b))
+        return (pb, ujson.Obj("k" -> "strByte", "a" -> ujson.Obj("k" -> "name", "v" -> nm),
+          "b" -> ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
+                           "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")), "b" -> be)))
+      case None =>
+    }
     val interior = isIrefExpr(a)
     val arrayName = if (interior) None else rawLocalOrParamName(a).map(localName).filter(boxedArrays.contains)
     val member = if (interior || arrayName.isDefined) None
@@ -9442,7 +9454,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       val nm = rawLocalOrParamName(kids(0)).map(localName).get
       val op = if (mfn == "<operator>.addition") "+" else "-"
       ujson.Obj("k" -> "strFrom", "a" -> ujson.Obj("k" -> "name", "v" -> nm),
-                "b" -> ujson.Obj("k" -> "binop", "op" -> op,
+                "b" -> ujson.Obj("k" -> "binop", "op" -> offsetOp(op),
                                  "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")),
                                  "b" -> expr(kids(1))))
     }
@@ -9453,7 +9465,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
              !isCString(kids(0))) {
       val nm = rawLocalOrParamName(kids(1)).map(localName).get
       ujson.Obj("k" -> "strFrom", "a" -> ujson.Obj("k" -> "name", "v" -> nm),
-                "b" -> ujson.Obj("k" -> "binop", "op" -> "+",
+                "b" -> ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
                                  "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")),
                                  "b" -> expr(kids(0))))
     }
@@ -9509,7 +9521,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
              }) {
       val nmA = rawLocalOrParamName(kids(0)).map(localName).get
       val nmB = rawLocalOrParamName(kids(1)).map(localName).get
-      ujson.Obj("k" -> "binop", "op" -> binops(mfn),
+      ujson.Obj("k" -> "binop", "op" -> offsetOp(binops(mfn)),
                 "a" -> ujson.Obj("k" -> "name", "v" -> (nmA + "$off")),
                 "b" -> ujson.Obj("k" -> "name", "v" -> (nmB + "$off")))
     }
@@ -9537,20 +9549,11 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // and C++ `+p`/`+lambda` are conversions, none of them the identity.
     else if (mfn == "<operator>.plus" && kids.size == 1 && unaryPlusIsIdentity(kids(0)))
       expr(kids(0))
-    // `009-reduce-remaining-holes-4`: `z[i]`, `z` a tracked byte cursor
-    // (`strCursorParams`) -- C's own `z[i]` is exactly `*(z+i)`, so this reads the
-    // byte at `z`'s CURRENT offset plus `i`, not literal position `i` from the
-    // string's own start -- matching real pointer arithmetic once `z` has already
-    // advanced any distance. Checked BEFORE the boxed-array case just below (a
-    // char* cursor and a boxed array are never the same name).
+    // `z[i]`, `z` a tracked byte cursor: `indexRead` reads at the cursor's current position.
+    // Checked before the generic pointer case below.
     else if (indexOps.contains(mfn) && kids.size == 2 &&
-             rawLocalOrParamName(kids(0)).map(localName).exists(strCursorParams.contains)) {
-      val nm = rawLocalOrParamName(kids(0)).map(localName).get
-      ujson.Obj("k" -> "strByte", "a" -> ujson.Obj("k" -> "name", "v" -> nm),
-                "b" -> ujson.Obj("k" -> "binop", "op" -> "+",
-                                 "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")),
-                                 "b" -> expr(kids(1))))
-    }
+             rawLocalOrParamName(kids(0)).map(localName).exists(strCursorParams.contains))
+      indexRead(c, kids, preludeAware = false)._2
     // `011-reach-80pct-structural-rework` US1: `p[i]` on a pointer with no static provenance proof.
     else if (indexOps.contains(mfn) && kids.size == 2 && genericPointerIndex(kids(0)))
       ujson.Obj("k" -> "derefIref",
@@ -9884,7 +9887,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
         asIndex(kids(0)).flatMap { case (recv, idx) =>
           rawLocalOrParamName(recv).map(localName).filter(strCursorParams.contains).map { nm =>
             ujson.Obj("k" -> "strFrom", "a" -> ujson.Obj("k" -> "name", "v" -> nm),
-                      "b" -> ujson.Obj("k" -> "binop", "op" -> "+",
+                      "b" -> ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
                                        "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")),
                                        "b" -> expr(idx)))
           }
@@ -11028,7 +11031,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
           asIndex(idx).flatMap { case (recv, i) =>
             rawLocalOrParamName(recv).map(localName).filter(strCursorParams.contains).map { nm =>
               (ujson.Obj("k" -> "name", "v" -> nm),
-               ujson.Obj("k" -> "binop", "op" -> "+",
+               ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
                          "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")), "b" -> expr(i)))
             }
           }
@@ -11041,14 +11044,14 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       val nm = rawLocalOrParamName(kidsOf(c)(0)).map(localName).get
       val op = if (callName(c) == "<operator>.addition") "+" else "-"
       Some((ujson.Obj("k" -> "name", "v" -> nm),
-            ujson.Obj("k" -> "binop", "op" -> op,
+            ujson.Obj("k" -> "binop", "op" -> offsetOp(op),
                       "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")), "b" -> expr(kidsOf(c)(1)))))
     case c: Call if callName(c) == "<operator>.addition" && kidsOf(c).size == 2 &&
                      rawLocalOrParamName(kidsOf(c)(1)).map(localName).exists(strCursorParams.contains) &&
                      !isCString(kidsOf(c)(0)) =>
       val nm = rawLocalOrParamName(kidsOf(c)(1)).map(localName).get
       Some((ujson.Obj("k" -> "name", "v" -> nm),
-            ujson.Obj("k" -> "binop", "op" -> "+",
+            ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
                       "a" -> ujson.Obj("k" -> "name", "v" -> (nm + "$off")), "b" -> expr(kidsOf(c)(0)))))
     // `010-reach-90pct-hole-free` US4: `end = z + n;`, `z` a PLAIN (non-cursor)
     // identifier -- confirmed live to matter (`scan_len`-style fixtures: `z`
@@ -11068,14 +11071,14 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
       val nm = rawLocalOrParamName(kidsOf(c)(0)).map(localName).get
       val op = if (callName(c) == "<operator>.addition") "+" else "-"
       Some((ujson.Obj("k" -> "name", "v" -> nm),
-            ujson.Obj("k" -> "binop", "op" -> op,
+            ujson.Obj("k" -> "binop", "op" -> offsetOp(op),
                       "a" -> ujson.Obj("k" -> "int", "v" -> 0), "b" -> expr(kidsOf(c)(1)))))
     case c: Call if callName(c) == "<operator>.addition" && kidsOf(c).size == 2 &&
                      rawLocalOrParamName(kidsOf(c)(1)).map(localName).exists(nm => !strCursorParams.contains(nm)) &&
                      !isCString(kidsOf(c)(0)) =>
       val nm = rawLocalOrParamName(kidsOf(c)(1)).map(localName).get
       Some((ujson.Obj("k" -> "name", "v" -> nm),
-            ujson.Obj("k" -> "binop", "op" -> "+",
+            ujson.Obj("k" -> "binop", "op" -> offsetOp("+"),
                       "a" -> ujson.Obj("k" -> "int", "v" -> 0), "b" -> expr(kidsOf(c)(0)))))
     case _ if rawLocalOrParamName(n).exists(nm => !strCursorParams.contains(localName(nm))) =>
       Some((expr(n), ujson.Obj("k" -> "int", "v" -> 0)))
@@ -11252,7 +11255,7 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
                              strCursorParams.contains(localName(i.name)) =>
         val offNm = localName(i.name) + "$off"
         ujson.Obj("k" -> "assign", "x" -> offNm,
-                  "e" -> ujson.Obj("k" -> "binop", "op" -> aug.get,
+                  "e" -> ujson.Obj("k" -> "binop", "op" -> offsetOp(aug.get),
                                    "a" -> ujson.Obj("k" -> "name", "v" -> offNm), "b" -> rhsE))
       // `s += n` on a `char*` advances a pointer; see `cStringUnsafe`. The augmented form
       // never reaches `callExpr`, so it is guarded here too.
@@ -11648,7 +11651,8 @@ print(json.dumps({'tries': tries, 'raises': raises, 'class_refs': class_refs,
     // `isCString(tgt)` would otherwise hole this immediately.
     else if (rawLocalOrParamName(tgt).map(localName).exists(strCursorParams.contains)) {
       val offNm = rawLocalOrParamName(tgt).map(localName).get + "$off"
-      ujson.Obj("k" -> "assign", "x" -> offNm, "e" -> bump(ujson.Obj("k" -> "name", "v" -> offNm)))
+      ujson.Obj("k" -> "assign", "x" -> offNm, "e" -> ujson.Obj("k" -> "binop", "op" -> offsetOp(op),
+        "a" -> ujson.Obj("k" -> "name", "v" -> offNm), "b" -> one))
     }
     // `011-reach-80pct-structural-rework` US1: `p++`/`p--` on a plain (unboxed) local or parameter
     // that is a typed NON-BYTE pointer: an element step, `p = p +/- 1`. `applyBinop` steps an
